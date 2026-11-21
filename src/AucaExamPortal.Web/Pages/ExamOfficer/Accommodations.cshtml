@@ -1,0 +1,71 @@
+@page
+@model AccommodationsModel
+@{
+    ViewData["Title"] = "Extra time";
+}
+
+<div class="page-header">
+    <h1>Extra time</h1>
+</div>
+<p class="lead-text">Students listed here get more time in every exam. Their end time and clash checks use the extra time automatically.</p>
+
+@if (Model.Accommodations.Count == 0)
+{
+    <div class="empty-state">
+        <p>No students have extra time. Add one below when the student support office approves it.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Student number</th>
+                    <th scope="col">Name</th>
+                    <th scope="col" class="num">Extra time</th>
+                    <th scope="col">Note</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var accommodation in Model.Accommodations)
+                {
+                    <tr>
+                        <td class="code" data-label="Student number">@accommodation.StudentNumber</td>
+                        <td data-label="Name">@accommodation.StudentName</td>
+                        <td class="num" data-label="Extra time">@accommodation.ExtraTimePercent%</td>
+                        <td data-label="Note">@accommodation.Note</td>
+                        <td data-label="">
+                            <form method="post" asp-page-handler="Remove" asp-route-studentId="@accommodation.StudentId">
+                                <button type="submit" class="btn btn-link btn-inline">Remove extra time</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<form method="post" asp-page-handler="Set" class="narrow section" novalidate>
+    <h2>Give or change extra time</h2>
+    <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+    <div class="field">
+        <label asp-for="Input.StudentNumber">Student number</label>
+        <input asp-for="Input.StudentNumber" class="form-control field--short" />
+        <span asp-validation-for="Input.StudentNumber" class="field-error"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Input.ExtraTimePercent">Extra time (percent)</label>
+        <input asp-for="Input.ExtraTimePercent" class="form-control field--short" inputmode="numeric" aria-describedby="percent-hint" />
+        <p id="percent-hint" class="hint">25 means a 2 hour exam lasts 2 hours 30 minutes for this student.</p>
+        <span asp-validation-for="Input.ExtraTimePercent" class="field-error"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Input.Note">Reason or reference</label>
+        <input asp-for="Input.Note" class="form-control" />
+        <span asp-validation-for="Input.Note" class="field-error"></span>
+    </div>
+    <button type="submit" class="btn btn-outline-primary">Save extra time</button>
+</form>

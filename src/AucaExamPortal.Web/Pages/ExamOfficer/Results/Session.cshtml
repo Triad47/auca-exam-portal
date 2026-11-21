@@ -1,0 +1,88 @@
+@page "{id:int}"
+@model SessionModel
+@{
+    ViewData["Title"] = $"Results for {Model.Results.CourseCode} {Model.Results.SessionTitle}";
+}
+
+<p class="breadcrumb-link"><a asp-page="../Sessions/Details" asp-route-id="@Model.Results.SessionId">@Model.Results.CourseCode @Model.Results.SessionTitle</a></p>
+<div class="page-header">
+    <h1>Results</h1>
+    @if (Model.Results.PublishedAt is null && Model.Results.MissingCount == 0 && Model.Results.Rows.Count > 0)
+    {
+        <form method="post" asp-page-handler="Publish">
+            <button type="submit" class="btn btn-primary">Publish results to students</button>
+        </form>
+    }
+</div>
+
+<div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+@if (Model.Results.PublishedAt is not null)
+{
+    <p class="status-pill status-pill--ok">Published @KigaliTime.Format(Model.Results.PublishedAt.Value)</p>
+}
+else if (Model.Results.MissingCount > 0)
+{
+    <p class="status-pill status-pill--warn">Not published. @Wording.Count(Model.Results.MissingCount, "student still has", "students still have") no mark.</p>
+}
+else
+{
+    <p class="status-pill">Not published. Every student has a mark. Check them, then publish.</p>
+}
+
+@if (Model.Results.Rows.Count == 0)
+{
+    <div class="empty-state">
+        <p>No students are enrolled in this course.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Student number</th>
+                    <th scope="col">Name</th>
+                    <th scope="col" class="num">Mark</th>
+                    <th scope="col" class="num">Percent</th>
+                    <th scope="col">Grade</th>
+                    <th scope="col">Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Results.Rows)
+                {
+                    <tr>
+                        <td class="code" data-label="Student number">@row.StudentNumber</td>
+                        <td data-label="Name">@row.StudentName</td>
+                        @if (row.Score is null)
+                        {
+                            <td class="num" data-label="Mark">Not graded</td>
+                            <td class="num" data-label="Percent"></td>
+                            <td data-label="Grade"></td>
+                        }
+                        else
+                        {
+                            <td class="num" data-label="Mark">@row.Score.Value.ToString("0.##") / @row.MaxScore!.Value.ToString("0.##")</td>
+                            <td class="num" data-label="Percent">@row.Percentage!.Value.ToString("0.0")%</td>
+                            <td data-label="Grade">@row.Grade</td>
+                        }
+                        <td data-label="Notes">
+                            @if (row.Revisions > 0)
+                            {
+                                <span>Corrected @(row.Revisions == 1 ? "once" : $"{row.Revisions} times")</span>
+                            }
+                            @if (row.OpenAppeals > 0)
+                            {
+                                <a asp-page="../Appeals/Index">Open appeal</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<p class="hint section">Marks come from grading and cannot be edited here. Every mark and correction is kept in a tamper evident record. <a asp-page="../Integrity">Check the record</a></p>

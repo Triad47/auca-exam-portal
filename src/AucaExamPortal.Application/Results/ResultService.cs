@@ -1,0 +1,219 @@
+using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Application.Auditing;
+using AucaExamPortal.Application.Notifications;
+using AucaExamPortal.Application.Users;
+using AucaExamPortal.Domain.Results;
+using Microsoft.EntityFrameworkCore;
+
+namespace AucaExamPortal.Application.Results;
+
+public sealed record RecordResultRequest(int ExamSessionId, string StudentId, decimal Score, decimal MaxScore, string Reason);
+
+public sealed record SessionResultRowDto(
+    string StudentId, string StudentName, string? StudentNumber, decimal? Score, decimal? MaxScore, decimal? Percentage, string? Grade, int Revisions, int OpenAppeals);
+
+public sealed record SessionResultsDto(
+    int SessionId, string CourseCode, string SessionTitle, DateTimeOffset StartsAt, DateTimeOffset? PublishedAt, IReadOnlyList<SessionResultRowDto> Rows)
+{
+    public int MissingCount => Rows.Count(r => r.Score is null);
+}
+
+public sealed record MyResultDto(
+    int SessionId, string CourseCode, string CourseTitle, string SessionTitle, decimal Score, decimal MaxScore, decimal Percentage, string Grade, DateTimeOffset PublishedAt, AppealStatus? AppealStatus);
+
+public sealed record ChainStatusDto(int EntryCount, long? FirstBrokenEntryId, DateTimeOffset CheckedAt)
+{
+    public bool IsIntact => FirstBrokenEntryId is null;
+}
+
+// The public entry point for marks. Grading calls RecordAsync; nothing else writes result entries.
+public sealed class ResultService(
+    IAppDbContext db,
+    ICurrentUser currentUser,
+    IUserDirectory userDirectory,
+    AuditLog auditLog,
+    Notifier notifier,
+    TimeProvider clock)
+{
+    // The chain needs entries appended one at a time. The app runs as a single server (see docs/decisions),
+    // so an in process lock is enough. The unique index on PreviousHash still stops a fork if that ever changes.
+    private static readonly SemaphoreSlim AppendLock = new(1, 1);
+
+    public async Task<Result<long>> RecordAsync(RecordResultRequest request, CancellationToken cancellationToken)
+    {
+        var recordedById = currentUser.UserId
+            ?? throw new InvalidOperationException("Results can only be recorded by a signed in user.");
+
+        if (request.MaxScore <= 0 || request.Score < 0 || request.Score > request.MaxScore)
+        {
+            return Result<long>.Failure($"The score must be between 0 and {request.MaxScore}.");
+        }
+
+        var isEnrolled = await db.ExamSessions
+            .AnyAsync(s => s.Id == request.ExamSessionId && s.Course!.Enrollments.Any(e => e.StudentId == request.StudentId), cancellationToken);
+        if (!isEnrolled)
+        {
+            return Result<long>.Failure("This student is not enrolled in the course for this exam.");
+        }
+
+        await AppendLock.WaitAsync(cancellationToken);
+        try
+        {
+            var previousHash = await db.ResultEntries
+                .OrderByDescending(r => r.Id)
+                .Select(r => r.Hash)
+                .FirstOrDefaultAsync(cancellationToken) ?? ResultChain.GenesisHash;
+
+            var entry = new ResultEntry(
+                previousHash, request.ExamSessionId, request.StudentId, request.Score, request.MaxScore, clock.GetUtcNow(), recordedById, request.Reason);
+            db.ResultEntries.Add(entry);
+            await db.SaveChangesAsync(cancellationToken);
+            return Result<long>.Success(entry.Id);
+        }
+        finally
+        {
+            AppendLock.Release();
+        }
+    }
+
+    public async Task<SessionResultsDto?> GetSessionResultsAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        var session = await db.ExamSessions
+            .AsNoTracking()
+            .Where(s => s.Id == sessionId)
+            .Select(s => new
+            {
+                s.Id,
+                CourseCode = s.Course!.Code,
+                s.Title,
+                s.StartsAt,
+                StudentIds = s.Course.Enrollments.Select(e => e.StudentId).ToList(),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (session is null)
+        {
+            return null;
+        }
+
+        var publishedAt = await db.ResultPublications
+            .Where(p => p.ExamSessionId == sessionId)
+            .Select(p => (DateTimeOffset?)p.PublishedAt)
+            .SingleOrDefaultAsync(cancellationToken);
+        var entries = await db.ResultEntries.AsNoTracking().Where(r => r.ExamSessionId == sessionId).ToListAsync(cancellationToken);
+        var openAppeals = await db.Appeals
+            .Where(a => a.ExamSessionId == sessionId && a.Status == AppealStatus.Open)
+            .GroupBy(a => a.StudentId)
+            .Select(g => new { StudentId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.StudentId, g => g.Count, cancellationToken);
+        var students = await userDirectory.GetByIdsAsync(session.StudentIds, cancellationToken);
+
+        var rows = session.StudentIds
+            .Select(id =>
+            {
+                var history = entries.Where(e => e.StudentId == id).OrderBy(e => e.Id).ToList();
+                var current = history.LastOrDefault();
+                return new SessionResultRowDto(
+                    id,
+                    students[id].FullName,
+                    students[id].StudentNumber,
+                    current?.Score,
+                    current?.MaxScore,
+                    current?.Percentage,
+                    current is null ? null : GradeScale.GradeFor(current.Percentage),
+                    Math.Max(0, history.Count - 1),
+                    openAppeals.GetValueOrDefault(id));
+            })
+            .OrderBy(r => r.StudentNumber)
+            .ToList();
+
+        return new SessionResultsDto(session.Id, session.CourseCode, session.Title, session.StartsAt, publishedAt, rows);
+    }
+
+    public async Task<Result> PublishAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        var publisherId = currentUser.UserId
+            ?? throw new InvalidOperationException("Results can only be published by a signed in user.");
+
+        var results = await GetSessionResultsAsync(sessionId, cancellationToken);
+        if (results is null)
+        {
+            return Result.Failure("This exam session no longer exists.");
+        }
+
+        if (results.PublishedAt is not null)
+        {
+            return Result.Failure("These results are already published.");
+        }
+
+        if (results.Rows.Count == 0 || results.MissingCount > 0)
+        {
+            return Result.Failure($"{Wording.Count(results.MissingCount, "enrolled student has", "enrolled students have")} no result yet. Results can be published once every student is graded.");
+        }
+
+        db.ResultPublications.Add(new ResultPublication(sessionId, publisherId, clock.GetUtcNow()));
+        auditLog.Record("ResultsPublished", "ExamSession", sessionId.ToString(), $"{results.CourseCode} {results.SessionTitle}");
+
+        var students = await userDirectory.GetByIdsAsync(results.Rows.Select(r => r.StudentId).ToList(), cancellationToken);
+        foreach (var student in students.Values)
+        {
+            notifier.Queue(
+                student.Email,
+                $"Results published: {results.CourseCode} {results.SessionTitle}",
+                $"Dear {student.FullName},\n\nYour result for {results.CourseCode} {results.SessionTitle} is now available. " +
+                "Sign in to the AUCA Exam Portal and open My results to see it.\n\nAUCA Exam Office");
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<IReadOnlyList<MyResultDto>> ListPublishedForCurrentStudentAsync(CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId;
+        var published = await (
+            from publication in db.ResultPublications
+            join session in db.ExamSessions on publication.ExamSessionId equals session.Id
+            where session.Course!.Enrollments.Any(e => e.StudentId == studentId)
+            select new
+            {
+                session.Id,
+                CourseCode = session.Course!.Code,
+                CourseTitle = session.Course.Title,
+                session.Title,
+                publication.PublishedAt,
+            })
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        var sessionIds = published.Select(p => p.Id).ToList();
+        var entries = await db.ResultEntries
+            .AsNoTracking()
+            .Where(r => r.StudentId == studentId && sessionIds.Contains(r.ExamSessionId))
+            .ToListAsync(cancellationToken);
+        var appeals = await db.Appeals
+            .AsNoTracking()
+            .Where(a => a.StudentId == studentId && sessionIds.Contains(a.ExamSessionId))
+            .ToListAsync(cancellationToken);
+
+        return published
+            .Select(p =>
+            {
+                var current = entries.Where(e => e.ExamSessionId == p.Id).MaxBy(e => e.Id);
+                var appeal = appeals.Where(a => a.ExamSessionId == p.Id).MaxBy(a => a.Id);
+                return current is null
+                    ? null
+                    : new MyResultDto(
+                        p.Id, p.CourseCode, p.CourseTitle, p.Title, current.Score, current.MaxScore, current.Percentage,
+                        GradeScale.GradeFor(current.Percentage), p.PublishedAt, appeal?.Status);
+            })
+            .OfType<MyResultDto>()
+            .OrderByDescending(r => r.PublishedAt)
+            .ToList();
+    }
+
+    public async Task<ChainStatusDto> VerifyChainAsync(CancellationToken cancellationToken)
+    {
+        var entries = await db.ResultEntries.AsNoTracking().OrderBy(r => r.Id).ToListAsync(cancellationToken);
+        return new ChainStatusDto(entries.Count, ResultChain.FindFirstBrokenEntry(entries), clock.GetUtcNow());
+    }
+}

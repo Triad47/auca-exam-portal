@@ -1,0 +1,61 @@
+# Deploying the AUCA Exam Portal
+
+The portal runs as one container next to one PostgreSQL database. This matches [decision 1](decisions/0001-modular-monolith.md): one app, one server.
+
+## What you need
+
+* A Linux server with Docker, or any host that can run a container
+* PostgreSQL 16, either the one in `docker-compose.yml` or a managed database
+* A domain name and a reverse proxy that handles HTTPS (Caddy or Nginx)
+* An SMTP account for sending emails (optional, see below)
+
+## Try it with Docker Compose
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Open http://localhost:8080 and sign in as `admin@auca.ac.rw` with the password set in `docker-compose.yml`. Change that password straight away under your name in the top bar.
+
+## Settings
+
+Pass settings as environment variables. A double underscore stands for a section, so `Email:Host` becomes `Email__Host`.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `ConnectionStrings__Default` | Yes | PostgreSQL connection string |
+| `Bootstrap__AdminEmail` | First start only | Email of the first administrator |
+| `Bootstrap__AdminPassword` | First start only | Password of the first administrator. Remove it once the account exists |
+| `Email__Host` | No | SMTP server. Leave empty to write emails to the log instead of sending them |
+| `Email__Port`, `Email__EnableSsl` | No | Defaults are 587 and true |
+| `Email__UserName`, `Email__Password` | No | SMTP sign in |
+| `Email__From` | No | Sender address, default `exams@auca.ac.rw` |
+
+## What happens on start
+
+Every start applies pending database migrations and adds any missing roles. If no administrator exists and the `Bootstrap` settings are present, it creates one. Nothing else is seeded outside Development, so no demo accounts or demo passwords can reach a real server.
+
+## Behind a reverse proxy
+
+Run the container on port 8080 and let the proxy handle HTTPS. The app reads the `X-Forwarded-For` and `X-Forwarded-Proto` headers, so rate limits see the real visitor and links in transcripts use `https`. A minimal Caddy configuration:
+
+```
+exams.example.ac.rw {
+    reverse_proxy localhost:8080
+}
+```
+
+## Backups
+
+Results are protected against tampering, not against loss. Back up the database every day:
+
+```bash
+docker exec auca-exam-portal-db pg_dump -U postgres auca_exam_portal > backup-$(date +%F).sql
+```
+
+After restoring a backup, open **Record check** as the exam officer to confirm the results chain is intact.
+
+## Before real students use it
+
+* Check the grade bands in `src/AucaExamPortal.Domain/Results/GradeScale.cs` with the exam office. They follow the AUCA Academic Regulations (September 2023), which define no letter below C.
+* Set real SMTP settings so students receive emails.

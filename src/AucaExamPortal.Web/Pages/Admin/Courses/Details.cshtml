@@ -1,0 +1,88 @@
+@page "{id:int}"
+@model DetailsModel
+@{
+    ViewData["Title"] = $"{Model.Course.Code} {Model.Course.Title}";
+}
+
+<p class="breadcrumb-link"><a asp-page="Index">Courses</a></p>
+<div class="page-header">
+    <h1>@Model.Course.Code @Model.Course.Title</h1>
+</div>
+<p class="lead-text">@Model.Course.DepartmentName, @Model.Course.Credits credits</p>
+
+<div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+<section class="section" aria-labelledby="lecturers-heading">
+    <h2 id="lecturers-heading">Lecturers</h2>
+    @if (Model.Course.Lecturers.Count == 0)
+    {
+        <p class="hint">No lecturer assigned yet. Lecturers can only build exams for courses they are assigned to.</p>
+    }
+    else
+    {
+        <ul class="plain-list">
+            @foreach (var lecturer in Model.Course.Lecturers)
+            {
+                <li>@lecturer.FullName <span class="hint">@lecturer.Email</span></li>
+            }
+        </ul>
+    }
+
+    @if (Model.LecturerOptions.Count > 0)
+    {
+        <form method="post" asp-page-handler="AssignLecturer" class="inline-row">
+            <label for="LecturerId" class="visually-hidden">Lecturer</label>
+            <select asp-for="LecturerId" class="form-select">
+                @foreach (var lecturer in Model.LecturerOptions)
+                {
+                    <option value="@lecturer.Id">@lecturer.FullName</option>
+                }
+            </select>
+            <button type="submit" class="btn btn-outline-primary">Assign lecturer</button>
+        </form>
+    }
+</section>
+
+<section class="section" aria-labelledby="students-heading">
+    <h2 id="students-heading">Enrolled students (@Model.Course.Students.Count)</h2>
+
+    <form method="post" asp-page-handler="Enroll" class="narrow">
+        <div class="field">
+            <label asp-for="StudentNumbers">Enrol students by student number</label>
+            <textarea asp-for="StudentNumbers" class="form-control" rows="3" aria-describedby="numbers-hint"></textarea>
+            <p id="numbers-hint" class="hint">Separate numbers with spaces, commas or new lines. Students already enrolled are skipped.</p>
+        </div>
+        <button type="submit" class="btn btn-outline-primary">Enrol students</button>
+    </form>
+
+    @if (Model.Course.Students.Count == 0)
+    {
+        <div class="empty-state section">
+            <p>No students enrolled yet. Enrol them above so they can be scheduled for exams.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap section">
+            <table class="table table--stack">
+                <thead>
+                    <tr>
+                        <th scope="col">Student number</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Email</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var student in Model.Course.Students)
+                    {
+                        <tr>
+                            <td class="code" data-label="Student number">@student.StudentNumber</td>
+                            <td data-label="Name">@student.FullName</td>
+                            <td data-label="Email">@student.Email</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

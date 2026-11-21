@@ -1,0 +1,55 @@
+@{
+    var statusMessage = TempData["StatusMessage"] as string;
+    var fullTitle = ViewData["Title"] is string title ? $"{title} | AUCA Exam Portal" : "AUCA Exam Portal";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@fullTitle</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+
+    <header class="site-header">
+        <div class="site-header__inner">
+            <a class="site-brand" href="/">
+                <span class="site-brand__mark">AUCA</span>
+                <span class="site-brand__name">Exam Portal</span>
+            </a>
+
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <nav class="site-nav" aria-label="Main">
+                    <partial name="_Navigation" />
+                </nav>
+
+                <div class="site-user">
+                    <a class="site-user__name" asp-page="/Account/ChangePassword" title="Change password">@User.Identity.Name</a>
+                    <form method="post" asp-page="/Account/Logout">
+                        <button type="submit" class="btn btn-link site-user__signout">Sign out</button>
+                    </form>
+                </div>
+            }
+        </div>
+    </header>
+
+    <main id="main" class="page">
+        @if (statusMessage is not null)
+        {
+            <p class="status-message" role="status">@statusMessage</p>
+        }
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <p>Adventist University of Central Africa</p>
+    </footer>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

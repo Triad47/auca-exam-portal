@@ -1,0 +1,74 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Faculties and departments";
+}
+
+<div class="page-header">
+    <h1>Faculties and departments</h1>
+</div>
+
+<div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+@if (Model.Faculties.Count == 0)
+{
+    <div class="empty-state">
+        <p>No faculties yet. Add the first faculty below, then add its departments.</p>
+    </div>
+}
+else
+{
+    @foreach (var faculty in Model.Faculties)
+    {
+        <section class="section" aria-labelledby="faculty-@faculty.Id">
+            <h2 id="faculty-@faculty.Id">@faculty.Name</h2>
+            @if (faculty.Departments.Count == 0)
+            {
+                <p class="hint">No departments yet.</p>
+            }
+            else
+            {
+                <ul class="plain-list">
+                    @foreach (var department in faculty.Departments)
+                    {
+                        <li>@department.Name <span class="hint">@department.CourseCount courses</span></li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+}
+
+<div class="form-grid section">
+    <form method="post" asp-page-handler="Faculty" class="inline-form" novalidate>
+        <h2>Add faculty</h2>
+        <div class="field">
+            <label asp-for="FacultyName">Faculty name</label>
+            <input asp-for="FacultyName" class="form-control" />
+            <span asp-validation-for="FacultyName" class="field-error"></span>
+        </div>
+        <button type="submit" class="btn btn-outline-primary">Add faculty</button>
+    </form>
+
+    @if (Model.Faculties.Count > 0)
+    {
+        <form method="post" asp-page-handler="Department" class="inline-form" novalidate>
+            <h2>Add department</h2>
+            <div class="field">
+                <label asp-for="DepartmentFacultyId">Faculty</label>
+                <select asp-for="DepartmentFacultyId" class="form-select">
+                    @foreach (var faculty in Model.Faculties)
+                    {
+                        <option value="@faculty.Id">@faculty.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="DepartmentName">Department name</label>
+                <input asp-for="DepartmentName" class="form-control" />
+                <span asp-validation-for="DepartmentName" class="field-error"></span>
+            </div>
+            <button type="submit" class="btn btn-outline-primary">Add department</button>
+        </form>
+    }
+</div>

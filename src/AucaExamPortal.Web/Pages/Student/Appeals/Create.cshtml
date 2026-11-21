@@ -1,0 +1,35 @@
+@page
+@model CreateModel
+@{
+    ViewData["Title"] = "Appeal a result";
+}
+
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="../Results">My results</a></p>
+    <h1>Appeal a result</h1>
+
+    @if (Model.Result is null)
+    {
+        <div class="empty-state">
+            <p>This result is not available to appeal. Go back to My results and choose a published result.</p>
+        </div>
+    }
+    else
+    {
+        <p class="lead-text">@Model.Result.CourseCode @Model.Result.SessionTitle: @Model.Result.Percentage.ToString("0.0")%, grade @Model.Result.Grade</p>
+
+        <form method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+            <div class="field">
+                <label asp-for="Reason">Why do you think the mark is wrong?</label>
+                <textarea asp-for="Reason" class="form-control" rows="6" aria-describedby="reason-hint"></textarea>
+                <p id="reason-hint" class="hint">Name the questions and explain what you think was missed. The exam office replies by email and on My results.</p>
+                <span asp-validation-for="Reason" class="field-error"></span>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Submit appeal</button>
+                <a asp-page="../Results" class="btn btn-link">Cancel</a>
+            </div>
+        </form>
+    }
+</div>

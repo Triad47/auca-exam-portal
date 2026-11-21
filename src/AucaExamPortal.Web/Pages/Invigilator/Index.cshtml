@@ -1,0 +1,45 @@
+@page
+@model AucaExamPortal.Web.Pages.Invigilator.IndexModel
+@{
+    ViewData["Title"] = "Live sessions";
+}
+
+<div class="page-header">
+    <h1>Your exam sessions</h1>
+</div>
+
+@if (Model.Sessions.Count == 0)
+{
+    <div class="empty-state">
+        <p>You have no exam sessions to invigilate. Sessions appear here once the exam officer assigns you to one.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Course</th>
+                    <th scope="col">Exam</th>
+                    <th scope="col">Room</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var session in Model.Sessions)
+                {
+                    <tr>
+                        <td class="nowrap" data-label="Date">@KigaliTime.FormatDate(session.StartsAt)</td>
+                        <td class="nowrap" data-label="Time">@KigaliTime.FormatTime(session.StartsAt) to @KigaliTime.FormatTime(session.EndsAt)</td>
+                        <td class="code" data-label="Course">@session.CourseCode</td>
+                        <td data-label="Exam">@session.Title</td>
+                        <td data-label="Room">@session.RoomName</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="hint">Students with extra time may stay after the end time shown.</p>
+}

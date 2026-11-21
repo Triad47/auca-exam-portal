@@ -1,0 +1,93 @@
+using AucaExamPortal.Application;
+using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Domain.Users;
+using AucaExamPortal.Infrastructure;
+using AucaExamPortal.Infrastructure.Seeding;
+using AucaExamPortal.Web;
+using AucaExamPortal.Web.Identity;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using Serilog;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, logger) => logger.ReadFrom.Configuration(context.Configuration));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddPortalRateLimits();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.LogoutPath = "/Account/Logout";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+});
+
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+    .AddPolicy(Roles.Administrator, policy => policy.RequireRole(Roles.Administrator))
+    .AddPolicy(Roles.ExamOfficer, policy => policy.RequireRole(Roles.ExamOfficer))
+    .AddPolicy(Roles.Lecturer, policy => policy.RequireRole(Roles.Lecturer))
+    .AddPolicy(Roles.Moderator, policy => policy.RequireRole(Roles.Moderator))
+    .AddPolicy(Roles.Invigilator, policy => policy.RequireRole(Roles.Invigilator))
+    .AddPolicy(Roles.Student, policy => policy.RequireRole(Roles.Student));
+
+builder.Services.AddRazorPages(options =>
+{
+    options.Conventions.AuthorizeFolder("/Admin", Roles.Administrator);
+    options.Conventions.AuthorizeFolder("/ExamOfficer", Roles.ExamOfficer);
+    options.Conventions.AuthorizeFolder("/Lecturer", Roles.Lecturer);
+    options.Conventions.AuthorizeFolder("/Moderator", Roles.Moderator);
+    options.Conventions.AuthorizeFolder("/Invigilator", Roles.Invigilator);
+    options.Conventions.AuthorizeFolder("/Student", Roles.Student);
+    options.Conventions.AllowAnonymousToPage("/Account/Login");
+    options.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
+    options.Conventions.AllowAnonymousToPage("/Error");
+    options.Conventions.AllowAnonymousToFolder("/Verify");
+});
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    if (app.Environment.IsDevelopment())
+    {
+        await scope.ServiceProvider.GetRequiredService<DevelopmentSeeder>().SeedAsync(app.Lifetime.ApplicationStopping);
+    }
+    else
+    {
+        await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(app.Lifetime.ApplicationStopping);
+    }
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error");
+    app.UseHsts();
+}
+
+// Behind a reverse proxy (see docs/deployment.md) the real client address and scheme arrive in forwarded headers.
+// Rate limits and HTTPS redirects need them.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+});
+
+app.UseStatusCodePagesWithReExecute("/Error", "?statusCode={0}");
+app.UseSecurityHeaders(app.Environment);
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseSerilogRequestLogging();
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.MapRazorPages();
+
+app.Run();

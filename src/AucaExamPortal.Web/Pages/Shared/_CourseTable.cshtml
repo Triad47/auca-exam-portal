@@ -1,0 +1,24 @@
+@model IReadOnlyList<AucaExamPortal.Application.Academic.CourseListItemDto>
+<div class="table-wrap">
+    <table class="table table--stack">
+        <thead>
+            <tr>
+                <th scope="col">Code</th>
+                <th scope="col">Title</th>
+                <th scope="col">Department</th>
+                <th scope="col" class="num">Credits</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var course in Model)
+            {
+                <tr>
+                    <td class="code" data-label="Code">@course.Code</td>
+                    <td data-label="Title">@course.Title</td>
+                    <td data-label="Department">@course.DepartmentName</td>
+                    <td class="num" data-label="Credits">@course.Credits</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

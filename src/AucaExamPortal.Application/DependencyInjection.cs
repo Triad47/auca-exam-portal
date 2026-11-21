@@ -1,0 +1,27 @@
+using AucaExamPortal.Application.Academic;
+using AucaExamPortal.Application.Auditing;
+using AucaExamPortal.Application.Notifications;
+using AucaExamPortal.Application.Results;
+using AucaExamPortal.Application.Scheduling;
+using AucaExamPortal.Application.Users;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AucaExamPortal.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        services.AddScoped<AuditLog>();
+        services.AddScoped<AcademicStructureService>();
+        services.AddScoped<CourseService>();
+        services.AddScoped<UserService>();
+        services.AddScoped<Notifier>();
+        services.AddScoped<ScheduleService>();
+        services.AddScoped<AccommodationService>();
+        services.AddScoped<ResultService>();
+        services.AddScoped<AppealService>();
+        services.AddScoped<TranscriptService>();
+        return services;
+    }
+}

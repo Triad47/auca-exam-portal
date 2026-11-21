@@ -1,0 +1,44 @@
+@page
+@model AucaExamPortal.Web.Pages.Admin.Courses.IndexModel
+@{
+    ViewData["Title"] = "Courses";
+}
+
+<div class="page-header">
+    <h1>Courses</h1>
+    <a asp-page="Create" class="btn btn-primary">Add course</a>
+</div>
+
+@if (Model.Courses.TotalCount == 0)
+{
+    <div class="empty-state">
+        <p>No courses yet. Add the first course so lecturers can start building their question banks.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Title</th>
+                    <th scope="col">Department</th>
+                    <th scope="col" class="num">Credits</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var course in Model.Courses.Items)
+                {
+                    <tr>
+                        <td class="code"><a asp-page="Details" asp-route-id="@course.Id">@course.Code</a></td>
+                        <td>@course.Title</td>
+                        <td>@course.DepartmentName</td>
+                        <td class="num">@course.Credits</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="Model.Pager" />
+}

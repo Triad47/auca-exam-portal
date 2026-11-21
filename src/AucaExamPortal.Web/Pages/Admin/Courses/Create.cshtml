@@ -1,0 +1,50 @@
+@page
+@model AucaExamPortal.Web.Pages.Admin.Courses.CreateModel
+@{
+    ViewData["Title"] = "Add course";
+}
+
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Index">Courses</a></p>
+    <h1>Add course</h1>
+
+    <form method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+        <div class="field">
+            <label asp-for="Input.DepartmentId">Department</label>
+            <select asp-for="Input.DepartmentId" asp-items="Model.DepartmentOptions" class="form-select">
+                <option value="">Choose a department</option>
+            </select>
+            <span asp-validation-for="Input.DepartmentId" class="field-error"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.Code">Course code</label>
+            <input asp-for="Input.Code" class="form-control field--short" aria-describedby="code-hint" />
+            <p id="code-hint" class="hint">For example SENG 2111. Letters are saved in capitals.</p>
+            <span asp-validation-for="Input.Code" class="field-error"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.Title">Course title</label>
+            <input asp-for="Input.Title" class="form-control" />
+            <span asp-validation-for="Input.Title" class="field-error"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.Credits">Credits</label>
+            <input asp-for="Input.Credits" class="form-control field--short" inputmode="numeric" />
+            <span asp-validation-for="Input.Credits" class="field-error"></span>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Add course</button>
+            <a asp-page="Index" class="btn btn-link">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

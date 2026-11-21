@@ -1,0 +1,52 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Users";
+}
+
+<div class="page-header">
+    <h1>Users</h1>
+    <a asp-page="Create" class="btn btn-primary">Add user</a>
+</div>
+
+<nav class="filter-links" aria-label="Filter by role">
+    <a asp-route-role="" aria-current="@(Model.Role is null ? "page" : null)">All</a>
+    @foreach (var role in Roles.All)
+    {
+        <a asp-route-role="@role" aria-current="@(Model.Role == role ? "page" : null)">@RoleNames.Display(role)</a>
+    }
+</nav>
+
+@if (Model.Users.TotalCount == 0)
+{
+    <div class="empty-state">
+        <p>No accounts match this filter. Add a user, or choose another role above.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Student number</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in Model.Users.Items)
+                {
+                    <tr>
+                        <td>@user.FullName</td>
+                        <td>@user.Email</td>
+                        <td>@RoleNames.Display(user.Role)</td>
+                        <td class="code">@user.StudentNumber</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="Model.Pager" />
+}

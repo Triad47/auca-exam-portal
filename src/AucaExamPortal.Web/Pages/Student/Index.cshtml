@@ -1,0 +1,65 @@
+@page
+@model AucaExamPortal.Web.Pages.Student.IndexModel
+@{
+    ViewData["Title"] = "My exams";
+}
+
+<div class="page-header">
+    <h1>My exams</h1>
+</div>
+
+<section class="section" aria-labelledby="upcoming-heading">
+    <h2 id="upcoming-heading">Upcoming exams</h2>
+    @if (Model.Upcoming.Count == 0)
+    {
+        <div class="empty-state">
+            <p>You have no upcoming exams. Exams appear here once the exam officer schedules them for your courses.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table table--stack">
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Time</th>
+                        <th scope="col">Course</th>
+                        <th scope="col">Exam</th>
+                        <th scope="col">Room</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var exam in Model.Upcoming)
+                    {
+                        <tr>
+                            <td class="nowrap" data-label="Date">@KigaliTime.FormatDate(exam.StartsAt)</td>
+                            <td class="nowrap" data-label="Time">@KigaliTime.FormatTime(exam.StartsAt) to @KigaliTime.FormatTime(exam.EndsAt)</td>
+                            <td class="code" data-label="Course">@exam.CourseCode</td>
+                            <td data-label="Exam">@exam.Title</td>
+                            <td data-label="Room">@exam.RoomName</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Upcoming[0].ExtraTimePercent > 0)
+        {
+            <p class="hint">End times include your @Model.Upcoming[0].ExtraTimePercent% extra time.</p>
+        }
+    }
+</section>
+
+<section class="section" aria-labelledby="courses-heading">
+    <h2 id="courses-heading">Courses you are enrolled in</h2>
+    @if (Model.Courses.Count == 0)
+    {
+        <div class="empty-state">
+            <p>You are not enrolled in any course. If this is wrong, contact the registrar's office.</p>
+        </div>
+    }
+    else
+    {
+        <partial name="_CourseTable" model="Model.Courses" />
+    }
+</section>

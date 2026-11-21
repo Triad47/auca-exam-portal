@@ -1,0 +1,75 @@
+@page
+@model ResultsModel
+@{
+    ViewData["Title"] = "My results";
+}
+
+<div class="page-header">
+    <h1>My results</h1>
+    @if (Model.Results.Count > 0)
+    {
+        <a asp-page="Transcripts" class="btn btn-outline-primary">Transcripts</a>
+    }
+</div>
+
+@if (Model.Results.Count == 0)
+{
+    <div class="empty-state">
+        <p>No results have been published to you yet. You will get an email when the exam office publishes them.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Course</th>
+                    <th scope="col">Exam</th>
+                    <th scope="col" class="num">Mark</th>
+                    <th scope="col">Grade</th>
+                    <th scope="col">Appeal</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var result in Model.Results)
+                {
+                    <tr>
+                        <td data-label="Course"><span class="code">@result.CourseCode</span> @result.CourseTitle</td>
+                        <td data-label="Exam">@result.SessionTitle</td>
+                        <td class="num" data-label="Mark">@result.Percentage.ToString("0.0")%</td>
+                        <td data-label="Grade">@result.Grade</td>
+                        <td data-label="Appeal">
+                            @if (result.AppealStatus == AucaExamPortal.Domain.Results.AppealStatus.Open)
+                            {
+                                <partial name="_AppealStatus" model="result.AppealStatus.Value" />
+                            }
+                            else
+                            {
+                                <a asp-page="Appeals/Create" asp-route-sessionId="@result.SessionId">Appeal this result</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (Model.Appeals.Count > 0)
+{
+    <section class="section" aria-labelledby="appeals-heading">
+        <h2 id="appeals-heading">My appeals</h2>
+        @foreach (var appeal in Model.Appeals)
+        {
+            <div class="appeal">
+                <p><strong>@appeal.CourseCode @appeal.SessionTitle</strong>, submitted @KigaliTime.FormatDate(appeal.SubmittedAt)</p>
+                <partial name="_AppealStatus" model="appeal.Status" />
+                @if (appeal.Response is not null)
+                {
+                    <p class="quoted">@appeal.Response</p>
+                }
+            </div>
+        }
+    </section>
+}

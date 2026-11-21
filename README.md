@@ -2,19 +2,22 @@
 
 A secure online examination, grading and results platform for the **Adventist University of Central Africa (AUCA)**, built with **ASP.NET Core Web App (Razor Pages)** on .NET 8.
 
-Lecturers build exams from a shared question bank, students sit them online under monitored conditions, answers are graded automatically where possible, and results are published with a tamper evident hash chain that anyone can verify.
+Lecturers build exams from a shared question bank, students sit them online under monitored conditions, objective answers are graded automatically, and results are published with a tamper evident hash chain that anyone can verify.
+
+This is a class project. The scope is split into a **core** we commit to delivering and **stretch goals** we add only if time allows.
 
 ## Table of Contents
 
 * [Features](#features)
 * [Tech Stack](#tech-stack)
+* [Architecture](#architecture)
 * [User Roles](#user-roles)
 * [Project Structure](#project-structure)
 * [Getting Started](#getting-started)
 * [Configuration](#configuration)
 * [Default Accounts](#default-accounts)
 * [Running Tests](#running-tests)
-* [Git Workflow](#git-workflow)
+* [Contributing](#contributing)
 * [Roadmap](#roadmap)
 * [Team](#team)
 * [License](#license)
@@ -22,88 +25,97 @@ Lecturers build exams from a shared question bank, students sit them online unde
 ## Features
 
 ### Question Bank
-* Question types: multiple choice, multiple response, true or false, fill in the blank, numeric, calculated (randomized values), short answer, essay and code
+* Question types: multiple choice, multiple response, true or false, fill in the blank, numeric (with tolerance), short answer and essay
 * Tagging by course, topic, difficulty and marks
 * Moderator approval before a question can be used
-* Item analysis to flag questions that are too easy, too hard or misleading
 
 ### Exams
 * Exam builder with sections, duration and random selection rules
-* A unique paper for every student (shuffled questions, shuffled options, randomized numbers)
-* Scheduling with clash detection, room and invigilator allocation
-* Per student accommodations such as extra time
+* A unique paper for every student (shuffled questions and options)
+
+### Scheduling
+* Exam sessions with room and invigilator allocation
+* Clash detection for rooms, invigilators and students, counting each student's extra time
+* Extra time per student, applied automatically to their end time
 
 ### Integrity (configurable per exam)
 Each exam has its own **integrity policy** with **Low**, **Medium** and **High** presets. Every feature can be switched on or off:
 
 | Feature | What it does |
 | --- | --- |
-| Randomization | Shuffles questions, options and numeric values |
-| Copy paste and text selection blocking | Disables copying, pasting and selecting text |
-| Tab switch tracking | Logs every time the student leaves the exam, with an optional limit and auto submit |
+| Randomization | Shuffles questions and options |
+| Copy, paste and selection blocking | Disables copying, pasting and selecting text |
+| Tab switch tracking | Logs every time the student leaves the exam, with an optional limit |
 | Fullscreen enforcement | Requires fullscreen and logs exits |
-| DevTools and multiple monitor detection | Flags developer tools and extra screens where the browser supports it |
-| Webcam snapshots and face verification | Random snapshots compared with the student photo |
-| Keystroke analysis | Compares typing rhythm to detect a different person typing |
 | Watermarking | Shows the student ID faintly across the screen |
 | IP restriction | Allows exams only from campus networks or approved labs |
 
-The policy locks once the exam starts, and every change is recorded in the audit log. Integrity signals are flagged for **human review**; the system never punishes a student automatically.
+The policy locks once the exam starts and every change is recorded in the audit log. Integrity signals are flagged for **human review**. The system never punishes a student automatically.
 
 ### Taking an Exam
-* System check (camera, internet, browser) and identity verification
 * Server controlled timer, autosave every few seconds, recovery after a lost connection
-* Single active session per student, flag for review, raise hand
+* Single active session per student, flag for review
 * Submission receipt with a reference code
 
 ### Live Monitoring
 * Invigilator dashboard powered by SignalR showing each student's status and live flags
-* Warn, pause, resume, extend time, force submit and broadcast announcements
+* Warn, extend time, force submit and broadcast announcements
 
 ### Grading and Results
 * Instant grading of objective questions
-* Code answers run against hidden test cases in an isolated container
-* AI suggested essay scores per rubric criterion, approved by the lecturer
-* Answer similarity analysis to detect collusion
-* Results chained by hash so any later change is detected
-* Appeals, feedback and PDF transcripts with QR code verification
+* Manual essay grading against a rubric
+* Append only results chained by hash, with a record check page that finds any mark changed or deleted outside the portal
+* Results published by the exam officer only when every student has a mark
+* Student appeals, decided by the exam officer, with corrected marks added to the chain
+* PDF transcripts with a QR code and a public page that says whether a transcript is genuine, out of date or tampered with
+* Email notifications sent in the background from an outbox
 
 ## Tech Stack
 
 | Layer | Technology |
 | --- | --- |
 | Web | ASP.NET Core 8 Razor Pages, Bootstrap 5, vanilla JavaScript |
-| Data | PostgreSQL, Entity Framework Core 8 |
-| Auth | ASP.NET Core Identity (cookie authentication, roles, two factor for staff) |
+| Data | PostgreSQL 16, Entity Framework Core 8 |
+| Auth | ASP.NET Core Identity (cookie authentication and roles) |
 | Realtime | SignalR |
-| Background jobs | Hangfire |
-| Caching and sessions | Redis |
-| PDF | QuestPDF |
-| QR codes | QRCoder |
-| AI grading | OpenAI or Azure OpenAI API |
-| Code sandbox | Docker |
+| Background work | .NET hosted services (`BackgroundService`) for the email outbox |
+| PDF and QR | QuestPDF, QRCoder |
 | Logging | Serilog |
-| Testing | xUnit, FluentAssertions, Testcontainers |
+| Testing | xUnit, SQLite in memory |
+| Deployment | Docker, behind a reverse proxy |
+
+## Architecture
+
+The app is a **modular monolith** built on **Clean Architecture**: one application and one deployment, split into four projects with dependencies pointing inward.
+
+```
+Web  ──►  Application  ──►  Domain
+ │              ▲
+ └──►  Infrastructure
+```
+
+Inside each project, code is grouped by feature (`Academic`, `QuestionBank`, `Exams`, `Attempts`, `Integrity`, `Grading`, `Results`), and each feature has one owner. A feature talks to another feature only through its public service. The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#3-architecture-rules).
 
 ## User Roles
 
 | Role | Main pages |
 | --- | --- |
 | Administrator | Users, roles, academic structure, integrity presets, settings, audit log |
-| Exam Officer | Scheduling, rooms, eligibility, accommodations, results approval, appeals |
+| Exam Officer | Exam sessions, rooms, extra time, results publishing, appeals, results record check |
 | Lecturer | Question bank, exam builder, grading queue, results, appeals |
-| Moderator | Question approval, script moderation |
-| Invigilator | Live monitor, help requests, incident reports, attendance |
-| Student | My exams, exam room, results, appeals, transcripts, practice exams |
+| Moderator | Question approval |
+| Invigilator | Live monitor, incident reports, attendance |
+| Student | My exams, exam room, my results, appeals, transcripts |
 | External Verifier | Public transcript verification page (no login) |
 
 ## Project Structure
 
 ```
-AucaExamPortal/
+auca-exam-portal/
 ├── src/
-│   ├── AucaExamPortal.Web/              # Razor Pages, SignalR hubs, minimal API endpoints
+│   ├── AucaExamPortal.Web/              # Razor Pages, SignalR hubs, endpoints
 │   │   ├── Pages/
+│   │   │   ├── Account/                 # Login, logout, access denied
 │   │   │   ├── Admin/
 │   │   │   ├── ExamOfficer/
 │   │   │   ├── Lecturer/
@@ -111,17 +123,20 @@ AucaExamPortal/
 │   │   │   ├── Invigilator/
 │   │   │   ├── Student/
 │   │   │   └── Verify/                  # Public transcript verification
-│   │   ├── Hubs/                        # ExamMonitorHub
-│   │   ├── Endpoints/                   # Autosave and integrity event APIs
-│   │   └── wwwroot/js/exam/             # Exam room monitoring scripts
-│   ├── AucaExamPortal.Application/      # Services, DTOs, validation, grading logic
-│   ├── AucaExamPortal.Domain/           # Entities and enums
-│   └── AucaExamPortal.Infrastructure/   # EF Core DbContext, migrations, external services
+│   │   └── wwwroot/
+│   │       ├── css/                     # tokens.css and site.css
+│   │       └── js/
+│   ├── AucaExamPortal.Application/      # Services, DTOs, interfaces, by feature
+│   ├── AucaExamPortal.Domain/           # Entities and rules, by feature
+│   └── AucaExamPortal.Infrastructure/   # DbContext, migrations, Identity, seeding
 ├── tests/
-│   ├── AucaExamPortal.UnitTests/
-│   └── AucaExamPortal.IntegrationTests/
-├── docs/                                # Proposal, diagrams, user manual
-├── docker-compose.yml                   # PostgreSQL and Redis for local development
+│   └── AucaExamPortal.UnitTests/
+├── docs/                                # Decisions, deployment, how features connect
+├── Dockerfile                           # Production container
+├── Directory.Build.props                # Shared build settings (warnings are errors)
+├── Directory.Packages.props             # Every package version in one place
+├── docker-compose.yml                   # PostgreSQL for local development
+├── CONTRIBUTING.md                      # Team rules. Read before writing code
 └── README.md
 ```
 
@@ -130,18 +145,18 @@ AucaExamPortal/
 ### Prerequisites
 
 * [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for PostgreSQL, Redis and the code sandbox)
+* [Docker Desktop](https://www.docker.com/products/docker-desktop/) for PostgreSQL, or a local PostgreSQL 16 install
 * Visual Studio 2022, VS Code or JetBrains Rider
 * Git
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/<your-org>/AucaExamPortal.git
-cd AucaExamPortal
+git clone https://github.com/Triad47/auca-exam-portal.git
+cd auca-exam-portal
 ```
 
-### 2. Start PostgreSQL and Redis
+### 2. Start PostgreSQL
 
 ```bash
 docker compose up -d
@@ -150,7 +165,7 @@ docker compose up -d
 ### 3. Install the EF Core tools
 
 ```bash
-dotnet tool install --global dotnet-ef
+dotnet tool restore
 ```
 
 ### 4. Apply database migrations
@@ -165,39 +180,35 @@ dotnet ef database update --project src/AucaExamPortal.Infrastructure --startup-
 dotnet run --project src/AucaExamPortal.Web
 ```
 
-Open **https://localhost:5001** in your browser. The Hangfire dashboard is at **/hangfire** (administrators only).
+Open **https://localhost:5001** in your browser. In Development the database is seeded on startup with roles, the [default accounts](#default-accounts), a small academic structure, three exam sessions and some results, so every page has something to show.
 
 ## Configuration
 
-Settings live in `src/AucaExamPortal.Web/appsettings.json`. Keep secrets out of Git by using **User Secrets** during development:
+Settings live in `src/AucaExamPortal.Web/appsettings.json`. The development connection string matches `docker-compose.yml`, so nothing else is needed to get started. Keep real secrets out of Git by using **User Secrets**:
 
 ```bash
 cd src/AucaExamPortal.Web
-dotnet user-secrets init
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=auca_exam_portal;Username=postgres;Password=postgres"
-dotnet user-secrets set "ConnectionStrings:Redis" "localhost:6379"
-dotnet user-secrets set "OpenAI:ApiKey" "your-api-key"
-dotnet user-secrets set "Email:SmtpPassword" "your-smtp-password"
 ```
 
 | Key | Purpose |
 | --- | --- |
 | `ConnectionStrings:Default` | PostgreSQL connection |
-| `ConnectionStrings:Redis` | Redis connection |
-| `OpenAI:ApiKey` | AI essay grading suggestions |
-| `Email:*` | SMTP settings for notifications |
-| `Sms:*` | SMS gateway settings (optional) |
-| `Integrity:SnapshotRetentionDays` | Days before webcam images are deleted |
+| `Email:*` | SMTP settings. Leave `Email:Host` empty to write emails to the log |
+| `Bootstrap:*` | First administrator account outside Development |
+
+To deploy, see [docs/deployment.md](docs/deployment.md).
 
 ## Default Accounts
 
-The database is seeded with these accounts in **Development** only. Change the passwords immediately.
+The database is seeded with these accounts in **Development** only.
 
 | Role | Email | Password |
 | --- | --- | --- |
 | Administrator | admin@auca.ac.rw | Admin@123 |
 | Exam Officer | officer@auca.ac.rw | Officer@123 |
 | Lecturer | lecturer@auca.ac.rw | Lecturer@123 |
+| Moderator | moderator@auca.ac.rw | Moderator@123 |
 | Invigilator | invigilator@auca.ac.rw | Invig@123 |
 | Student | student@auca.ac.rw | Student@123 |
 
@@ -207,38 +218,45 @@ The database is seeded with these accounts in **Development** only. Change the p
 dotnet test
 ```
 
-Integration tests use Testcontainers, so Docker must be running.
+## Contributing
 
-## Git Workflow
-
-* `main` holds stable, demo ready code
-* `develop` is where finished features are merged
-* Create a branch per feature, for example `feature/question-bank` or `fix/autosave-timeout`
-* Open a pull request into `develop` and get at least one teammate to review it
-* Write clear commit messages, for example `Add calculated question type`
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before writing any code. It covers architecture, coding rules, design rules, Git workflow and the checklist every pull request is reviewed against.
 
 ## Roadmap
 
-* [ ] Project setup, Identity and roles
-* [ ] Academic structure and question bank
-* [ ] Exam builder, scheduling and integrity policies
-* [ ] Exam room, autosave and live monitoring
-* [ ] Grading, similarity check and hash chained results
-* [ ] Transcripts, reports and notifications
-* [ ] Testing and deployment
+### Core
+* [x] Project setup, Identity, roles and academic structure
+* [x] User accounts, faculties, departments, lecturer assignment and enrolment
+* [x] Scheduling with clash detection and extra time
+* [x] Hash chained results, publishing, appeals, PDF transcripts with QR verification
+* [x] Email notifications and deployment
+* [ ] Question bank and moderation
+* [ ] Exam builder, unique papers and integrity policies
+* [ ] Exam room: server timer, autosave, submission
+* [ ] Integrity scripts and live invigilator dashboard
+* [ ] Auto grading and manual essay grading
+* [ ] User manual
 
-**Future enhancements:** microphone and gaze tracking, adaptive testing, AI question generator, Moodle integration, French and Kinyarwanda interface.
+How the remaining features plug into what exists is described in [docs/integration.md](docs/integration.md).
+
+### Stretch goals
+* Calculated questions with randomized values, and code questions run in an isolated sandbox
+* AI suggested essay scores, approved by the lecturer
+* Webcam snapshots and face verification, keystroke analysis, multiple monitor detection
+* Answer similarity analysis and item analysis
+* Editing and cancelling scheduled sessions
+* Two factor sign in for staff, SMS notifications
+* French and Kinyarwanda interface, Moodle integration
 
 ## Team
 
-| Name | Role | GitHub |
-| --- | --- | --- |
-| | Team lead | |
-| | Backend developer | |
-| | Frontend developer | |
-| | Database and testing | |
+| Name | Role | Area | GitHub |
+| --- | --- | --- | --- |
+| | Team lead | Platform and Results | |
+| | Developer | Questions and Grading | |
+| | Developer | Exam Room and Integrity | |
 
-**Supervisor:** 
+**Supervisor:**
 
 ## License
 

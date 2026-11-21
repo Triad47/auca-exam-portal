@@ -1,0 +1,84 @@
+@page
+@model CreateModel
+@{
+    ViewData["Title"] = "Schedule exam";
+}
+
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="../Index">Exam sessions</a></p>
+    <h1>Schedule exam</h1>
+    <p class="lead-text">The portal checks for room, invigilator and student clashes, including students' extra time, before saving.</p>
+
+    @if (Model.RoomOptions.Count == 0)
+    {
+        <div class="empty-state">
+            <p>Add at least one exam room before scheduling. <a asp-page="../Rooms">Add a room</a></p>
+        </div>
+    }
+    else
+    {
+        <form method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+            <div class="field">
+                <label asp-for="Input.CourseId">Course</label>
+                <select asp-for="Input.CourseId" asp-items="Model.CourseOptions" class="form-select">
+                    <option value="">Choose a course</option>
+                </select>
+                <span asp-validation-for="Input.CourseId" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Input.Title">Exam name</label>
+                <input asp-for="Input.Title" class="form-control" aria-describedby="title-hint" />
+                <p id="title-hint" class="hint">For example Midterm exam or Final exam.</p>
+                <span asp-validation-for="Input.Title" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Input.StartsAt">Start date and time (Kigali time)</label>
+                <input asp-for="Input.StartsAt" type="datetime-local" class="form-control field--medium" />
+                <span asp-validation-for="Input.StartsAt" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Input.DurationMinutes">Duration in minutes</label>
+                <input asp-for="Input.DurationMinutes" class="form-control field--short" inputmode="numeric" />
+                <span asp-validation-for="Input.DurationMinutes" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Input.RoomId">Room</label>
+                <select asp-for="Input.RoomId" asp-items="Model.RoomOptions" class="form-select">
+                    <option value="">Choose a room</option>
+                </select>
+                <span asp-validation-for="Input.RoomId" class="field-error"></span>
+            </div>
+
+            <fieldset class="field">
+                <legend>Invigilators</legend>
+                @if (Model.InvigilatorOptions.Count == 0)
+                {
+                    <p class="hint">No invigilator accounts yet. You can schedule now and add invigilators later.</p>
+                }
+                @foreach (var invigilator in Model.InvigilatorOptions)
+                {
+                    <div class="field--check">
+                        <input type="checkbox" class="form-check-input" name="Input.InvigilatorIds" value="@invigilator.Id"
+                               id="inv-@invigilator.Id" checked="@Model.Input.InvigilatorIds.Contains(invigilator.Id)" />
+                        <label for="inv-@invigilator.Id">@invigilator.FullName</label>
+                    </div>
+                }
+            </fieldset>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Schedule exam</button>
+                <a asp-page="../Index" class="btn btn-link">Cancel</a>
+            </div>
+        </form>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

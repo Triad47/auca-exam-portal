@@ -1,0 +1,61 @@
+@page
+@model CreateModel
+@{
+    ViewData["Title"] = "Add user";
+}
+
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Index">Users</a></p>
+    <h1>Add user</h1>
+
+    <form method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+        <div class="field">
+            <label asp-for="Input.FullName">Full name</label>
+            <input asp-for="Input.FullName" class="form-control" autocomplete="off" />
+            <span asp-validation-for="Input.FullName" class="field-error"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.Email">Email address</label>
+            <input asp-for="Input.Email" class="form-control" autocomplete="off" />
+            <span asp-validation-for="Input.Email" class="field-error"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.Role">Role</label>
+            <select asp-for="Input.Role" class="form-select">
+                <option value="">Choose a role</option>
+                @foreach (var role in Roles.All)
+                {
+                    <option value="@role">@RoleNames.Display(role)</option>
+                }
+            </select>
+            <span asp-validation-for="Input.Role" class="field-error"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.StudentNumber">Student number</label>
+            <input asp-for="Input.StudentNumber" class="form-control field--short" aria-describedby="number-hint" />
+            <p id="number-hint" class="hint">Students only. Leave empty for staff.</p>
+            <span asp-validation-for="Input.StudentNumber" class="field-error"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.Password">Starting password</label>
+            <input asp-for="Input.Password" class="form-control" autocomplete="new-password" aria-describedby="password-hint" />
+            <p id="password-hint" class="hint">At least 8 characters with a capital letter, a small letter, a number and a symbol. Give it to the user privately and ask them to change it after signing in.</p>
+            <span asp-validation-for="Input.Password" class="field-error"></span>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Add user</button>
+            <a asp-page="Index" class="btn btn-link">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

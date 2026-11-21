@@ -1,0 +1,61 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Exam sessions";
+}
+
+<div class="page-header">
+    <h1>Exam sessions</h1>
+    <a asp-page="Sessions/Create" class="btn btn-primary">Schedule exam</a>
+</div>
+
+<nav class="filter-links" aria-label="Which sessions">
+    <a asp-route-past="false" aria-current="@(Model.Past ? null : "page")">Upcoming</a>
+    <a asp-route-past="true" aria-current="@(Model.Past ? "page" : null)">Past</a>
+</nav>
+
+@if (Model.Sessions.TotalCount == 0)
+{
+    <div class="empty-state">
+        <p>@(Model.Past ? "No exams have taken place yet." : "No exams are scheduled. Schedule the first exam once its course has enrolled students.")</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Course</th>
+                    <th scope="col">Exam</th>
+                    <th scope="col">Room</th>
+                    <th scope="col" class="num">Students</th>
+                    @if (Model.Past)
+                    {
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var session in Model.Sessions.Items)
+                {
+                    <tr>
+                        <td class="nowrap">@KigaliTime.FormatDate(session.StartsAt)</td>
+                        <td class="nowrap">@KigaliTime.FormatTime(session.StartsAt) to @KigaliTime.FormatTime(session.EndsAt)</td>
+                        <td class="code">@session.CourseCode</td>
+                        <td><a asp-page="Sessions/Details" asp-route-id="@session.Id">@session.Title</a></td>
+                        <td>@session.RoomName</td>
+                        <td class="num">@session.StudentCount</td>
+                        @if (Model.Past)
+                        {
+                            <td><a asp-page="Results/Session" asp-route-id="@session.Id">Results</a></td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="Model.Pager" />
+}

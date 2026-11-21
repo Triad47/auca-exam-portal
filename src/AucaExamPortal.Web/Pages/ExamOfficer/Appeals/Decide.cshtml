@@ -1,0 +1,64 @@
+@page "{id:int}"
+@model DecideModel
+@{
+    ViewData["Title"] = "Appeal";
+}
+
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Index">Appeals</a></p>
+    <h1>Appeal for @Model.Appeal.CourseCode @Model.Appeal.SessionTitle</h1>
+
+    <dl class="facts">
+        <dt>Student</dt>
+        <dd>@Model.Appeal.StudentName (@Model.Appeal.StudentNumber)</dd>
+        <dt>Submitted</dt>
+        <dd>@KigaliTime.Format(Model.Appeal.SubmittedAt)</dd>
+        <dt>Current mark</dt>
+        <dd>@Model.Appeal.CurrentScore.ToString("0.##") / @Model.Appeal.MaxScore.ToString("0.##")</dd>
+        <dt>Status</dt>
+        <dd><partial name="_AppealStatus" model="Model.Appeal.Status" /></dd>
+    </dl>
+
+    <h2>Student's reason</h2>
+    <p class="quoted">@Model.Appeal.Reason</p>
+
+    @if (Model.Appeal.Status != AucaExamPortal.Domain.Results.AppealStatus.Open)
+    {
+        <h2>Decision</h2>
+        <p class="quoted">@Model.Appeal.Response</p>
+    }
+    else
+    {
+        <form method="post" class="section" novalidate>
+            <h2>Decision</h2>
+            <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+            <fieldset class="field">
+                <legend>Outcome</legend>
+                <div class="field--check">
+                    <input type="radio" class="form-check-input" asp-for="Input.Upheld" value="false" id="outcome-reject" />
+                    <label for="outcome-reject">Reject. The original mark stands.</label>
+                </div>
+                <div class="field--check">
+                    <input type="radio" class="form-check-input" asp-for="Input.Upheld" value="true" id="outcome-uphold" />
+                    <label for="outcome-uphold">Uphold. Record a corrected mark.</label>
+                </div>
+            </fieldset>
+
+            <div class="field">
+                <label asp-for="Input.NewScore">Corrected mark out of @Model.Appeal.MaxScore.ToString("0.##")</label>
+                <input asp-for="Input.NewScore" class="form-control field--short" inputmode="decimal" aria-describedby="score-hint" />
+                <p id="score-hint" class="hint">Only needed when you uphold the appeal. The old mark stays in the record.</p>
+                <span asp-validation-for="Input.NewScore" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Input.Response">Response to the student</label>
+                <textarea asp-for="Input.Response" class="form-control" rows="4"></textarea>
+                <span asp-validation-for="Input.Response" class="field-error"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Send decision</button>
+        </form>
+    }
+</div>

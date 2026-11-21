@@ -1,0 +1,38 @@
+using AucaExamPortal.Application.Results;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace AucaExamPortal.Web.Pages.ExamOfficer.Results;
+
+public sealed class SessionModel(ResultService resultService) : PageModel
+{
+    public SessionResultsDto Results { get; private set; } = null!;
+
+    public async Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken) =>
+        await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+
+    public async Task<IActionResult> OnPostPublishAsync(int id, CancellationToken cancellationToken)
+    {
+        var published = await resultService.PublishAsync(id, cancellationToken);
+        if (!published.Succeeded)
+        {
+            ModelState.AddModelError(string.Empty, published.Error!);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+
+        TempData["StatusMessage"] = "Results published. Students have been emailed.";
+        return RedirectToPage(new { id });
+    }
+
+    private async Task<bool> LoadAsync(int id, CancellationToken cancellationToken)
+    {
+        var results = await resultService.GetSessionResultsAsync(id, cancellationToken);
+        if (results is null)
+        {
+            return false;
+        }
+
+        Results = results;
+        return true;
+    }
+}

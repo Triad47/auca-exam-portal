@@ -1,0 +1,45 @@
+using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Application.Results;
+using AucaExamPortal.Application.Users;
+using AucaExamPortal.Infrastructure.Documents;
+using AucaExamPortal.Infrastructure.Email;
+using AucaExamPortal.Infrastructure.Identity;
+using AucaExamPortal.Infrastructure.Persistence;
+using AucaExamPortal.Infrastructure.Seeding;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AucaExamPortal.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Default")
+            ?? throw new InvalidOperationException("Connection string 'Default' is missing. See the Configuration section of the README.");
+
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddScoped<IAppDbContext>(provider => provider.GetRequiredService<AppDbContext>());
+
+        services
+            .AddIdentity<ApplicationUser, IdentityRole>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                options.Password.RequiredLength = 8;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+            })
+            .AddEntityFrameworkStores<AppDbContext>()
+            .AddDefaultTokenProviders();
+
+        services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddSingleton<ITranscriptPdfRenderer, TranscriptPdfRenderer>();
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.AddHostedService<EmailOutboxWorker>();
+        services.AddScoped<DatabaseInitializer>();
+        services.AddScoped<DevelopmentSeeder>();
+        return services;
+    }
+}

@@ -1,0 +1,93 @@
+/*
+    Design tokens. Every color, size and space in the app comes from here.
+    Do not write raw colors or sizes anywhere else (see CONTRIBUTING.md, section 7).
+
+    Brand colors come from AUCA's own identity: the logo blue (#005cbb) and the deep navy
+    and lighter blue used on web.auca.ac.rw.
+*/
+
+@font-face {
+    font-family: "Source Sans 3";
+    font-weight: 400;
+    font-display: swap;
+    src: url("../fonts/source-sans-3-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Source Sans 3";
+    font-weight: 600;
+    font-display: swap;
+    src: url("../fonts/source-sans-3-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Source Sans 3";
+    font-weight: 700;
+    font-display: swap;
+    src: url("../fonts/source-sans-3-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+    /* Brand */
+    --color-primary: #005cbb;
+    --color-primary-rgb: 0, 92, 187;
+    --color-primary-hover: #004a96;
+    --color-primary-hover-rgb: 0, 74, 150;
+    --color-primary-subtle: #e6eff9;
+    --color-brand-deep: #0f2b4a;
+    --color-accent: #3a74b2;
+
+    /* Neutrals, tinted slightly toward the brand navy */
+    --color-ink: #19212e;
+    --color-ink-muted: #525d70;
+    --color-page: #f3f5f8;
+    --color-surface: #fbfcfd;
+    --color-border: #d6dce5;
+    --color-border-strong: #b4bdca;
+
+    /* Status. Text colors pass 4.5:1 on their subtle backgrounds. */
+    --color-success: #1b6b40;
+    --color-success-subtle: #e4f1e9;
+    --color-warning: #8a5200;
+    --color-warning-subtle: #fbf0dd;
+    --color-danger: #a3241c;
+    --color-danger-subtle: #f9e6e4;
+
+    /* Type */
+    --font-sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --text-sm: 0.9375rem;
+    --text-base: 1.0625rem;
+    --text-lg: 1.25rem;
+    --text-xl: 1.625rem;
+    --text-2xl: 2rem;
+    --leading-tight: 1.25;
+    --leading-normal: 1.55;
+
+    /* Space: 4, 8, 12, 16, 24, 32, 48 */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --space-7: 3rem;
+
+    /* Shape */
+    --radius-sm: 3px;
+    --radius-md: 5px;
+    --border-width: 1px;
+    --border-width-accent: 3px;
+    --underline-thickness: 2px;
+    --underline-offset: 6px;
+    --focus-ring: 0 0 0 3px rgb(0 92 187 / 40%);
+
+    /* Layout */
+    --content-width: 72rem;
+    --narrow-width: 32rem;
+    --measure: 44rem;
+    --short-field-width: 12rem;
+    --medium-field-width: 18rem;
+    --form-column-min-width: 16rem;
+    --letter-spacing-brand: 0.04em;
+}

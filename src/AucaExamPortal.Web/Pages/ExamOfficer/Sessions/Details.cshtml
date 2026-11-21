@@ -1,0 +1,25 @@
+@page "{id:int}"
+@model DetailsModel
+@{
+    ViewData["Title"] = $"{Model.Session.CourseCode} {Model.Session.Title}";
+}
+
+<p class="breadcrumb-link"><a asp-page="../Index">Exam sessions</a></p>
+<div class="page-header">
+    <h1>@Model.Session.CourseCode @Model.Session.Title</h1>
+    <a asp-page="../Results/Session" asp-route-id="@Model.Session.Id" class="btn btn-outline-primary">Results</a>
+</div>
+<p class="lead-text">@Model.Session.CourseTitle</p>
+
+<dl class="facts">
+    <dt>Date</dt>
+    <dd>@KigaliTime.FormatDate(Model.Session.StartsAt)</dd>
+    <dt>Time</dt>
+    <dd>@KigaliTime.FormatTime(Model.Session.StartsAt) to @KigaliTime.FormatTime(Model.Session.EndsAt) (@Model.Session.DurationMinutes minutes)</dd>
+    <dt>Room</dt>
+    <dd>@Model.Session.RoomName, @Model.Session.StudentCount of @Model.Session.RoomCapacity seats used</dd>
+    <dt>Invigilators</dt>
+    <dd>@(Model.Session.Invigilators.Count == 0 ? "None assigned" : string.Join(", ", Model.Session.Invigilators.Select(i => i.FullName)))</dd>
+</dl>
+
+<p class="hint">Students with extra time finish later than the time shown here. Each student sees their own end time.</p>

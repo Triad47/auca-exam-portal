@@ -1,0 +1,23 @@
+@page
+@model IntegrityModel
+@{
+    ViewData["Title"] = "Results record check";
+}
+
+<div class="page-header">
+    <h1>Results record check</h1>
+</div>
+<p class="lead-text">Every mark is chained to the one before it. If anyone changes or deletes a mark directly in the database, the chain breaks at that point and shows up here.</p>
+
+@if (Model.Status.IsIntact)
+{
+    <p class="status-pill status-pill--ok">Intact. All @Model.Status.EntryCount recorded marks match their chain.</p>
+}
+else
+{
+    <div class="form-error" role="alert">
+        The record has been altered. Entry @Model.Status.FirstBrokenEntryId no longer matches the chain, so it or an entry before it was changed or deleted outside the portal. Do not publish further results. Tell the system administrator and check the database backups and audit log.
+    </div>
+}
+
+<p class="hint">Checked @KigaliTime.Format(Model.Status.CheckedAt). Reload the page to check again.</p>

@@ -1,0 +1,56 @@
+using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Domain.Academic;
+using AucaExamPortal.Domain.Auditing;
+using AucaExamPortal.Domain.Notifications;
+using AucaExamPortal.Domain.Results;
+using AucaExamPortal.Domain.Scheduling;
+using AucaExamPortal.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace AucaExamPortal.Infrastructure.Persistence;
+
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
+    : IdentityDbContext<ApplicationUser>(options), IAppDbContext
+{
+    public DbSet<Faculty> Faculties => Set<Faculty>();
+
+    public DbSet<Department> Departments => Set<Department>();
+
+    public DbSet<Course> Courses => Set<Course>();
+
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    public DbSet<Room> Rooms => Set<Room>();
+
+    public DbSet<ExamSession> ExamSessions => Set<ExamSession>();
+
+    public DbSet<Accommodation> Accommodations => Set<Accommodation>();
+
+    public DbSet<ResultEntry> ResultEntries => Set<ResultEntry>();
+
+    public DbSet<ResultPublication> ResultPublications => Set<ResultPublication>();
+
+    public DbSet<Appeal> Appeals => Set<Appeal>();
+
+    public DbSet<Transcript> Transcripts => Set<Transcript>();
+
+    public DbSet<EmailMessage> EmailMessages => Set<EmailMessage>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // The unit tests use SQLite, which cannot compare or sort DateTimeOffset values. Storing them as
+        // numbers there keeps the same queries working. PostgreSQL is unaffected.
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            configurationBuilder.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();
+        }
+    }
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+}

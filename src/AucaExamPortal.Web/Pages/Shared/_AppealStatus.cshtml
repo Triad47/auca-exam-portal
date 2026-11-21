@@ -1,0 +1,13 @@
+@model AucaExamPortal.Domain.Results.AppealStatus
+@switch (Model)
+{
+    case AucaExamPortal.Domain.Results.AppealStatus.Open:
+        <span class="status-pill status-pill--warn">Waiting for decision</span>
+        break;
+    case AucaExamPortal.Domain.Results.AppealStatus.Upheld:
+        <span class="status-pill status-pill--ok">Upheld, mark corrected</span>
+        break;
+    default:
+        <span class="status-pill">Rejected, mark unchanged</span>
+        break;
+}

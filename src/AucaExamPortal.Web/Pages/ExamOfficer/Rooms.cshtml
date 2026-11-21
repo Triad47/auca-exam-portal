@@ -1,0 +1,54 @@
+@page
+@model RoomsModel
+@{
+    ViewData["Title"] = "Exam rooms";
+}
+
+<div class="page-header">
+    <h1>Exam rooms</h1>
+</div>
+
+@if (Model.Rooms.Count == 0)
+{
+    <div class="empty-state">
+        <p>No rooms yet. Add the rooms used for exams so sessions can be scheduled into them.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Room</th>
+                    <th scope="col" class="num">Seats</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var room in Model.Rooms)
+                {
+                    <tr>
+                        <td>@room.Name</td>
+                        <td class="num">@room.Capacity</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<form method="post" class="narrow section" novalidate>
+    <h2>Add room</h2>
+    <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+    <div class="field">
+        <label asp-for="Name">Room name</label>
+        <input asp-for="Name" class="form-control" />
+        <span asp-validation-for="Name" class="field-error"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Capacity">Exam seats</label>
+        <input asp-for="Capacity" class="form-control field--short" inputmode="numeric" />
+        <span asp-validation-for="Capacity" class="field-error"></span>
+    </div>
+    <button type="submit" class="btn btn-outline-primary">Add room</button>
+</form>

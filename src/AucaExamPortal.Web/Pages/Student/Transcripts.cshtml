@@ -1,0 +1,49 @@
+@page
+@model TranscriptsModel
+@{
+    ViewData["Title"] = "Transcripts";
+}
+
+<div class="page-header">
+    <h1>Transcripts</h1>
+    <form method="post" asp-page-handler="Issue">
+        <button type="submit" class="btn btn-primary">Create new transcript</button>
+    </form>
+</div>
+<p class="lead-text">A transcript lists all your published results. Each one has a QR code and a verification code so an employer or another university can confirm it is genuine.</p>
+
+<div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+
+@if (Model.Transcripts.Count == 0)
+{
+    <div class="empty-state">
+        <p>You have not created a transcript yet. Create one once at least one result has been published to you.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Created</th>
+                    <th scope="col">Verification code</th>
+                    <th scope="col" class="num">Results</th>
+                    <th scope="col"><span class="visually-hidden">Download</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var transcript in Model.Transcripts)
+                {
+                    <tr>
+                        <td class="nowrap" data-label="Created">@KigaliTime.Format(transcript.IssuedAt)</td>
+                        <td class="code" data-label="Verification code">@transcript.VerificationCode</td>
+                        <td class="num" data-label="Results">@transcript.CourseCount</td>
+                        <td data-label=""><a asp-page-handler="Download" asp-route-id="@transcript.Id">Download PDF</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="hint">If a result is corrected after an appeal, older transcripts are reported as out of date when verified. Create a new one to include the corrected mark.</p>
+}

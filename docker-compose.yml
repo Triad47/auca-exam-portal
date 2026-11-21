@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: auca-exam-portal-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: auca_exam_portal
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  # Only starts with: docker compose --profile app up -d
+  # For day to day development, run the app from Visual Studio instead.
+  web:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      - postgres
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=auca_exam_portal;Username=postgres;Password=postgres"
+      Bootstrap__AdminEmail: "admin@auca.ac.rw"
+      Bootstrap__AdminPassword: "ChangeMe@2026"
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres-data:

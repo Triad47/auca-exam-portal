@@ -1,0 +1,80 @@
+@page
+@model AucaExamPortal.Web.Pages.Verify.IndexModel
+@using AucaExamPortal.Application.Results
+@{
+    ViewData["Title"] = "Verify a transcript";
+}
+
+<div class="narrow">
+    <h1>Verify a transcript</h1>
+    <p class="lead-text">Confirm that an AUCA exam transcript is genuine. Scan the QR code on the transcript, or type the 12 character code printed at the bottom.</p>
+
+    <form method="get">
+        <div class="field">
+            <label for="code">Verification code</label>
+            <div class="inline-row">
+                <input id="code" name="code" value="@Model.Code" class="form-control field--medium code-input" autocomplete="off" />
+                <button type="submit" class="btn btn-primary">Verify transcript</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+@if (Model.Verification is not null)
+{
+    <section class="section" aria-live="polite">
+        @switch (Model.Verification.Verdict)
+        {
+            case TranscriptVerdict.NotFound:
+                <div class="form-error" role="alert">No transcript has this code. Check the code for typing mistakes. If it is correct, the document was not issued by this portal.</div>
+                break;
+            case TranscriptVerdict.Genuine:
+                <p class="status-pill status-pill--ok">Genuine. This transcript matches the university's records.</p>
+                break;
+            case TranscriptVerdict.ChangedSinceIssue:
+                <p class="status-pill status-pill--warn">Issued by AUCA, but out of date. At least one result was corrected after this transcript was created. Ask the student for a new transcript.</p>
+                break;
+            default:
+                <div class="form-error" role="alert">Do not rely on this transcript. The results behind it no longer match the protected record. Contact the AUCA exam office.</div>
+                break;
+        }
+
+        @if (Model.Verification.Transcript is { } transcript)
+        {
+            <dl class="facts">
+                <dt>Student</dt>
+                <dd>@transcript.StudentName</dd>
+                <dt>Student number</dt>
+                <dd>@transcript.StudentNumber</dd>
+                <dt>Issued</dt>
+                <dd>@KigaliTime.FormatDate(transcript.IssuedAt)</dd>
+            </dl>
+
+            <div class="table-wrap">
+                <table class="table table--stack">
+                    <thead>
+                        <tr>
+                            <th scope="col">Course</th>
+                            <th scope="col">Exam</th>
+                            <th scope="col" class="num">Credits</th>
+                            <th scope="col" class="num">Mark</th>
+                            <th scope="col">Grade</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in transcript.Lines)
+                        {
+                            <tr>
+                                <td data-label="Course"><span class="code">@line.CourseCode</span> @line.CourseTitle</td>
+                                <td data-label="Exam">@line.SessionTitle, @KigaliTime.FormatDate(line.SatOn)</td>
+                                <td class="num" data-label="Credits">@line.Credits</td>
+                                <td class="num" data-label="Mark">@line.Percentage.ToString("0.0")%</td>
+                                <td data-label="Grade">@line.Grade</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}

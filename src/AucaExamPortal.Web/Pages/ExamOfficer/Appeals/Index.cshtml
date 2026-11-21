@@ -1,0 +1,47 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Appeals";
+}
+
+<div class="page-header">
+    <h1>Appeals</h1>
+</div>
+
+<nav class="filter-links" aria-label="Which appeals">
+    <a asp-route-all="false" aria-current="@(Model.All ? null : "page")">Waiting for a decision</a>
+    <a asp-route-all="true" aria-current="@(Model.All ? "page" : null)">All appeals</a>
+</nav>
+
+@if (Model.Appeals.Count == 0)
+{
+    <div class="empty-state">
+        <p>@(Model.All ? "No student has appealed a result yet." : "No appeals are waiting. New appeals appear here as soon as students submit them.")</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Submitted</th>
+                    <th scope="col">Student</th>
+                    <th scope="col">Exam</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var appeal in Model.Appeals)
+                {
+                    <tr>
+                        <td class="nowrap" data-label="Submitted">@KigaliTime.Format(appeal.SubmittedAt)</td>
+                        <td data-label="Student">@appeal.StudentName <span class="hint">@appeal.StudentNumber</span></td>
+                        <td data-label="Exam"><a asp-page="Decide" asp-route-id="@appeal.Id">@appeal.CourseCode @appeal.SessionTitle</a></td>
+                        <td data-label="Status"><partial name="_AppealStatus" model="appeal.Status" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

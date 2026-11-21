@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AucaExamPortal.Web", "src\AucaExamPortal.Web\AucaExamPortal.Web.csproj", "{F65049CE-88D7-40FD-9C4D-4EFD204AD3FD}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{BF9CB986-85A2-4291-AC61-6F9A512C6977}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AucaExamPortal.Application", "src\AucaExamPortal.Application\AucaExamPortal.Application.csproj", "{B16B0078-ED23-42A9-9FAD-7F5CC6648519}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AucaExamPortal.Domain", "src\AucaExamPortal.Domain\AucaExamPortal.Domain.csproj", "{6DA0A079-B92D-4F9B-894D-D93EF72FC703}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AucaExamPortal.Infrastructure", "src\AucaExamPortal.Infrastructure\AucaExamPortal.Infrastructure.csproj", "{DD381608-195B-4B55-8A77-D9EE6CF76790}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E0609268-5D48-4393-B714-82E99DB75412}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AucaExamPortal.UnitTests", "tests\AucaExamPortal.UnitTests\AucaExamPortal.UnitTests.csproj", "{61AC5727-351D-4921-BF5B-3102E89430DC}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B16B0078-ED23-42A9-9FAD-7F5CC6648519}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B16B0078-ED23-42A9-9FAD-7F5CC6648519}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B16B0078-ED23-42A9-9FAD-7F5CC6648519}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B16B0078-ED23-42A9-9FAD-7F5CC6648519}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6DA0A079-B92D-4F9B-894D-D93EF72FC703}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6DA0A079-B92D-4F9B-894D-D93EF72FC703}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6DA0A079-B92D-4F9B-894D-D93EF72FC703}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6DA0A079-B92D-4F9B-894D-D93EF72FC703}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DD381608-195B-4B55-8A77-D9EE6CF76790}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DD381608-195B-4B55-8A77-D9EE6CF76790}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DD381608-195B-4B55-8A77-D9EE6CF76790}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DD381608-195B-4B55-8A77-D9EE6CF76790}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F65049CE-88D7-40FD-9C4D-4EFD204AD3FD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F65049CE-88D7-40FD-9C4D-4EFD204AD3FD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F65049CE-88D7-40FD-9C4D-4EFD204AD3FD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F65049CE-88D7-40FD-9C4D-4EFD204AD3FD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{61AC5727-351D-4921-BF5B-3102E89430DC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{61AC5727-351D-4921-BF5B-3102E89430DC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{61AC5727-351D-4921-BF5B-3102E89430DC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{61AC5727-351D-4921-BF5B-3102E89430DC}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{B16B0078-ED23-42A9-9FAD-7F5CC6648519} = {BF9CB986-85A2-4291-AC61-6F9A512C6977}
+		{6DA0A079-B92D-4F9B-894D-D93EF72FC703} = {BF9CB986-85A2-4291-AC61-6F9A512C6977}
+		{DD381608-195B-4B55-8A77-D9EE6CF76790} = {BF9CB986-85A2-4291-AC61-6F9A512C6977}
+		{F65049CE-88D7-40FD-9C4D-4EFD204AD3FD} = {BF9CB986-85A2-4291-AC61-6F9A512C6977}
+		{61AC5727-351D-4921-BF5B-3102E89430DC} = {E0609268-5D48-4393-B714-82E99DB75412}
+	EndGlobalSection
+EndGlobal
