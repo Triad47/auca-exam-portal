@@ -12,7 +12,9 @@ public sealed class FakeCurrentUser(string? userId, string? userName = null) : I
 
     public string? UserName { get; set; } = userName;
 
-    public bool IsInRole(string role) => false;
+    public string? Role { get; set; }
+
+    public bool IsInRole(string role) => Role == role;
 }
 
 public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
@@ -28,6 +30,8 @@ public sealed class FakeUserDirectory(AppDbContext db) : IUserDirectory
     private readonly Dictionary<string, string> _roles = [];
 
     public void SetRole(string userId, string role) => _roles[userId] = role;
+
+    public string? RoleFor(string userId) => _roles.GetValueOrDefault(userId);
 
     public Task<Result<string>> CreateAsync(NewUser user, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Account creation is covered by Identity, not these tests.");

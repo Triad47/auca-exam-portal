@@ -1,0 +1,49 @@
+@model AucaExamPortal.Web.Pages.Lecturer.Questions.CreateModel.InputModel
+@using AucaExamPortal.Domain.QuestionBank
+@if (ViewData["Editing"] is true)
+{
+    <p>Type: @Model.Type</p><input asp-for="Type" type="hidden" data-question-type />
+}
+else
+{
+    <div class="field"><label asp-for="Type">Question type</label><select asp-for="Type" asp-items="Enum.GetValues<QuestionType>().Select(type => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(QuestionNames.Type(type), ((int)type).ToString()))" class="form-select" data-question-type></select></div>
+}
+<div class="field"><label asp-for="Text">Question text</label><textarea asp-for="Text" class="form-control" rows="5"></textarea></div>
+<div class="field"><label asp-for="Topic">Topic</label><input asp-for="Topic" class="form-control" /></div>
+<div class="field"><label asp-for="Difficulty">Difficulty</label><select asp-for="Difficulty" asp-items="Html.GetEnumSelectList<QuestionDifficulty>()" class="form-select"></select></div>
+<div class="field"><label asp-for="Marks">Marks</label><input asp-for="Marks" class="form-control field--short" type="number" min="0.01" step="0.01" /></div>
+<fieldset class="field" data-question-types="0,1">
+    <legend>Answer options</legend><p class="hint">Mark the correct options. Multiple choice requires exactly one. Leave unused rows empty.</p>
+    <div data-repeat-list="Options">
+    @for (var i = 0; i < Model.Options.Count; i++)
+    {
+        <div data-repeat-row>
+            <div class="field"><label asp-for="Options[i].Text">Option @(i + 1)</label><input asp-for="Options[i].Text" class="form-control" /></div>
+            <div class="field field--check"><input asp-for="Options[i].IsCorrect" class="form-check-input" /><label asp-for="Options[i].IsCorrect">Correct answer</label></div>
+        </div>
+    }
+    </div>
+    <button class="btn btn-outline-primary" type="button" data-add-row="Options">Add option</button>
+</fieldset>
+<div class="field" data-question-types="2"><label asp-for="TrueFalseAnswer">Correct answer</label><select asp-for="TrueFalseAnswer" class="form-select"><option value="">Choose an answer</option><option value="true">True</option><option value="false">False</option></select></div>
+<div class="field" data-question-types="3,5"><label asp-for="AcceptedAnswers">Accepted answers</label><textarea asp-for="AcceptedAnswers" class="form-control" rows="4" aria-describedby="answer-hint"></textarea><p id="answer-hint" class="hint">One accepted alternative per line. Matching ignores case and surrounding spaces. Fill-in-the-blank supports one blank.</p></div>
+<fieldset class="field" data-question-types="4">
+    <legend>Numeric answer</legend>
+    <div class="field"><label asp-for="NumericAnswer">Correct number</label><input asp-for="NumericAnswer" type="number" step="any" class="form-control" /></div>
+    <div class="field"><label asp-for="NumericTolerance">Absolute tolerance</label><input asp-for="NumericTolerance" type="number" step="any" min="0" class="form-control" /><p class="hint">Answers at either boundary receive full marks. Use zero for exact matching.</p></div>
+</fieldset>
+<fieldset class="field" data-question-types="6">
+    <legend>Essay marking</legend>
+    <div class="field"><label asp-for="MarkingGuidance">Marking guidance</label><textarea asp-for="MarkingGuidance" class="form-control" rows="4"></textarea></div>
+    <p class="hint">Criterion marks must total the question marks. Leave unused rows empty.</p>
+    <div data-repeat-list="Rubric">
+    @for (var i = 0; i < Model.Rubric.Count; i++)
+    {
+        <div data-repeat-row>
+            <div class="field"><label asp-for="Rubric[i].Description">Criterion @(i + 1)</label><input asp-for="Rubric[i].Description" class="form-control" /></div>
+            <div class="field"><label asp-for="Rubric[i].Marks">Maximum marks</label><input asp-for="Rubric[i].Marks" type="number" min="0" step="0.01" class="form-control field--short" /></div>
+        </div>
+    }
+    </div>
+    <button class="btn btn-outline-primary" type="button" data-add-row="Rubric">Add criterion</button>
+</fieldset>

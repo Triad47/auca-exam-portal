@@ -1,0 +1,11 @@
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="form-error" role="alert">
+        <ul>
+            @foreach (var error in ViewData.ModelState.Values.SelectMany(value => value.Errors))
+            {
+                <li>@error.ErrorMessage</li>
+            }
+        </ul>
+    </div>
+}

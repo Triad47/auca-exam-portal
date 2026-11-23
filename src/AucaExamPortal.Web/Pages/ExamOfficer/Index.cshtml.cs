@@ -15,7 +15,7 @@ public sealed class IndexModel(ScheduleService scheduleService) : PageModel
 
     public PagerModel Pager => new(Sessions.Page, Sessions.TotalPages, Sessions.TotalCount, "sessions");
 
-    public async Task OnGetAsync(int page, CancellationToken cancellationToken)
+    public async Task OnGetAsync([FromQuery(Name = "pageNumber")] int page, CancellationToken cancellationToken)
     {
         Sessions = await scheduleService.ListSessionsAsync(upcomingOnly: !Past, page, cancellationToken);
     }

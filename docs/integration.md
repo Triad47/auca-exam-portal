@@ -10,6 +10,28 @@ An `ExamSession` is one sitting of an exam: course, start time, duration, room a
 * **Exam room:** a student's own end time is `session.EndsAtFor(extraTimePercent)`. Read their extra time from `AccommodationService` (or the `Accommodations` table through a query in Scheduling). The server decides when time is up, never the browser.
 * `ScheduleService.ListUpcomingForCurrentStudentAsync` already lists a student's upcoming sessions with their personal end time.
 
+## Exam room contract (Questions and Grading)
+
+Person 2 provides these Application services. This contract is proposed for Person 3's review; no agreement with Person 3 has been recorded yet.
+
+```csharp
+Task<Result<ExamPaperDto>> ExamPaperService.GetOrCreateAsync(
+    int examSessionId, CancellationToken cancellationToken);
+
+Task<Result> GradingService.SubmitAsync(
+    Guid paperId, IReadOnlyList<PaperAnswerDto> answers, CancellationToken cancellationToken);
+```
+
+Both methods use the signed in student. Do not pass a student ID from the browser. Paper generation checks enrollment, publication and the student's session window, including extra time. Retries return the same saved paper and order. The student DTO contains paper, section, question and option IDs, question text, type and marks. It has no correct answers, accepted answers, numeric tolerance or marking guidance.
+
+`PaperAnswerDto` contains `QuestionId` (the paper question GUID), `OptionIds` (paper option GUIDs), and `Text`. Use option IDs for choice questions, `true` or `false` text for true/false, invariant decimal text for numeric questions, and text for the remaining types. Missing answers count as empty. The exam room owns autosave, deadlines and final submission; submit its saved final answers once. A retry of an accepted submission preserves the original answers.
+
+Grading computes objective marks on submission. Lecturers review essays using the saved rubric, then use `GradingService.FinalizeAsync` to record the total through Results. Objective-only submissions are also confirmed by a lecturer, so Results records a staff member as the person entering the mark. Student submission responses contain no scores or answer keys.
+
+Short answers and single-blank questions match accepted alternatives after trimming and ignoring case. Multiple response marks use the fraction of correct options selected minus the fraction of incorrect options selected, floored at zero and rounded to two decimal places. If every option is correct, only the correct fraction is used. Selecting every option earns zero when incorrect options exist. Numeric tolerance is absolute and inclusive. Empty answers receive zero. Essays use rubric criteria whose maximum marks sum to the question marks.
+
+Published exams preserve approved question content and answer keys on the server. Each saved paper preserves its selection and shuffled orders. Later question-bank edits cannot change those papers.
+
 ## Recording marks (Results)
 
 Grading sends every mark to Results through one method:

@@ -1,0 +1,18 @@
+@page
+@model AucaExamPortal.Web.Pages.Lecturer.Grading.IndexModel
+@{ ViewData["Title"] = "Grading queue"; }
+<div class="page-header"><h1>Grading queue</h1></div>
+@if (Model.Submissions.TotalCount == 0)
+{
+    <div class="empty-state"><p>No submissions yet. Students appear here after the exam room submits their final answers.</p></div>
+}
+else
+{
+    <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">Student</th><th scope="col">Session</th><th scope="col">Essays remaining</th><th scope="col">Status</th></tr></thead>
+        <tbody>@foreach (var submission in Model.Submissions.Items)
+        {
+            <tr><td><a asp-page="Review" asp-route-id="@submission.PaperId">@submission.StudentName</a></td><td>@submission.ExamSessionId</td><td>@submission.PendingEssays</td><td>@(submission.Recorded ? "Recorded" : submission.PendingEssays > 0 ? "Needs essay grading" : "Ready to record")</td></tr>
+        }</tbody>
+    </table></div><partial name="_Pager" model="Model.Pager" />
+}

@@ -2,6 +2,9 @@ using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Domain.Academic;
 using AucaExamPortal.Domain.Auditing;
 using AucaExamPortal.Domain.Notifications;
+using AucaExamPortal.Domain.QuestionBank;
+using AucaExamPortal.Domain.Exams;
+using AucaExamPortal.Domain.Grading;
 using AucaExamPortal.Domain.Results;
 using AucaExamPortal.Domain.Scheduling;
 using AucaExamPortal.Infrastructure.Identity;
@@ -14,6 +17,11 @@ namespace AucaExamPortal.Infrastructure.Persistence;
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<ApplicationUser>(options), IAppDbContext
 {
+    public DbSet<Question> Questions => Set<Question>();
+    public DbSet<Exam> Exams => Set<Exam>();
+    public DbSet<ExamPaper> ExamPapers => Set<ExamPaper>();
+    public DbSet<GradingSubmission> GradingSubmissions => Set<GradingSubmission>();
+
     public DbSet<Faculty> Faculties => Set<Faculty>();
 
     public DbSet<Department> Departments => Set<Department>();

@@ -1,0 +1,25 @@
+@page "{id:int}"
+@model AucaExamPortal.Web.Pages.Lecturer.Questions.EditModel
+@using AucaExamPortal.Domain.QuestionBank
+@{ ViewData["Title"] = "Edit question"; ViewData["Editing"] = true; }
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Index" asp-route-courseId="@Model.Question.Question.CourseId">Question bank</a></p>
+    <h1>Edit question</h1>
+    <p>Status: @Model.Question.Status</p>
+    @if (Model.Question.ReturnComment is { } comment) { <p class="quoted">@comment</p> }
+    @if (Model.Question.Status == QuestionStatus.Submitted)
+    {
+        <p>Wait for moderation before editing this question.</p>
+    }
+    else
+    {
+        <form method="post" novalidate data-question-form>
+            <partial name="_FormErrors" />
+            <input asp-for="Input.CourseId" type="hidden" />
+            <partial name="_QuestionFields" for="Input" />
+            <p class="hint">Saving an approved question returns it to draft. Published exams keep their original content.</p>
+            <div class="form-actions"><button class="btn btn-primary" type="submit">Save question</button><a asp-page="Index" asp-route-courseId="@Model.Question.Question.CourseId" class="btn btn-link">Return to bank</a></div>
+        </form>
+    }
+</div>
+@section Scripts { <script type="module" src="~/js/question-form.js" asp-append-version="true"></script> }

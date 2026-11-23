@@ -1,6 +1,9 @@
 using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Notifications;
+using AucaExamPortal.Application.QuestionBank;
+using AucaExamPortal.Application.Exams;
+using AucaExamPortal.Application.Grading;
 using AucaExamPortal.Application.Results;
 using AucaExamPortal.Application.Scheduling;
 using AucaExamPortal.Application.Users;
@@ -15,6 +18,11 @@ public static class DependencyInjection
         services.AddScoped<AuditLog>();
         services.AddScoped<AcademicStructureService>();
         services.AddScoped<CourseService>();
+        services.AddScoped<QuestionBankService>();
+        services.AddScoped<QuestionModerationService>();
+        services.AddScoped<ExamService>();
+        services.AddScoped<ExamPaperService>();
+        services.AddScoped<GradingService>();
         services.AddScoped<UserService>();
         services.AddScoped<Notifier>();
         services.AddScoped<ScheduleService>();

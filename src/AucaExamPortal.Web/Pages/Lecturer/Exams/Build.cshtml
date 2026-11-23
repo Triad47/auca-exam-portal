@@ -1,0 +1,75 @@
+@page "{id:int}"
+@model AucaExamPortal.Web.Pages.Lecturer.Exams.BuildModel
+@using AucaExamPortal.Domain.QuestionBank
+@{ ViewData["Title"] = Model.Exam.Title; var editable = !Model.Exam.PublishedAt.HasValue; }
+<p class="breadcrumb-link"><a asp-page="Index">Exam builder</a></p>
+<div class="page-header"><h1>@Model.Exam.Title</h1>
+@if (editable)
+{
+    <form method="post" asp-page-handler="Publish"><button type="submit" class="btn btn-primary">Publish exam</button></form>
+}
+else { <span class="status-pill status-pill--ok">Published @KigaliTime.Format(Model.Exam.PublishedAt!.Value)</span> }
+</div>
+<partial name="_FormErrors" />
+<p>Session @Model.Exam.ExamSessionId. Published exams preserve approved question content and cannot be edited.</p>
+@if (Model.Exam.Sections.Count == 0) { <div class="empty-state"><p>No sections yet. Add a section, then choose approved questions or selection rules.</p></div> }
+@foreach (var examSection in Model.Exam.Sections)
+{
+    <section class="section">
+        <h2>@examSection.Title</h2>
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th scope="col">Selection</th><th scope="col">Details</th><th scope="col">Action</th></tr></thead>
+            <tbody>
+            @foreach (var questionId in examSection.QuestionIds)
+            {
+                var question = Model.Questions.FirstOrDefault(q => q.Id == questionId);
+                <tr><td>Question @questionId</td><td>@(question?.Content.Text ?? "Question content preserved at publication")</td><td>
+                @if (editable) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="sectionId" value="@examSection.Id" /><input type="hidden" name="entryType" value="question" /><input type="hidden" name="entryId" value="@questionId" /><button class="btn btn-link btn-inline" type="submit">Remove question</button></form> }
+                </td></tr>
+            }
+            @foreach (var selection in examSection.Rules)
+            {
+                <tr><td>Random selection</td><td>@selection.Rule.Count questions, @selection.Rule.Topic, @selection.Rule.Difficulty, @selection.Rule.QuestionMarks marks each, @(selection.Rule.Type?.ToString() ?? "any type")</td><td>
+                @if (editable) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="sectionId" value="@examSection.Id" /><input type="hidden" name="entryType" value="rule" /><input type="hidden" name="entryId" value="@selection.Id" /><button class="btn btn-link btn-inline" type="submit">Remove rule</button></form> }
+                </td></tr>
+            }
+            </tbody>
+        </table></div>
+        @if (editable)
+        {
+            <form method="post" asp-page-handler="Remove"><input type="hidden" name="sectionId" value="@examSection.Id" /><input type="hidden" name="entryType" value="section" /><button class="btn btn-link" type="submit">Remove section</button></form>
+        }
+    </section>
+}
+@if (editable)
+{
+    <section class="section narrow"><h2>Add section</h2>
+        <form method="post" asp-page-handler="Section">
+            <div class="field"><label asp-for="Input.Title">Section title</label><input asp-for="Input.Title" class="form-control" /></div>
+            <button class="btn btn-outline-primary" type="submit">Add section</button>
+        </form>
+    </section>
+    @if (Model.Exam.Sections.Count > 0)
+    {
+        <section class="section form-grid">
+        <div><h2>Add approved question</h2>
+            <form method="post" asp-page-handler="Question">
+                <div class="field"><label for="question-section">Section</label><select name="Input.SectionId" id="question-section" class="form-select">@foreach (var examSection in Model.Exam.Sections) { <option value="@examSection.Id">@examSection.Title</option> }</select></div>
+                <div class="field"><label asp-for="Input.QuestionId">Question</label><select asp-for="Input.QuestionId" class="form-select"><option value="">Choose a question</option>@foreach (var question in Model.Questions) { <option value="@question.Id">@question.Content.Text (@question.Content.Marks marks)</option> }</select></div>
+                <button class="btn btn-outline-primary" type="submit">Add question</button>
+            </form>
+        </div>
+        <div><h2>Add selection rule</h2><p class="hint">Rules must use distinct pools. Questions explicitly selected above are excluded from random pools.</p>
+            <form method="post" asp-page-handler="Rule">
+                <div class="field"><label for="rule-section">Section</label><select name="Input.SectionId" id="rule-section" class="form-select">@foreach (var examSection in Model.Exam.Sections) { <option value="@examSection.Id">@examSection.Title</option> }</select></div>
+                <div class="field"><label asp-for="Input.Topic">Topic</label><input asp-for="Input.Topic" class="form-control" /></div>
+                <div class="field"><label asp-for="Input.Difficulty">Difficulty</label><select asp-for="Input.Difficulty" asp-items="Html.GetEnumSelectList<QuestionDifficulty>()" class="form-select"></select></div>
+                <div class="field"><label asp-for="Input.Type">Question type</label><select asp-for="Input.Type" asp-items="Enum.GetValues<QuestionType>().Select(type => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(QuestionNames.Type(type), ((int)type).ToString()))" class="form-select"><option value="">Any type</option></select></div>
+                <div class="field"><label asp-for="Input.Count">Number of questions</label><input asp-for="Input.Count" type="number" min="1" max="100" class="form-control field--short" /></div>
+                <div class="field"><label asp-for="Input.QuestionMarks">Marks per question</label><input asp-for="Input.QuestionMarks" type="number" min="0.01" step="0.01" class="form-control field--short" /></div>
+                <button class="btn btn-outline-primary" type="submit">Add rule</button>
+            </form>
+        </div>
+        </section>
+    }
+}

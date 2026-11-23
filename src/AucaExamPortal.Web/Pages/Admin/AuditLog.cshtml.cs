@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Web.Pages.Shared;
@@ -11,7 +12,7 @@ public sealed class AuditLogModel(AuditLog auditLog) : PageModel
 
     public PagerModel Pager => new(Entries.Page, Entries.TotalPages, Entries.TotalCount, "entries");
 
-    public async Task OnGetAsync(int page, CancellationToken cancellationToken)
+    public async Task OnGetAsync([FromQuery(Name = "pageNumber")] int page, CancellationToken cancellationToken)
     {
         Entries = await auditLog.ListAsync(page, cancellationToken);
     }

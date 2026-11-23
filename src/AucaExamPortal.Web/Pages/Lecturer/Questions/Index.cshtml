@@ -1,0 +1,39 @@
+@page "{courseId:int}"
+@model AucaExamPortal.Web.Pages.Lecturer.Questions.IndexModel
+@using AucaExamPortal.Domain.QuestionBank
+@{ ViewData["Title"] = "Question bank"; }
+<p class="breadcrumb-link"><a asp-page="/Lecturer/Index">My courses</a></p>
+<div class="page-header">
+    <h1>Question bank</h1>
+    <a asp-page="Create" asp-route-courseId="@RouteData.Values["courseId"]" class="btn btn-primary">Add question</a>
+</div>
+<partial name="_FormErrors" />
+@if (Model.Questions.TotalCount == 0)
+{
+    <div class="empty-state"><p>No questions yet. Add your first question to this course.</p></div>
+}
+else
+{
+    <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">Question</th><th scope="col">Topic</th><th scope="col">Type</th><th scope="col">Difficulty</th><th scope="col">Marks</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+        @foreach (var question in Model.Questions.Items)
+        {
+            <tr>
+                <td><a asp-page="Edit" asp-route-id="@question.Id">@question.Text</a></td>
+                <td>@question.Topic</td><td>@QuestionNames.Type(question.Type)</td><td>@question.Difficulty</td><td>@question.Marks</td><td>@question.Status</td>
+                <td>
+                @if (question.Status is QuestionStatus.Draft or QuestionStatus.Returned)
+                {
+                    <form method="post" asp-page-handler="Submit">
+                        <input type="hidden" name="questionId" value="@question.Id" />
+                        <button class="btn btn-link btn-inline" type="submit">Submit question</button>
+                    </form>
+                }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+    <partial name="_Pager" model="Model.Pager" />
+}

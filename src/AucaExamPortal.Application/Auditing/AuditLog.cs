@@ -10,10 +10,21 @@ public sealed record AuditEntryDto(
 public sealed class AuditLog(IAppDbContext db, ICurrentUser currentUser, TimeProvider clock)
 {
     // Adds the entry to the current unit of work. It is saved together with the change it describes.
-    public void Record(string action, string entityType, string entityId, string? details = null)
+    public AuditEntry Record(string action, string entityType, string entityId, string? details = null)
     {
-        db.AuditEntries.Add(new AuditEntry(
-            clock.GetUtcNow(), currentUser.UserId, currentUser.UserName, action, entityType, entityId, details));
+        var entry = new AuditEntry(clock.GetUtcNow(), currentUser.UserId, currentUser.UserName, action, entityType, entityId, details);
+        db.AuditEntries.Add(entry);
+        return entry;
+    }
+
+    public void DiscardPending(AuditEntry entry)
+    {
+        if (db.AuditEntries.Entry(entry).State != EntityState.Added)
+        {
+            throw new InvalidOperationException("Saved audit entries cannot be removed.");
+        }
+
+        db.AuditEntries.Remove(entry);
     }
 
     public Task<PagedList<AuditEntryDto>> ListAsync(int page, CancellationToken cancellationToken) =>

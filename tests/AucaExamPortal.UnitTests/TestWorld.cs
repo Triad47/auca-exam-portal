@@ -1,4 +1,9 @@
 using AucaExamPortal.Application.Auditing;
+using AucaExamPortal.Application.Academic;
+using AucaExamPortal.Application.QuestionBank;
+using AucaExamPortal.Application.Exams;
+using AucaExamPortal.Application.Grading;
+using AucaExamPortal.Domain.QuestionBank;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Results;
 using AucaExamPortal.Application.Scheduling;
@@ -20,6 +25,8 @@ public sealed class TestWorld : IDisposable
         Users = new FakeUserDirectory(Database.Context);
         Officer = AddUser("officer@auca.ac.rw", Roles.ExamOfficer);
         Lecturer = AddUser("lecturer@auca.ac.rw", Roles.Lecturer);
+        OtherLecturer = AddUser("other@auca.ac.rw", Roles.Lecturer);
+        Moderator = AddUser("moderator@auca.ac.rw", Roles.Moderator);
         InvigilatorOne = AddUser("invigilator1@auca.ac.rw", Roles.Invigilator);
         InvigilatorTwo = AddUser("invigilator2@auca.ac.rw", Roles.Invigilator);
         Alice = AddUser("alice@auca.ac.rw", Roles.Student, "S001");
@@ -59,6 +66,10 @@ public sealed class TestWorld : IDisposable
 
     public ApplicationUser Lecturer { get; }
 
+    public ApplicationUser OtherLecturer { get; }
+
+    public ApplicationUser Moderator { get; }
+
     public ApplicationUser InvigilatorOne { get; }
 
     public ApplicationUser InvigilatorTwo { get; }
@@ -81,10 +92,48 @@ public sealed class TestWorld : IDisposable
     {
         CurrentUser.UserId = user.Id;
         CurrentUser.UserName = user.Email;
+        CurrentUser.Role = Users.RoleFor(user.Id);
     }
 
     public ScheduleService Schedule() =>
         new(Database.Context, CurrentUser, Users, AuditLog(), new Notifier(Database.Context, Clock), Clock);
+
+    public CourseService Courses() => new(Database.Context, CurrentUser, AuditLog(), Users, Clock);
+
+    public QuestionBankService Questions() => new(Database.Context, CurrentUser, Courses(), AuditLog(), Clock);
+
+    public QuestionModerationService Moderation() => new(Database.Context, CurrentUser, AuditLog());
+
+    public ExamService Exams() => new(Database.Context, Courses(), Schedule(), Questions(), AuditLog(), Clock);
+
+    public ExamPaperService Papers() => new(Database.Context, CurrentUser, Courses(), Schedule(), Clock);
+
+    public GradingService Grading() => new(Database.Context, Papers(), Courses(), Results(), AuditLog(), Clock, Users);
+
+    public async Task<(int ExamId, int SessionId)> AddPublishedExamAsync(params QuestionType[] types)
+    {
+        Programming.AssignLecturer(Lecturer.Id);
+        await Database.Context.SaveChangesAsync();
+        SignInAs(Lecturer);
+        var session = AddSession(Programming, Clock.GetUtcNow().AddHours(1), 60, HallA);
+        var examId = (await Exams().CreateAsync(session.Id, "Final paper", CancellationToken.None)).Value;
+        await Exams().AddSectionAsync(examId, "Section A", CancellationToken.None);
+        var sectionId = (await Exams().GetAsync(examId, CancellationToken.None))!.Sections.Single().Id;
+        foreach (var type in types)
+        {
+            var request = QuestionBank.QuestionBankServiceTests.Request(Programming.Id, type);
+            var questionId = (await Questions().CreateAsync(request, CancellationToken.None)).Value;
+            await Questions().SubmitAsync(questionId, CancellationToken.None);
+            SignInAs(Moderator);
+            await Moderation().DecideAsync(questionId, true, null, CancellationToken.None);
+            SignInAs(Lecturer);
+            await Exams().AddQuestionAsync(examId, sectionId, questionId, CancellationToken.None);
+        }
+
+        var published = await Exams().PublishAsync(examId, CancellationToken.None);
+        if (!published.Succeeded) { throw new InvalidOperationException(published.Error); }
+        return (examId, session.Id);
+    }
 
     public ResultService Results() =>
         new(Database.Context, CurrentUser, Users, AuditLog(), new Notifier(Database.Context, Clock), Clock);

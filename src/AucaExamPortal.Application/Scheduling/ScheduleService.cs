@@ -46,6 +46,26 @@ public sealed class ScheduleService(
     // No exam lasts longer than six hours, even with double time, so a 12 hour look back finds every possible overlap.
     private static readonly TimeSpan ClashSearchWindow = TimeSpan.FromHours(12);
 
+    public async Task<IReadOnlyList<SessionListItemDto>> ListForCurrentLecturerAsync(CancellationToken cancellationToken) =>
+        await db.ExamSessions.AsNoTracking()
+            .Where(s => currentUser.IsInRole(Roles.Lecturer) && s.Course!.Lecturers.Any(l => l.LecturerId == currentUser.UserId))
+            .OrderBy(s => s.StartsAt)
+            .Select(s => new SessionListItemDto(s.Id, s.Course!.Code, s.Title, s.StartsAt, s.EndsAt, s.Room!.Name, s.Course.Enrollments.Count))
+            .ToListAsync(cancellationToken);
+
+    public async Task<MySessionDto?> GetForCurrentStudentAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        if (!currentUser.IsInRole(Roles.Student)) { return null; }
+        var extraTime = await db.Accommodations.AsNoTracking().Where(a => a.StudentId == currentUser.UserId)
+            .Select(a => a.ExtraTimePercent).SingleOrDefaultAsync(cancellationToken);
+        var session = await db.ExamSessions.AsNoTracking()
+            .Where(s => s.Id == sessionId && s.Course!.Enrollments.Any(e => e.StudentId == currentUser.UserId))
+            .Select(s => new { s.Id, CourseCode = s.Course!.Code, s.Title, s.StartsAt, s.DurationMinutes, RoomName = s.Room!.Name })
+            .SingleOrDefaultAsync(cancellationToken);
+        return session is null ? null : new MySessionDto(session.Id, session.CourseCode, session.Title, session.StartsAt,
+            session.StartsAt.AddMinutes(session.DurationMinutes * (100 + extraTime) / 100.0), session.RoomName, extraTime);
+    }
+
     public async Task<IReadOnlyList<RoomDto>> ListRoomsAsync(CancellationToken cancellationToken) =>
         await db.Rooms.AsNoTracking().OrderBy(r => r.Name).Select(r => new RoomDto(r.Id, r.Name, r.Capacity)).ToListAsync(cancellationToken);
 

@@ -20,7 +20,9 @@
     }
     @if (User.IsInRole(Roles.Lecturer))
     {
-        <li><a asp-page="/Lecturer/Index" aria-current="@CurrentIf("/Lecturer")">My courses</a></li>
+        <li><a asp-page="/Lecturer/Index" aria-current="@(currentPage == "/Lecturer/Index" || currentPage.StartsWith("/Lecturer/Questions", StringComparison.Ordinal) ? "page" : null)">My courses</a></li>
+        <li><a asp-page="/Lecturer/Exams/Index" aria-current="@CurrentIf("/Lecturer/Exams")">Exam builder</a></li>
+        <li><a asp-page="/Lecturer/Grading/Index" aria-current="@CurrentIf("/Lecturer/Grading")">Grading queue</a></li>
     }
     @if (User.IsInRole(Roles.Moderator))
     {
