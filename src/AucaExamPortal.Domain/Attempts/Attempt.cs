@@ -64,6 +64,22 @@ public sealed class Attempt
         }
     }
 
+    public void Resume(string newSessionToken, string? ipAddress = null)
+    {
+        if (Status == AttemptStatus.Submitted)
+        {
+            throw new InvalidOperationException("Cannot resume an attempt that has already been submitted.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(newSessionToken);
+        SessionToken = newSessionToken.Trim();
+        Status = AttemptStatus.InProgress;
+        if (!string.IsNullOrWhiteSpace(ipAddress))
+        {
+            IpAddress = ipAddress.Trim();
+        }
+    }
+
     public void EndForNewSession()
     {
         if (Status == AttemptStatus.InProgress)
