@@ -1,5 +1,6 @@
 using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Domain.Academic;
+using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Auditing;
 using AucaExamPortal.Domain.Notifications;
 using AucaExamPortal.Domain.Results;
@@ -37,6 +38,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Transcript> Transcripts => Set<Transcript>();
 
     public DbSet<EmailMessage> EmailMessages => Set<EmailMessage>();
+
+    public DbSet<Attempt> Attempts => Set<Attempt>();
+
+    public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

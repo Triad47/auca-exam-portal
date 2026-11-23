@@ -1,4 +1,5 @@
 using AucaExamPortal.Domain.Academic;
+using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Auditing;
 using AucaExamPortal.Domain.Notifications;
 using AucaExamPortal.Domain.Results;
@@ -33,6 +34,10 @@ public interface IAppDbContext
     DbSet<Transcript> Transcripts { get; }
 
     DbSet<EmailMessage> EmailMessages { get; }
+
+    DbSet<Attempt> Attempts { get; }
+
+    DbSet<AttemptAnswer> AttemptAnswers { get; }
 
     DatabaseFacade Database { get; }
 
