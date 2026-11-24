@@ -1,6 +1,7 @@
 using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Auditing;
+using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Results;
 using AucaExamPortal.Application.Scheduling;
@@ -24,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<AppealService>();
         services.AddScoped<TranscriptService>();
         services.AddScoped<AttemptService>();
+        services.AddScoped<IExamPaperService, FakeExamPaperService>();
         return services;
     }
 }
