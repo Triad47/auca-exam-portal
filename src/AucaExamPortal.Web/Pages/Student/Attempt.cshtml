@@ -49,20 +49,38 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
 {
     <div class="exam-room"
          data-attempt-id="@Model.Attempt.AttemptId"
+         data-exam-session-id="@Model.Attempt.ExamSessionId"
          data-session-token="@Model.SessionToken"
-         data-remaining-seconds="@Model.RemainingSeconds">
+         data-remaining-seconds="@Model.RemainingSeconds"
+         data-block-copy-paste="@(Model.Policy?.BlockCopyPaste == true ? "True" : "False")"
+         data-track-tab-switches="@(Model.Policy?.TrackTabSwitches == true ? "True" : "False")"
+         data-max-tab-switches="@(Model.Policy?.MaxTabSwitchesAllowed)"
+         data-enforce-fullscreen="@(Model.Policy?.EnforceFullscreen == true ? "True" : "False")">
 
         @Html.AntiForgeryToken()
+
+        @if (Model.Policy?.ShowWatermark == true && !string.IsNullOrWhiteSpace(Model.StudentNumber))
+        {
+            <div class="exam-watermark" aria-hidden="true">
+                <span>@Model.StudentNumber</span>
+            </div>
+        }
 
         <header class="exam-header">
             <div>
                 <h1 class="exam-header__title">@Model.Paper.Title</h1>
             </div>
             <div class="exam-header__status">
+                @if (Model.Policy?.EnforceFullscreen == true)
+                {
+                    <button type="button" id="btn-enter-fullscreen" class="btn btn-outline-primary d-none">Enter fullscreen</button>
+                }
                 <span id="exam-timer" class="exam-timer" role="timer" aria-live="polite">Time remaining: --:--</span>
                 <span id="exam-autosave" class="exam-autosave" role="status" aria-live="polite">All changes saved</span>
             </div>
         </header>
+
+        <div id="exam-integrity-notice" class="alert alert-warning d-none" role="alert"></div>
 
         @if (!string.IsNullOrWhiteSpace(Model.Paper.Instructions))
         {
@@ -155,5 +173,6 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
 
     @section Scripts {
         <script type="module" src="~/js/exam/exam-room.js" asp-append-version="true"></script>
+        <script type="module" src="~/js/exam/integrity.js" asp-append-version="true"></script>
     }
 }

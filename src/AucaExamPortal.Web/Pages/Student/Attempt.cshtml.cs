@@ -1,6 +1,9 @@
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Exams;
+using AucaExamPortal.Application.Integrity;
+using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Attempts;
+using AucaExamPortal.Domain.Integrity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -9,11 +12,17 @@ namespace AucaExamPortal.Web.Pages.Student;
 public sealed class AttemptModel(
     AttemptService attemptService,
     IExamPaperService paperService,
+    IntegrityService integrityService,
+    IUserDirectory userDirectory,
     TimeProvider clock) : PageModel
 {
     public AttemptAccessDto? Attempt { get; private set; }
 
     public ExamPaperDto? Paper { get; private set; }
+
+    public IntegrityPolicyDto? Policy { get; private set; }
+
+    public string? StudentNumber { get; private set; }
 
     public string SessionToken { get; private set; } = string.Empty;
 
@@ -38,6 +47,14 @@ public sealed class AttemptModel(
         Attempt = accessResult.Value;
         SessionToken = token;
 
+        Policy = await integrityService.GetPolicyForSessionAsync(Attempt.ExamSessionId, cancellationToken);
+
+        var users = await userDirectory.GetByIdsAsync([Attempt.StudentId], cancellationToken);
+        if (users.TryGetValue(Attempt.StudentId, out var user))
+        {
+            StudentNumber = user.StudentNumber;
+        }
+
         // When submitted, display the official submission receipt.
         if (Attempt.Status == AttemptStatus.Submitted)
         {
@@ -59,10 +76,36 @@ public sealed class AttemptModel(
             return Page();
         }
 
+        if (Policy?.RandomizeQuestions == true)
+        {
+            // Deterministic shuffle based on AttemptId so order is stable across page reloads for the same sitting.
+            var rng = new Random(Attempt.AttemptId);
+            paper = paper with
+            {
+                Questions = [.. paper.Questions.OrderBy(_ => rng.Next())]
+            };
+        }
+
         Paper = paper;
         var now = clock.GetUtcNow();
         RemainingSeconds = Math.Max(0, (long)(Attempt.EndsAt - now).TotalSeconds);
         SavedAnswers = Attempt.Answers.ToDictionary(a => a.QuestionId, a => a.AnswerText);
+
+        if (Policy?.RequireIpMatch == true && !string.IsNullOrWhiteSpace(Policy.AllowedIpRange))
+        {
+            var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+            if (!string.IsNullOrWhiteSpace(clientIp) && !clientIp.StartsWith(Policy.AllowedIpRange, StringComparison.OrdinalIgnoreCase))
+            {
+                await integrityService.RecordEventAsync(
+                    new RecordIntegrityEventRequest(
+                        Attempt.ExamSessionId,
+                        Attempt.AttemptId,
+                        SessionToken,
+                        IntegrityEventType.IpMismatch,
+                        $"Connected from {clientIp}, outside allowed range {Policy.AllowedIpRange}"),
+                    cancellationToken);
+            }
+        }
 
         return Page();
     }
@@ -116,6 +159,31 @@ public sealed class AttemptModel(
         });
     }
 
+    public async Task<IActionResult> OnPostRecordIntegrityEventAsync(
+        [FromBody] RecordIntegrityEventInput input, CancellationToken cancellationToken)
+    {
+        if (input is null)
+        {
+            return BadRequest(new { success = false, error = "Invalid event request." });
+        }
+
+        var result = await integrityService.RecordEventAsync(
+            new RecordIntegrityEventRequest(
+                input.ExamSessionId,
+                input.AttemptId,
+                input.SessionToken,
+                input.EventType,
+                input.Details),
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return BadRequest(new { success = false, error = result.Error });
+        }
+
+        return new JsonResult(new { success = true });
+    }
+
     public sealed class SaveAnswerInput
     {
         public int AttemptId { get; set; }
@@ -132,5 +200,18 @@ public sealed class AttemptModel(
         public int AttemptId { get; set; }
 
         public string SessionToken { get; set; } = string.Empty;
+    }
+
+    public sealed class RecordIntegrityEventInput
+    {
+        public int ExamSessionId { get; set; }
+
+        public int AttemptId { get; set; }
+
+        public string SessionToken { get; set; } = string.Empty;
+
+        public IntegrityEventType EventType { get; set; }
+
+        public string Details { get; set; } = string.Empty;
     }
 }
