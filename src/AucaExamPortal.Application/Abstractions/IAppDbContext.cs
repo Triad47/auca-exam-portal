@@ -1,6 +1,7 @@
 using AucaExamPortal.Domain.Academic;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Auditing;
+using AucaExamPortal.Domain.Integrity;
 using AucaExamPortal.Domain.Notifications;
 using AucaExamPortal.Domain.Results;
 using AucaExamPortal.Domain.Scheduling;
@@ -38,6 +39,10 @@ public interface IAppDbContext
     DbSet<Attempt> Attempts { get; }
 
     DbSet<AttemptAnswer> AttemptAnswers { get; }
+
+    DbSet<ExamIntegrityPolicy> ExamIntegrityPolicies { get; }
+
+    DbSet<IntegrityEvent> IntegrityEvents { get; }
 
     DatabaseFacade Database { get; }
 

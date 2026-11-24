@@ -1,5 +1,6 @@
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Auditing;
+using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Results;
 using AucaExamPortal.Application.Scheduling;
@@ -97,6 +98,9 @@ public sealed class TestWorld : IDisposable
         new(Database.Context, CurrentUser, Users, Results(), AuditLog(), Clock);
 
     public AttemptService Attempts() =>
+        new(Database.Context, CurrentUser, AuditLog(), Clock);
+
+    public IntegrityService Integrity() =>
         new(Database.Context, CurrentUser, AuditLog(), Clock);
 
     // Adds a session directly, bypassing the clash checks, so tests can set up the situation they need.

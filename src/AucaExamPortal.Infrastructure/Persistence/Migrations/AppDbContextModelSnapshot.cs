@@ -264,6 +264,114 @@ namespace AucaExamPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditEntries");
                 });
 
+            modelBuilder.Entity("AucaExamPortal.Domain.Integrity.ExamIntegrityPolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AllowedIpRange")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("BlockCopyPaste")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EnforceFullscreen")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ExamSessionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxTabSwitchesAllowed")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PresetLevel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("RandomizeQuestions")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("RequireIpMatch")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ShowWatermark")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("TrackTabSwitches")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamSessionId")
+                        .IsUnique();
+
+                    b.ToTable("ExamIntegrityPolicies");
+                });
+
+            modelBuilder.Entity("AucaExamPortal.Domain.Integrity.IntegrityEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AttemptId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("ExamSessionId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReviewNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("Reviewed")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewedById")
+                        .HasColumnType("text");
+
+                    b.Property<string>("StudentId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Reviewed");
+
+                    b.HasIndex("ReviewedById");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("AttemptId", "Timestamp");
+
+                    b.HasIndex("ExamSessionId", "Timestamp");
+
+                    b.ToTable("IntegrityEvents");
+                });
+
             modelBuilder.Entity("AucaExamPortal.Domain.Notifications.EmailMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -867,6 +975,41 @@ namespace AucaExamPortal.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Attempt");
+                });
+
+            modelBuilder.Entity("AucaExamPortal.Domain.Integrity.ExamIntegrityPolicy", b =>
+                {
+                    b.HasOne("AucaExamPortal.Domain.Scheduling.ExamSession", null)
+                        .WithMany()
+                        .HasForeignKey("ExamSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AucaExamPortal.Domain.Integrity.IntegrityEvent", b =>
+                {
+                    b.HasOne("AucaExamPortal.Domain.Attempts.Attempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AucaExamPortal.Domain.Scheduling.ExamSession", null)
+                        .WithMany()
+                        .HasForeignKey("ExamSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AucaExamPortal.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AucaExamPortal.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AucaExamPortal.Domain.Results.Appeal", b =>

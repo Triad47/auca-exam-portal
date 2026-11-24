@@ -1,0 +1,171 @@
+using AucaExamPortal.Application.Integrity;
+using AucaExamPortal.Domain.Integrity;
+using Microsoft.EntityFrameworkCore;
+
+namespace AucaExamPortal.UnitTests.Integrity;
+
+public sealed class IntegrityServiceTests : IDisposable
+{
+    private static readonly DateTimeOffset NineAm = TestWorld.Today.AddDays(7).AddHours(3);
+
+    private readonly TestWorld _world = new();
+
+    public IntegrityServiceTests() => _world.SignInAs(_world.Officer);
+
+    [Fact]
+    public async Task GetPolicyForSessionAsync_NoExplicitPolicy_ReturnsLowPresetDefault()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+
+        var policy = await _world.Integrity().GetPolicyForSessionAsync(session.Id, CancellationToken.None);
+
+        Assert.NotNull(policy);
+        Assert.Equal(IntegrityPresetLevel.Low, policy.PresetLevel);
+        Assert.False(policy.IsLocked);
+        Assert.False(policy.EnforceFullscreen);
+    }
+
+    [Fact]
+    public async Task ConfigurePolicyAsync_BeforeSessionStarts_SetsPolicyAndRecordsAudit()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(-30);
+
+        var outcome = await _world.Integrity().ConfigurePolicyAsync(
+            new ConfigurePolicyRequest(session.Id, IntegrityPresetLevel.High, AllowedIpRange: "10.0.0.0/8"),
+            CancellationToken.None);
+
+        Assert.True(outcome.Succeeded, outcome.Error);
+
+        var policy = await _world.Integrity().GetPolicyForSessionAsync(session.Id, CancellationToken.None);
+        Assert.NotNull(policy);
+        Assert.Equal(IntegrityPresetLevel.High, policy.PresetLevel);
+        Assert.True(policy.EnforceFullscreen);
+        Assert.Equal("10.0.0.0/8", policy.AllowedIpRange);
+
+        var auditLog = await _world.Database.CreateContext().AuditEntries
+            .AnyAsync(a => a.Action == "ExamIntegrityPolicyConfigured" && a.EntityId == session.Id.ToString());
+        Assert.True(auditLog);
+    }
+
+    [Fact]
+    public async Task ConfigurePolicyAsync_AfterSessionStarts_FailsPolicyLocked()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(5);
+
+        var outcome = await _world.Integrity().ConfigurePolicyAsync(
+            new ConfigurePolicyRequest(session.Id, IntegrityPresetLevel.Medium),
+            CancellationToken.None);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("cannot be modified after the exam session has started", outcome.Error);
+    }
+
+    [Fact]
+    public async Task RecordEventAsync_ValidStudentAttempt_RecordsIntegrityFlag()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        _world.SignInAs(_world.Alice);
+
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        var recordOutcome = await _world.Integrity().RecordEventAsync(
+            new RecordIntegrityEventRequest(
+                session.Id,
+                started.Value.AttemptId,
+                started.Value.SessionToken,
+                IntegrityEventType.TabSwitched,
+                "Switched away from exam window for 4 seconds"),
+            CancellationToken.None);
+
+        Assert.True(recordOutcome.Succeeded, recordOutcome.Error);
+
+        var events = await _world.Integrity().ListEventsForSessionAsync(session.Id, CancellationToken.None);
+        var singleEvent = Assert.Single(events);
+        Assert.Equal(_world.Alice.Id, singleEvent.StudentId);
+        Assert.Equal(IntegrityEventType.TabSwitched, singleEvent.EventType);
+        Assert.Equal("Switched away from exam window for 4 seconds", singleEvent.Details);
+        Assert.False(singleEvent.Reviewed);
+    }
+
+    [Fact]
+    public async Task RecordEventAsync_DifferentStudent_FailsUnauthorized()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        _world.SignInAs(_world.Alice);
+
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        _world.SignInAs(_world.Bob);
+        var unauthorizedRecord = await _world.Integrity().RecordEventAsync(
+            new RecordIntegrityEventRequest(
+                session.Id,
+                started.Value.AttemptId,
+                started.Value.SessionToken,
+                IntegrityEventType.TabSwitched,
+                "Tab switched"),
+            CancellationToken.None);
+
+        Assert.False(unauthorizedRecord.Succeeded);
+        Assert.Contains("unauthorized", unauthorizedRecord.Error);
+    }
+
+    [Fact]
+    public async Task RecordEventAsync_InvalidSessionToken_FailsSessionTokenInvalid()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        _world.SignInAs(_world.Alice);
+
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        var outcome = await _world.Integrity().RecordEventAsync(
+            new RecordIntegrityEventRequest(
+                session.Id,
+                started.Value.AttemptId,
+                "stale-or-wrong-token",
+                IntegrityEventType.TabSwitched,
+                "Tab switched"),
+            CancellationToken.None);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("Session token is invalid", outcome.Error);
+    }
+
+    [Fact]
+    public async Task ReviewEventAsync_InvigilatorReviews_MarksReviewed()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        _world.SignInAs(_world.Alice);
+
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        await _world.Integrity().RecordEventAsync(
+            new RecordIntegrityEventRequest(
+                session.Id,
+                started.Value.AttemptId,
+                started.Value.SessionToken,
+                IntegrityEventType.FullscreenExited,
+                "Exited fullscreen mode"),
+            CancellationToken.None);
+
+        var events = await _world.Integrity().ListEventsForSessionAsync(session.Id, CancellationToken.None);
+        var eventId = events[0].Id;
+
+        _world.SignInAs(_world.InvigilatorOne);
+        var reviewOutcome = await _world.Integrity().ReviewEventAsync(
+            eventId, "Verified student had OS notification pop-up. Permitted to continue.", CancellationToken.None);
+
+        Assert.True(reviewOutcome.Succeeded, reviewOutcome.Error);
+
+        var updatedEvents = await _world.Integrity().ListEventsForSessionAsync(session.Id, CancellationToken.None);
+        Assert.True(updatedEvents[0].Reviewed);
+        Assert.Equal(_world.InvigilatorOne.Id, updatedEvents[0].ReviewedById);
+        Assert.Contains("OS notification pop-up", updatedEvents[0].ReviewNotes);
+    }
+
+    public void Dispose() => _world.Dispose();
+}

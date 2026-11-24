@@ -2,6 +2,7 @@ using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Domain.Academic;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Auditing;
+using AucaExamPortal.Domain.Integrity;
 using AucaExamPortal.Domain.Notifications;
 using AucaExamPortal.Domain.Results;
 using AucaExamPortal.Domain.Scheduling;
@@ -42,6 +43,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Attempt> Attempts => Set<Attempt>();
 
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
+
+    public DbSet<ExamIntegrityPolicy> ExamIntegrityPolicies => Set<ExamIntegrityPolicy>();
+
+    public DbSet<IntegrityEvent> IntegrityEvents => Set<IntegrityEvent>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
