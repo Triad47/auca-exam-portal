@@ -1,0 +1,263 @@
+// Exam room logic: server-controlled countdown timer, debounced idempotent autosave with retry,
+// and submission with receipt display.
+
+function formatTime(totalSeconds) {
+    if (totalSeconds < 0) {
+        totalSeconds = 0;
+    }
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+
+    if (hours > 0) {
+        return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+    }
+    return `${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function initExamRoom() {
+    const container = document.querySelector(".exam-room");
+    if (!container) {
+        return;
+    }
+
+    const attemptId = parseInt(container.dataset.attemptId || "0", 10);
+    const sessionToken = container.dataset.sessionToken || "";
+    let remainingSeconds = parseInt(container.dataset.remainingSeconds || "0", 10);
+
+    const timerElement = document.getElementById("exam-timer");
+    const autosaveElement = document.getElementById("exam-autosave");
+    const submitButton = document.getElementById("btn-submit-exam");
+    const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+    const verificationToken = tokenInput ? tokenInput.value : "";
+
+    let isSubmitting = false;
+    let isSessionEnded = false;
+    const saveTimers = new Map();
+    const pendingSaves = new Map();
+    const retryDelays = [3000, 6000, 12000];
+
+    // Server-controlled timer: counts down second by second and flags warning/danger states.
+    function updateTimerDisplay() {
+        if (!timerElement) {
+            return;
+        }
+
+        timerElement.textContent = `Time remaining: ${formatTime(remainingSeconds)}`;
+
+        if (remainingSeconds <= 120) {
+            timerElement.classList.add("exam-timer--danger");
+            timerElement.classList.remove("exam-timer--warning");
+        } else if (remainingSeconds <= 600) {
+            timerElement.classList.add("exam-timer--warning");
+            timerElement.classList.remove("exam-timer--danger");
+        } else {
+            timerElement.classList.remove("exam-timer--warning", "exam-timer--danger");
+        }
+    }
+
+    updateTimerDisplay();
+
+    const countdownInterval = setInterval(() => {
+        if (isSessionEnded || isSubmitting) {
+            clearInterval(countdownInterval);
+            return;
+        }
+
+        remainingSeconds--;
+        updateTimerDisplay();
+
+        if (remainingSeconds <= 0) {
+            clearInterval(countdownInterval);
+            autoSubmitOnExpiry();
+        }
+    }, 1000);
+
+    async function sendSaveRequest(questionId, answerText, retryCount = 0) {
+        if (isSessionEnded) {
+            return;
+        }
+
+        autosaveElement.textContent = "Saving…";
+        autosaveElement.classList.remove("exam-autosave--error");
+
+        try {
+            const response = await fetch("?handler=SaveAnswer", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "RequestVerificationToken": verificationToken,
+                },
+                body: JSON.stringify({
+                    attemptId: attemptId,
+                    sessionToken: sessionToken,
+                    questionId: questionId,
+                    answerText: answerText,
+                }),
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                const errorMessage = data && data.error ? data.error : "Save rejected by server.";
+
+                if (errorMessage.includes("another device")) {
+                    isSessionEnded = true;
+                    showDeviceInvalidatedWarning();
+                    return;
+                }
+
+                if (errorMessage.includes("expired")) {
+                    isSessionEnded = true;
+                    window.location.reload();
+                    return;
+                }
+
+                scheduleRetry(questionId, answerText, retryCount);
+                return;
+            }
+
+            pendingSaves.delete(questionId);
+            autosaveElement.textContent = `Saved ${data.savedAt}`;
+            autosaveElement.classList.remove("exam-autosave--error");
+        } catch {
+            scheduleRetry(questionId, answerText, retryCount);
+        }
+    }
+
+    function scheduleRetry(questionId, answerText, retryCount) {
+        autosaveElement.textContent = "Not saved. Retrying…";
+        autosaveElement.classList.add("exam-autosave--error");
+
+        const delay = retryDelays[Math.min(retryCount, retryDelays.length - 1)];
+        setTimeout(() => {
+            if (!isSessionEnded) {
+                // If a newer edit occurred, save the latest content.
+                const currentText = pendingSaves.has(questionId) ? pendingSaves.get(questionId) : answerText;
+                sendSaveRequest(questionId, currentText, retryCount + 1);
+            }
+        }, delay);
+    }
+
+    function queueAutosave(questionId, answerText, immediate = false) {
+        if (isSessionEnded) {
+            return;
+        }
+
+        pendingSaves.set(questionId, answerText);
+
+        if (saveTimers.has(questionId)) {
+            clearTimeout(saveTimers.get(questionId));
+        }
+
+        if (immediate) {
+            sendSaveRequest(questionId, answerText);
+        } else {
+            const timer = setTimeout(() => {
+                sendSaveRequest(questionId, answerText);
+                saveTimers.delete(questionId);
+            }, 800);
+            saveTimers.set(questionId, timer);
+        }
+    }
+
+    // Attach listeners: textareas and text inputs debounce on typing, radios save immediately.
+    const answerInputs = container.querySelectorAll(".exam-answer-field");
+    answerInputs.forEach((input) => {
+        const questionId = parseInt(input.dataset.questionId || "0", 10);
+        if (input.type === "radio") {
+            input.addEventListener("change", () => {
+                if (input.checked) {
+                    queueAutosave(questionId, input.value, true);
+                }
+            });
+        } else {
+            input.addEventListener("input", () => {
+                queueAutosave(questionId, input.value, false);
+            });
+        }
+    });
+
+    function showDeviceInvalidatedWarning() {
+        const alertBox = document.createElement("div");
+        alertBox.className = "alert alert-danger";
+        alertBox.setAttribute("role", "alert");
+        alertBox.textContent = "This session was ended because the exam was opened on another device. Changes on this device are no longer saved.";
+        container.prepend(alertBox);
+        if (submitButton) {
+            submitButton.disabled = true;
+        }
+        answerInputs.forEach((input) => {
+            input.disabled = true;
+        });
+    }
+
+    async function submitExam() {
+        if (isSubmitting || isSessionEnded) {
+            return;
+        }
+
+        isSubmitting = true;
+        if (submitButton) {
+            submitButton.disabled = true;
+            submitButton.textContent = "Submitting…";
+        }
+
+        try {
+            const response = await fetch("?handler=Submit", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "RequestVerificationToken": verificationToken,
+                },
+                body: JSON.stringify({
+                    attemptId: attemptId,
+                    sessionToken: sessionToken,
+                }),
+            });
+
+            const data = await response.json();
+            if (response.ok && data.success) {
+                window.location.reload();
+            } else {
+                isSubmitting = false;
+                if (submitButton) {
+                    submitButton.disabled = false;
+                    submitButton.textContent = "Submit exam";
+                }
+                const errorMsg = data && data.error ? data.error : "Exam submission failed. Check your connection and try again.";
+                alert(errorMsg);
+            }
+        } catch {
+            isSubmitting = false;
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.textContent = "Submit exam";
+            }
+            alert("Could not reach the server to submit your exam. We will retry automatically.");
+        }
+    }
+
+    function autoSubmitOnExpiry() {
+        if (!isSubmitting) {
+            submitExam();
+        }
+    }
+
+    if (submitButton) {
+        submitButton.addEventListener("click", () => {
+            const confirmed = window.confirm("Are you sure you want to submit your exam? You cannot change your answers after submitting.");
+            if (confirmed) {
+                submitExam();
+            }
+        });
+    }
+}
+
+// Auto-run if loaded as a module in the browser.
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initExamRoom);
+} else {
+    initExamRoom();
+}

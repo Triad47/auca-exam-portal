@@ -1,3 +1,4 @@
+using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
@@ -167,6 +168,141 @@ public sealed class AttemptServiceTests : IDisposable
 
         Assert.False(result.Succeeded);
         Assert.Contains("was not found", result.Error);
+    }
+
+    [Fact]
+    public async Task SaveAnswerAsync_ValidActiveSession_SavesAnswerIdempotently()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        var request = new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 1, "Option B");
+        var saved1 = await _world.Attempts().SaveAnswerAsync(request, CancellationToken.None);
+        var saved2 = await _world.Attempts().SaveAnswerAsync(request, CancellationToken.None);
+
+        Assert.True(saved1.Succeeded, saved1.Error);
+        Assert.True(saved2.Succeeded, saved2.Error);
+
+        var answerInDb = await _world.Database.CreateContext().AttemptAnswers
+            .SingleAsync(a => a.AttemptId == started.Value.AttemptId && a.QuestionId == 1);
+        Assert.Equal("Option B", answerInDb.AnswerText);
+    }
+
+    [Fact]
+    public async Task SaveAnswerAsync_DifferentSessionToken_FailsWithSessionEndedMessage()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var deviceOne = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        var deviceTwo = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.2", CancellationToken.None);
+
+        var oldDeviceSave = await _world.Attempts().SaveAnswerAsync(
+            new SaveAnswerRequest(deviceOne.Value.AttemptId, deviceOne.Value.SessionToken, 1, "Option A"),
+            CancellationToken.None);
+
+        Assert.False(oldDeviceSave.Succeeded);
+        Assert.Contains("opened on another device", oldDeviceSave.Error);
+
+        var newDeviceSave = await _world.Attempts().SaveAnswerAsync(
+            new SaveAnswerRequest(deviceTwo.Value.AttemptId, deviceTwo.Value.SessionToken, 1, "Option A"),
+            CancellationToken.None);
+
+        Assert.True(newDeviceSave.Succeeded, newDeviceSave.Error);
+    }
+
+    [Fact]
+    public async Task SaveAnswerAsync_AfterDeadline_AutoSubmitsAndFailsTimeExpired()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        // Move clock beyond 120 minutes.
+        _world.Clock.Now = NineAm.AddMinutes(125);
+
+        var expiredSave = await _world.Attempts().SaveAnswerAsync(
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 1, "Late answer"),
+            CancellationToken.None);
+
+        Assert.False(expiredSave.Succeeded);
+        Assert.Contains("time has expired", expiredSave.Error);
+
+        var attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
+        Assert.Equal(AttemptStatus.Submitted, attemptInDb.Status);
+        Assert.NotNull(attemptInDb.SubmissionReference);
+    }
+
+    [Fact]
+    public async Task SaveAnswerAsync_DifferentStudent_FailsOwnership()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        _world.SignInAs(_world.Bob);
+        var unauthorizedSave = await _world.Attempts().SaveAnswerAsync(
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 1, "Option A"),
+            CancellationToken.None);
+
+        Assert.False(unauthorizedSave.Succeeded);
+        Assert.Contains("only save answers to your own exam attempt", unauthorizedSave.Error);
+    }
+
+    [Fact]
+    public async Task SubmitAttemptAsync_ValidActiveSession_SubmitsAndReturnsReference()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        _world.Clock.Now = NineAm.AddMinutes(90);
+        var submitted = await _world.Attempts().SubmitAttemptAsync(
+            new SubmitAttemptRequest(started.Value.AttemptId, started.Value.SessionToken),
+            CancellationToken.None);
+
+        Assert.True(submitted.Succeeded, submitted.Error);
+        Assert.StartsWith("AUCA-", submitted.Value.SubmissionReference);
+        Assert.Equal(NineAm.AddMinutes(90), submitted.Value.SubmittedAt);
+
+        var attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
+        Assert.Equal(AttemptStatus.Submitted, attemptInDb.Status);
+        Assert.Equal(submitted.Value.SubmissionReference, attemptInDb.SubmissionReference);
+    }
+
+    [Fact]
+    public async Task SubmitAttemptAsync_AlreadySubmitted_ReturnsExistingReceipt()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        var firstSubmit = await _world.Attempts().SubmitAttemptAsync(
+            new SubmitAttemptRequest(started.Value.AttemptId, started.Value.SessionToken),
+            CancellationToken.None);
+        var secondSubmit = await _world.Attempts().SubmitAttemptAsync(
+            new SubmitAttemptRequest(started.Value.AttemptId, started.Value.SessionToken),
+            CancellationToken.None);
+
+        Assert.True(firstSubmit.Succeeded);
+        Assert.True(secondSubmit.Succeeded);
+        Assert.Equal(firstSubmit.Value.SubmissionReference, secondSubmit.Value.SubmissionReference);
+    }
+
+    [Fact]
+    public async Task SubmitAttemptAsync_DifferentStudent_FailsOwnership()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        _world.SignInAs(_world.Bob);
+        var unauthorizedSubmit = await _world.Attempts().SubmitAttemptAsync(
+            new SubmitAttemptRequest(started.Value.AttemptId, started.Value.SessionToken),
+            CancellationToken.None);
+
+        Assert.False(unauthorizedSubmit.Succeeded);
+        Assert.Contains("only submit your own exam attempt", unauthorizedSubmit.Error);
     }
 
     public void Dispose() => _world.Dispose();

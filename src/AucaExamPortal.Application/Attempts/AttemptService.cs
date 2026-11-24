@@ -23,9 +23,30 @@ public sealed record AttemptAccessDto(
     DateTimeOffset EndsAt,
     int ExtraMinutes,
     bool IsActiveSession,
+    string? SubmissionReference,
+    DateTimeOffset? SubmittedAt,
     IReadOnlyList<SavedAnswerDto> Answers);
 
 public sealed record SavedAnswerDto(int QuestionId, string? AnswerText, DateTimeOffset LastSavedAt);
+
+public sealed record SaveAnswerRequest(
+    int AttemptId,
+    string SessionToken,
+    int QuestionId,
+    string? AnswerText);
+
+public sealed record SaveAnswerOutcomeDto(
+    int QuestionId,
+    DateTimeOffset SavedAt);
+
+public sealed record SubmitAttemptRequest(
+    int AttemptId,
+    string SessionToken);
+
+public sealed record SubmitAttemptOutcomeDto(
+    int AttemptId,
+    string SubmissionReference,
+    DateTimeOffset SubmittedAt);
 
 public sealed class AttemptService(
     IAppDbContext db,
@@ -209,7 +230,127 @@ public sealed class AttemptService(
             endsAt,
             attempt.ExtraMinutes,
             isActiveSession,
+            attempt.SubmissionReference,
+            attempt.SubmittedAt,
             answers));
+    }
+
+    public async Task<Result<SaveAnswerOutcomeDto>> SaveAnswerAsync(
+        SaveAnswerRequest request, CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId;
+        if (string.IsNullOrWhiteSpace(studentId))
+        {
+            return Result<SaveAnswerOutcomeDto>.Failure("You must be signed in to save answers.");
+        }
+
+        var attempt = await db.Attempts
+            .Include(a => a.Answers)
+            .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken);
+
+        if (attempt is null)
+        {
+            return Result<SaveAnswerOutcomeDto>.Failure("Exam attempt not found.");
+        }
+
+        if (attempt.StudentId != studentId)
+        {
+            return Result<SaveAnswerOutcomeDto>.Failure("You can only save answers to your own exam attempt.");
+        }
+
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            return Result<SaveAnswerOutcomeDto>.Failure($"This exam cannot be modified because its status is {attempt.Status}.");
+        }
+
+        if (!string.Equals(attempt.SessionToken, request.SessionToken, StringComparison.Ordinal))
+        {
+            return Result<SaveAnswerOutcomeDto>.Failure("This session was ended because the exam was opened on another device.");
+        }
+
+        var session = await db.ExamSessions
+            .AsNoTracking()
+            .Where(s => s.Id == attempt.ExamSessionId)
+            .Select(s => new { s.StartsAt, s.DurationMinutes })
+            .SingleAsync(cancellationToken);
+
+        var extraTimePercent = await db.Accommodations
+            .Where(a => a.StudentId == studentId)
+            .Select(a => a.ExtraTimePercent)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var deadline = session.StartsAt
+            .AddMinutes(session.DurationMinutes * (100 + extraTimePercent) / 100.0)
+            .AddMinutes(attempt.ExtraMinutes);
+
+        var now = clock.GetUtcNow();
+        if (now >= deadline)
+        {
+            var receipt = GenerateSubmissionReference(attempt.Id);
+            attempt.Submit(receipt, deadline);
+            await db.SaveChangesAsync(cancellationToken);
+            return Result<SaveAnswerOutcomeDto>.Failure("Your exam time has expired. The exam has been submitted automatically.");
+        }
+
+        var answer = attempt.RecordAnswer(request.QuestionId, request.AnswerText, now);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Result<SaveAnswerOutcomeDto>.Success(new SaveAnswerOutcomeDto(answer.QuestionId, answer.LastSavedAt));
+    }
+
+    public async Task<Result<SubmitAttemptOutcomeDto>> SubmitAttemptAsync(
+        SubmitAttemptRequest request, CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId;
+        if (string.IsNullOrWhiteSpace(studentId))
+        {
+            return Result<SubmitAttemptOutcomeDto>.Failure("You must be signed in to submit an exam.");
+        }
+
+        var attempt = await db.Attempts
+            .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken);
+
+        if (attempt is null)
+        {
+            return Result<SubmitAttemptOutcomeDto>.Failure("Exam attempt not found.");
+        }
+
+        if (attempt.StudentId != studentId)
+        {
+            return Result<SubmitAttemptOutcomeDto>.Failure("You can only submit your own exam attempt.");
+        }
+
+        if (attempt.Status == AttemptStatus.Submitted)
+        {
+            return Result<SubmitAttemptOutcomeDto>.Success(
+                new SubmitAttemptOutcomeDto(attempt.Id, attempt.SubmissionReference!, attempt.SubmittedAt!.Value));
+        }
+
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            return Result<SubmitAttemptOutcomeDto>.Failure($"This exam cannot be submitted because its status is {attempt.Status}.");
+        }
+
+        if (!string.Equals(attempt.SessionToken, request.SessionToken, StringComparison.Ordinal))
+        {
+            return Result<SubmitAttemptOutcomeDto>.Failure("This session was ended because the exam was opened on another device.");
+        }
+
+        var now = clock.GetUtcNow();
+        var receipt = GenerateSubmissionReference(attempt.Id);
+        attempt.Submit(receipt, now);
+
+        auditLog.Record("ExamAttemptSubmitted", nameof(Attempt), attempt.Id.ToString(), $"Reference {receipt}");
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Result<SubmitAttemptOutcomeDto>.Success(
+            new SubmitAttemptOutcomeDto(attempt.Id, receipt, attempt.SubmittedAt!.Value));
+    }
+
+    private static string GenerateSubmissionReference(int attemptId)
+    {
+        var randomSuffix = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToUpperInvariant();
+        return $"AUCA-{attemptId:D4}-{randomSuffix}";
     }
 
     private static string GenerateSessionToken() =>

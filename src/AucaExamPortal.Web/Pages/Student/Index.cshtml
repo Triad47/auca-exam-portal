@@ -27,17 +27,31 @@
                         <th scope="col">Course</th>
                         <th scope="col">Exam</th>
                         <th scope="col">Room</th>
+                        <th scope="col">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var exam in Model.Upcoming)
                     {
+                        var isOpen = Model.CurrentTime >= exam.StartsAt && Model.CurrentTime <= exam.EndsAt;
                         <tr>
                             <td class="nowrap" data-label="Date">@KigaliTime.FormatDate(exam.StartsAt)</td>
                             <td class="nowrap" data-label="Time">@KigaliTime.FormatTime(exam.StartsAt) to @KigaliTime.FormatTime(exam.EndsAt)</td>
                             <td class="code" data-label="Course">@exam.CourseCode</td>
                             <td data-label="Exam">@exam.Title</td>
                             <td data-label="Room">@exam.RoomName</td>
+                            <td data-label="Action">
+                                @if (isOpen)
+                                {
+                                    <form method="post" asp-page-handler="StartExam" asp-route-sessionId="@exam.Id">
+                                        <button type="submit" class="btn btn-primary btn-sm">Enter exam room</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="hint">Opens at @KigaliTime.FormatTime(exam.StartsAt)</span>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>
