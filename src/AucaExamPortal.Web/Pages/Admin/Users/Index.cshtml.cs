@@ -15,7 +15,7 @@ public sealed class IndexModel(UserService userService) : PageModel
 
     public PagerModel Pager => new(Users.Page, Users.TotalPages, Users.TotalCount, "users");
 
-    public async Task OnGetAsync(int page, CancellationToken cancellationToken)
+    public async Task OnGetAsync([FromQuery(Name = "pageNumber")] int page, CancellationToken cancellationToken)
     {
         Role = string.IsNullOrEmpty(Role) ? null : Role;
         Users = await userService.ListAsync(page, Role, cancellationToken);

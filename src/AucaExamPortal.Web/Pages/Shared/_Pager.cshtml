@@ -4,12 +4,12 @@
     <nav class="pager" aria-label="Pages">
         @if (Model.Page > 1)
         {
-            <a asp-route-page="@(Model.Page - 1)">Previous page</a>
+            <a asp-route-pageNumber="@(Model.Page - 1)">Previous page</a>
         }
         <span>Page @Model.Page of @Model.TotalPages (@Model.TotalCount @Model.ItemName)</span>
         @if (Model.Page < Model.TotalPages)
         {
-            <a asp-route-page="@(Model.Page + 1)">Next page</a>
+            <a asp-route-pageNumber="@(Model.Page + 1)">Next page</a>
         }
     </nav>
 }

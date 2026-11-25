@@ -1,0 +1,29 @@
+@page "{id:guid}"
+@model AucaExamPortal.Web.Pages.Lecturer.Grading.ReviewModel
+@using AucaExamPortal.Domain.QuestionBank
+@{ ViewData["Title"] = "Review grades"; }
+<p class="breadcrumb-link"><a asp-page="Index">Grading queue</a></p>
+<div class="page-header"><h1>Review grades</h1></div>
+<partial name="_FormErrors" />
+<dl class="facts"><dt>Student</dt><dd>@Model.Submission.StudentName</dd><dt>Session</dt><dd>@Model.Submission.ExamSessionId</dd><dt>Maximum marks</dt><dd>@Model.Submission.Questions.Sum(q => q.MaxScore)</dd><dt>Total so far</dt><dd>@Model.Submission.Questions.Sum(q => q.Score ?? 0)</dd></dl>
+<div class="table-wrap"><table class="table">
+    <thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Marks</th><th scope="col">Action</th></tr></thead>
+    <tbody>@foreach (var question in Model.Submission.Questions)
+    {
+        <tr><td>@question.Text</td><td>@(question.SelectedOptions.Count > 0 ? string.Join(", ", question.SelectedOptions) : question.AnswerText ?? "No answer")</td><td>@(question.Score?.ToString() ?? "Not graded") / @question.MaxScore</td><td>
+        @if (question.Type == QuestionType.Essay) { <a asp-page="Essay" asp-route-id="@Model.Submission.PaperId" asp-route-questionId="@question.QuestionId">@(Model.Submission.Recorded ? "View essay grade" : "Grade essay")</a> }
+        </td></tr>
+    }</tbody>
+</table></div>
+@if (Model.Submission.Recorded)
+{
+    <p class="status-pill status-pill--ok">Total recorded</p>
+}
+else if (Model.Submission.Questions.Any(q => q.Score is null))
+{
+    <p>Grade the remaining essays before recording the total.</p>
+}
+else
+{
+    <form method="post"><div class="form-actions"><button class="btn btn-primary" type="submit">Record total</button></div></form>
+}

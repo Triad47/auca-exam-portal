@@ -1,0 +1,10 @@
+@page
+@model AucaExamPortal.Web.Pages.Lecturer.Exams.CreateModel
+@{ ViewData["Title"] = "Create exam"; }
+<div class="narrow"><p class="breadcrumb-link"><a asp-page="Index">Exam builder</a></p><h1>Create exam</h1>
+<form method="post" novalidate>
+    <partial name="_FormErrors" />
+    <div class="field"><label asp-for="Input.ExamSessionId">Exam session</label><select asp-for="Input.ExamSessionId" asp-items="Model.Sessions" class="form-select"><option value="">Choose a session</option></select></div>
+    <div class="field"><label asp-for="Input.Title">Exam title</label><input asp-for="Input.Title" class="form-control" /></div>
+    <div class="form-actions"><button type="submit" class="btn btn-primary">Create exam</button><a asp-page="Index" class="btn btn-link">Cancel</a></div>
+</form></div>

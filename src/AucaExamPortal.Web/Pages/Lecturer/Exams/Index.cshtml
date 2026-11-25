@@ -1,0 +1,18 @@
+@page
+@model AucaExamPortal.Web.Pages.Lecturer.Exams.IndexModel
+@{ ViewData["Title"] = "Exam builder"; }
+<div class="page-header"><h1>Exam builder</h1><a asp-page="Create" class="btn btn-primary">Create exam</a></div>
+@if (Model.Exams.TotalCount == 0)
+{
+    <div class="empty-state"><p>No exams yet. Create an exam for a scheduled session in one of your courses.</p></div>
+}
+else
+{
+    <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">Exam</th><th scope="col">Session</th><th scope="col">Status</th></tr></thead>
+        <tbody>@foreach (var exam in Model.Exams.Items)
+        {
+            <tr><td><a asp-page="Build" asp-route-id="@exam.Id">@exam.Title</a></td><td>@exam.ExamSessionId</td><td>@(exam.PublishedAt.HasValue ? "Published" : "Draft")</td></tr>
+        }</tbody>
+    </table></div><partial name="_Pager" model="Model.Pager" />
+}

@@ -1,6 +1,9 @@
 using AucaExamPortal.Domain.Academic;
 using AucaExamPortal.Domain.Auditing;
 using AucaExamPortal.Domain.Notifications;
+using AucaExamPortal.Domain.QuestionBank;
+using AucaExamPortal.Domain.Exams;
+using AucaExamPortal.Domain.Grading;
 using AucaExamPortal.Domain.Results;
 using AucaExamPortal.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +13,10 @@ namespace AucaExamPortal.Application.Abstractions;
 
 public interface IAppDbContext
 {
+    DbSet<Question> Questions { get; }
+    DbSet<Exam> Exams { get; }
+    DbSet<ExamPaper> ExamPapers { get; }
+    DbSet<GradingSubmission> GradingSubmissions { get; }
     DbSet<Faculty> Faculties { get; }
 
     DbSet<Department> Departments { get; }

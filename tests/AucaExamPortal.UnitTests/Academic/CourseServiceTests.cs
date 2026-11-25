@@ -85,6 +85,7 @@ public sealed class CourseServiceTests : IDisposable
         AddCourse("SENG 2111", lecturerId: mine.Id);
         AddCourse("SENG 3215", lecturerId: other.Id);
         _currentUser.UserId = mine.Id;
+        _currentUser.Role = "Lecturer";
 
         var courses = await CreateService().ListTaughtByCurrentUserAsync(CancellationToken.None);
 
@@ -120,6 +121,24 @@ public sealed class CourseServiceTests : IDisposable
     }
 
     public void Dispose() => _database.Dispose();
+
+    [Fact]
+    public async Task CanTeachAsync_AssignedLecturerOnly_ReturnsTrueForOwnCourse()
+    {
+        var lecturer = _database.AddUser("assigned@auca.ac.rw");
+        AddCourse("SENG 4111", lecturerId: lecturer.Id);
+        var courseId = await _database.Context.Courses.Select(c => c.Id).SingleAsync();
+        _currentUser.UserId = lecturer.Id;
+        _currentUser.Role = "Lecturer";
+        Assert.True(await CreateService().CanTeachAsync(courseId, CancellationToken.None));
+        Assert.False(await CreateService().CanTeachAsync(courseId + 100, CancellationToken.None));
+        _currentUser.Role = "Student";
+        Assert.False(await CreateService().CanTeachAsync(courseId, CancellationToken.None));
+        Assert.Empty(await CreateService().ListTaughtByCurrentUserAsync(CancellationToken.None));
+        _currentUser.Role = "Lecturer";
+        _currentUser.UserId = "unassigned-user";
+        Assert.False(await CreateService().CanTeachAsync(courseId, CancellationToken.None));
+    }
 
     private CourseService CreateService()
     {

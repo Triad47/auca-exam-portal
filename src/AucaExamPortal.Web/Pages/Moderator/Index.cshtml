@@ -8,6 +8,20 @@
     <h1>Questions to review</h1>
 </div>
 
-<div class="empty-state">
-    <p>No questions are waiting for review. Questions appear here when lecturers submit them for approval.</p>
-</div>
+@if (Model.Questions.TotalCount == 0)
+{
+    <div class="empty-state"><p>No questions are waiting for review. Questions appear here when lecturers submit them for approval.</p></div>
+}
+else
+{
+    <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">Question</th><th scope="col">Topic</th><th scope="col">Type</th><th scope="col">Marks</th></tr></thead>
+        <tbody>
+        @foreach (var question in Model.Questions.Items)
+        {
+            <tr><td><a asp-page="Review" asp-route-id="@question.Id">@question.Text</a></td><td>@question.Topic</td><td>@QuestionNames.Type(question.Type)</td><td>@question.Marks</td></tr>
+        }
+        </tbody>
+    </table></div>
+    <partial name="_Pager" model="Model.Pager" />
+}

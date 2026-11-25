@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Web.Pages.Shared;
@@ -11,7 +12,7 @@ public sealed class IndexModel(CourseService courseService) : PageModel
 
     public PagerModel Pager => new(Courses.Page, Courses.TotalPages, Courses.TotalCount, "courses");
 
-    public async Task OnGetAsync(int page, CancellationToken cancellationToken)
+    public async Task OnGetAsync([FromQuery(Name = "pageNumber")] int page, CancellationToken cancellationToken)
     {
         Courses = await courseService.ListAllAsync(page, cancellationToken);
     }

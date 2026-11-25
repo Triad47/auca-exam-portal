@@ -1,0 +1,32 @@
+@page "{id:guid}/{questionId:guid}"
+@model AucaExamPortal.Web.Pages.Lecturer.Grading.EssayModel
+@{ ViewData["Title"] = "Grade essay"; }
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Review" asp-route-id="@RouteData.Values["id"]">Review grades</a></p><h1>Grade essay</h1>
+    <h2>Question</h2><p class="quoted">@Model.Question.Text</p>
+    <h2>Student answer</h2><p class="quoted">@(string.IsNullOrWhiteSpace(Model.Question.AnswerText) ? "No answer" : Model.Question.AnswerText)</p>
+    <h2>Marking guidance</h2><p class="quoted">@Model.Question.MarkingGuidance</p>
+    @if (Model.Recorded)
+    {
+        <p>Recorded score: @Model.Question.Score / @Model.Question.MaxScore</p>
+        <ul>@foreach (var score in Model.Question.RubricScores) { <li>@Model.Question.Rubric[score.CriterionIndex].Description: @score.Score / @Model.Question.Rubric[score.CriterionIndex].Marks</li> }</ul>
+        <p class="quoted">@Model.Question.Feedback</p>
+    }
+    else
+    {
+        <form method="post" novalidate>
+            <partial name="_FormErrors" />
+            @for (var i = 0; i < Model.Question.Rubric.Count; i++)
+            {
+                var criterion = Model.Question.Rubric[i];
+                <div class="field">
+                    <input type="hidden" name="Input.Criteria[@i].CriterionIndex" value="@i" />
+                    <label for="criterion-@i">@criterion.Description (maximum @criterion.Marks)</label>
+                    <input name="Input.Criteria[@i].Score" id="criterion-@i" value="@(Model.Input.Criteria.ElementAtOrDefault(i)?.Score)" type="number" min="0" max="@criterion.Marks" step="0.01" class="form-control field--short" />
+                </div>
+            }
+            <div class="field"><label asp-for="Input.Feedback">Feedback</label><textarea asp-for="Input.Feedback" class="form-control" rows="4"></textarea></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Save essay grade</button></div>
+        </form>
+    }
+</div>

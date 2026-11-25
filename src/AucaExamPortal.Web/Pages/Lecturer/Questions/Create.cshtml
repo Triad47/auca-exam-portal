@@ -1,0 +1,17 @@
+@page
+@model AucaExamPortal.Web.Pages.Lecturer.Questions.CreateModel
+@{ ViewData["Title"] = "Add question"; }
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="/Lecturer/Index">My courses</a></p>
+    <h1>Add question</h1>
+    <form method="post" novalidate data-question-form>
+        <partial name="_FormErrors" />
+        <div class="field">
+            <label asp-for="Input.CourseId">Course</label>
+            <select asp-for="Input.CourseId" asp-items="Model.Courses" class="form-select"><option value="">Choose a course</option></select>
+        </div>
+        <partial name="_QuestionFields" for="Input" />
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Save question</button><a asp-page="/Lecturer/Index" class="btn btn-link">Cancel</a></div>
+    </form>
+</div>
+@section Scripts { <script type="module" src="~/js/question-form.js" asp-append-version="true"></script> }

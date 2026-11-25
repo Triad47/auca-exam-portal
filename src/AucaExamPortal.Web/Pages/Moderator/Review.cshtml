@@ -1,0 +1,29 @@
+@page "{id:int}"
+@model AucaExamPortal.Web.Pages.Moderator.ReviewModel
+@using AucaExamPortal.Domain.QuestionBank
+@{ ViewData["Title"] = "Review question"; var question = Model.Question.Question; }
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Index">Questions to review</a></p><h1>Review question</h1>
+    <dl class="facts"><dt>Type</dt><dd>@QuestionNames.Type(question.Type)</dd><dt>Topic</dt><dd>@question.Topic</dd><dt>Difficulty</dt><dd>@question.Difficulty</dd><dt>Marks</dt><dd>@question.Marks</dd></dl>
+    <p class="quoted">@question.Text</p>
+    @if (question.Options.Count > 0)
+    {
+        <h2>Answer options</h2><ul>
+        @foreach (var option in question.Options) { <li>@option.Text @(option.IsCorrect ? "(correct)" : "")</li> }
+        </ul>
+    }
+    @if (question.AcceptedAnswers.Count > 0) { <h2>Accepted answers</h2><ul>@foreach (var answer in question.AcceptedAnswers) { <li>@answer</li> }</ul> }
+    @if (question.Type == QuestionType.Numeric) { <p>Correct number: @question.NumericAnswer. Absolute tolerance: @question.NumericTolerance.</p> }
+    @if (question.Type == QuestionType.TrueFalse) { <p>Correct answer: @question.TrueFalseAnswer</p> }
+    @if (question.Type == QuestionType.Essay)
+    {
+        <h2>Marking guidance</h2><p class="quoted">@question.MarkingGuidance</p>
+        <ul>@foreach (var criterion in question.Rubric) { <li>@criterion.Description: @criterion.Marks marks</li> }</ul>
+    }
+    <form method="post" novalidate>
+        <partial name="_FormErrors" />
+        <div class="field"><label asp-for="Input.Approve">Decision</label><select asp-for="Input.Approve" class="form-select"><option value="true">Approve question</option><option value="false">Return question</option></select></div>
+        <div class="field"><label asp-for="Input.Comment">Review comment</label><textarea asp-for="Input.Comment" class="form-control" rows="4" aria-describedby="comment-hint"></textarea><p class="hint" id="comment-hint">Explain what to change when returning a question.</p></div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary">Record decision</button><a asp-page="Index" class="btn btn-link">Return to queue</a></div>
+    </form>
+</div>
