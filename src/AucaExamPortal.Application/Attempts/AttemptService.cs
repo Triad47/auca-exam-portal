@@ -45,6 +45,7 @@ public sealed record SubmitAttemptRequest(
 
 public sealed record SubmitAttemptOutcomeDto(
     int AttemptId,
+    int ExamSessionId,
     string SubmissionReference,
     DateTimeOffset SubmittedAt);
 
@@ -323,7 +324,7 @@ public sealed class AttemptService(
         if (attempt.Status == AttemptStatus.Submitted)
         {
             return Result<SubmitAttemptOutcomeDto>.Success(
-                new SubmitAttemptOutcomeDto(attempt.Id, attempt.SubmissionReference!, attempt.SubmittedAt!.Value));
+                new SubmitAttemptOutcomeDto(attempt.Id, attempt.ExamSessionId, attempt.SubmissionReference!, attempt.SubmittedAt!.Value));
         }
 
         if (attempt.Status != AttemptStatus.InProgress)
@@ -344,10 +345,10 @@ public sealed class AttemptService(
         await db.SaveChangesAsync(cancellationToken);
 
         return Result<SubmitAttemptOutcomeDto>.Success(
-            new SubmitAttemptOutcomeDto(attempt.Id, receipt, attempt.SubmittedAt!.Value));
+            new SubmitAttemptOutcomeDto(attempt.Id, attempt.ExamSessionId, receipt, attempt.SubmittedAt!.Value));
     }
 
-    private static string GenerateSubmissionReference(int attemptId)
+    public static string GenerateSubmissionReference(int attemptId)
     {
         var randomSuffix = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToUpperInvariant();
         return $"AUCA-{attemptId:D4}-{randomSuffix}";

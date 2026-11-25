@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<AttemptService>();
         services.AddScoped<IExamPaperService, FakeExamPaperService>();
         services.AddScoped<IntegrityService>();
+        services.AddScoped<ExamMonitoringService>();
         return services;
     }
 }

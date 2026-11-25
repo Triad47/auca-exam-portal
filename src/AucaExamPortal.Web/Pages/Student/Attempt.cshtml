@@ -89,7 +89,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
             </div>
         }
 
-        <form id="exam-form" onsubmit="return false;">
+        <form id="exam-form">
             @foreach (var question in Model.Paper.Questions)
             {
                 var savedAnswer = Model.SavedAnswers.GetValueOrDefault(question.QuestionId);
@@ -172,6 +172,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
     </div>
 
     @section Scripts {
+        <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
         <script type="module" src="~/js/exam/exam-room.js" asp-append-version="true"></script>
         <script type="module" src="~/js/exam/integrity.js" asp-append-version="true"></script>
     }

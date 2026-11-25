@@ -1,0 +1,209 @@
+@page "{id:int}"
+@model AucaExamPortal.Web.Pages.Invigilator.MonitorModel
+@using AucaExamPortal.Application
+@using AucaExamPortal.Domain.Attempts
+@{
+    ViewData["Title"] = Model.Overview is not null
+        ? $"Monitoring: {Model.Overview.CourseCode} {Model.Overview.ExamTitle}"
+        : "Session monitor";
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="narrow">
+        <h1>Monitor unavailable</h1>
+        <div class="alert alert-danger" role="alert">
+            <p>@Model.ErrorMessage</p>
+        </div>
+        <div class="form-actions">
+            <a asp-page="/Invigilator/Index" class="btn btn-outline-primary">Back to my sessions</a>
+        </div>
+    </div>
+}
+else if (Model.Overview is not null)
+{
+    <div class="monitor-room"
+         data-session-id="@Model.Overview.ExamSessionId"
+         data-hub-url="/hubs/exam-monitoring">
+
+        <p class="breadcrumb-link"><a asp-page="/Invigilator/Index">My sessions</a></p>
+        <div class="page-header">
+            <div>
+                <h1>@Model.Overview.CourseCode @Model.Overview.ExamTitle</h1>
+                <p class="lead-text">@Model.Overview.CourseTitle &mdash; @Model.Overview.RoomName</p>
+            </div>
+        </div>
+
+        <p class="hint">
+            Session @KigaliTime.FormatTime(Model.Overview.StartsAt) to @KigaliTime.FormatTime(Model.Overview.EndsAt)
+            (@Model.Overview.DurationMinutes minutes).
+            Students with extra time may finish later.
+        </p>
+
+        <div id="monitor-announcement-banner" class="alert alert-warning d-none" role="status" aria-live="polite"></div>
+
+        <section aria-labelledby="announce-heading">
+            <h2 id="announce-heading">Send announcement</h2>
+            <div class="monitor-announce">
+                <div class="field">
+                    <label for="announce-text">Message to all students</label>
+                    <input type="text" id="announce-text" class="form-control" maxlength="250"
+                           placeholder="e.g. 15 minutes remaining." />
+                </div>
+                <div class="form-actions">
+                    <button type="button" id="btn-announce" class="btn btn-primary">Send announcement</button>
+                </div>
+            </div>
+        </section>
+
+        <section aria-labelledby="students-heading">
+            <h2 id="students-heading">Students (@Model.Overview.Students.Count)</h2>
+
+            @if (Model.Overview.Students.Count == 0)
+            {
+                <div class="empty-state">
+                    <p>No students are enrolled in this course.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table table--stack" id="students-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Student</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Time left</th>
+                                <th scope="col">Flags</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var student in Model.Overview.Students)
+                            {
+                                <tr id="student-row-@student.AttemptId"
+                                    data-attempt-id="@student.AttemptId"
+                                    data-student-id="@student.StudentId">
+                                    <td data-label="Student">
+                                        <span class="monitor-name">@student.FullName</span>
+                                        @if (!string.IsNullOrWhiteSpace(student.StudentNumber))
+                                        {
+                                            <span class="monitor-number">@student.StudentNumber</span>
+                                        }
+                                    </td>
+                                    <td data-label="Status">
+                                        <span class="status-pill @StatusPill(student.Status)">
+                                            @StatusLabel(student.Status, student.IsActive)
+                                        </span>
+                                    </td>
+                                    <td data-label="Time left" class="monitor-timer" data-ends-at="@student.EndsAt?.ToString("O")">
+                                        @if (student.RemainingSeconds.HasValue && student.IsActive)
+                                        {
+                                            <span>@FormatRemaining(student.RemainingSeconds.Value)</span>
+                                        }
+                                        else if (student.Status == AttemptStatus.Submitted)
+                                        {
+                                            <span>Submitted @(student.SubmittedAt.HasValue ? KigaliTime.FormatTime(student.SubmittedAt.Value) : "")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">Not started</span>
+                                        }
+                                    </td>
+                                    <td data-label="Flags">
+                                        <span class="monitor-flags @(student.FlagCount > 0 ? "monitor-flags--alert" : "")">
+                                            @student.FlagCount
+                                        </span>
+                                    </td>
+                                    <td data-label="Actions">
+                                        @if (student.AttemptId.HasValue && student.Status == AttemptStatus.InProgress)
+                                        {
+                                            <div class="monitor-actions">
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-primary monitor-btn-warn"
+                                                        data-attempt-id="@student.AttemptId">
+                                                    Send warning
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-primary monitor-btn-extend"
+                                                        data-attempt-id="@student.AttemptId">
+                                                    Extend time
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-danger monitor-btn-force-submit"
+                                                        data-attempt-id="@student.AttemptId">
+                                                    Force submit
+                                                </button>
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section aria-labelledby="flags-heading">
+            <h2 id="flags-heading">Recent integrity flags</h2>
+            <div id="flags-feed">
+                @if (Model.Overview.RecentFlags.Count == 0)
+                {
+                    <div class="empty-state" id="flags-empty">
+                        <p>No flags recorded yet for this session.</p>
+                    </div>
+                }
+                <table class="table table--stack" id="flags-table" @(Model.Overview.RecentFlags.Count == 0 ? "hidden" : "")>
+                    <thead>
+                        <tr>
+                            <th scope="col">Time</th>
+                            <th scope="col">Student</th>
+                            <th scope="col">Event</th>
+                            <th scope="col">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="flags-tbody">
+                        @foreach (var flag in Model.Overview.RecentFlags)
+                        {
+                            <tr>
+                                <td data-label="Time" class="nowrap">@KigaliTime.FormatTime(flag.Timestamp)</td>
+                                <td data-label="Student">@flag.StudentId</td>
+                                <td data-label="Event">@flag.EventType</td>
+                                <td data-label="Details">@flag.Details</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    @section Scripts {
+        <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+        <script type="module" src="~/js/exam/invigilator-monitor.js" asp-append-version="true"></script>
+    }
+}
+
+@functions {
+    static string StatusPill(AttemptStatus? status) => status switch
+    {
+        AttemptStatus.InProgress => "status-pill--ok",
+        AttemptStatus.Submitted => "status-pill--submitted",
+        _ => "status-pill--pending",
+    };
+
+    static string StatusLabel(AttemptStatus? status, bool isActive) => status switch
+    {
+        AttemptStatus.InProgress when isActive => "In progress",
+        AttemptStatus.InProgress => "Time expired",
+        AttemptStatus.Submitted => "Submitted",
+        _ => "Not started",
+    };
+
+    static string FormatRemaining(long seconds)
+    {
+        var ts = TimeSpan.FromSeconds(seconds);
+        return $"{(int)ts.TotalMinutes:D2}:{ts.Seconds:D2}";
+    }
+}

@@ -6,4 +6,5 @@ public enum IntegrityEventType
     FullscreenExited = 2,
     CopyPasteAttempted = 3,
     IpMismatch = 4,
+    InvigilatorWarning = 5,
 }

@@ -29,14 +29,59 @@ export function initExamRoom() {
     const timerElement = document.getElementById("exam-timer");
     const autosaveElement = document.getElementById("exam-autosave");
     const submitButton = document.getElementById("btn-submit-exam");
+    const examForm = document.getElementById("exam-form");
     const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
     const verificationToken = tokenInput ? tokenInput.value : "";
+
+    examForm?.addEventListener("submit", (event) => event.preventDefault());
 
     let isSubmitting = false;
     let isSessionEnded = false;
     const saveTimers = new Map();
     const pendingSaves = new Map();
     const retryDelays = [3000, 6000, 12000];
+    const connection = new signalR.HubConnectionBuilder()
+        .withUrl("/hubs/exam-monitoring")
+        .withAutomaticReconnect()
+        .build();
+
+    connection.on("InvigilatorWarning", ({ message }) => {
+        showLiveNotice(`Message from your invigilator: ${message}`);
+    });
+
+    connection.on("Announcement", ({ message }) => {
+        showLiveNotice(message);
+    });
+
+    connection.on("TimeExtended", ({ newRemainingSeconds }) => {
+        remainingSeconds = newRemainingSeconds;
+        updateTimerDisplay();
+    });
+
+    connection.on("ForceSubmitted", () => {
+        isSessionEnded = true;
+        window.location.reload();
+    });
+
+    function joinAttempt() {
+        return connection.invoke("JoinAttempt", attemptId, sessionToken)
+            .catch(() => showLiveNotice("Live invigilator messages are temporarily unavailable. Your answers still save automatically."));
+    }
+
+    connection.onreconnected(joinAttempt);
+    connection.start()
+        .then(joinAttempt)
+        .catch(() => showLiveNotice("Live invigilator messages are unavailable. Your answers still save automatically."));
+
+    function showLiveNotice(message) {
+        const notice = document.getElementById("exam-integrity-notice");
+        if (!notice) {
+            return;
+        }
+
+        notice.textContent = message;
+        notice.classList.remove("d-none");
+    }
 
     // Server-controlled timer: counts down second by second and flags warning/danger states.
     function updateTimerDisplay() {

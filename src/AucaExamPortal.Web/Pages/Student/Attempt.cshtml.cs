@@ -1,11 +1,14 @@
+using System.Security.Claims;
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Integrity;
+using AucaExamPortal.Web.Hubs;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.SignalR;
 
 namespace AucaExamPortal.Web.Pages.Student;
 
@@ -14,7 +17,8 @@ public sealed class AttemptModel(
     IExamPaperService paperService,
     IntegrityService integrityService,
     IUserDirectory userDirectory,
-    TimeProvider clock) : PageModel
+    TimeProvider clock,
+    IHubContext<ExamMonitoringHub> hubContext) : PageModel
 {
     public AttemptAccessDto? Attempt { get; private set; }
 
@@ -151,6 +155,15 @@ public sealed class AttemptModel(
             return BadRequest(new { success = false, error = submitResult.Error });
         }
 
+        await hubContext.Clients
+            .Group(ExamMonitoringHub.SessionGroup(submitResult.Value.ExamSessionId))
+            .SendAsync("StudentSubmitted", new
+            {
+                attemptId = submitResult.Value.AttemptId,
+                reference = submitResult.Value.SubmissionReference,
+                submittedAt = submitResult.Value.SubmittedAt,
+            }, cancellationToken);
+
         return new JsonResult(new
         {
             success = true,
@@ -180,6 +193,17 @@ public sealed class AttemptModel(
         {
             return BadRequest(new { success = false, error = result.Error });
         }
+
+        await hubContext.Clients
+            .Group(ExamMonitoringHub.SessionGroup(input.ExamSessionId))
+            .SendAsync("IntegrityFlag", new
+            {
+                attemptId = input.AttemptId,
+                studentId = User.FindFirstValue(ClaimTypes.NameIdentifier),
+                timestamp = clock.GetUtcNow(),
+                eventType = input.EventType.ToString(),
+                details = input.Details,
+            }, cancellationToken);
 
         return new JsonResult(new { success = true });
     }

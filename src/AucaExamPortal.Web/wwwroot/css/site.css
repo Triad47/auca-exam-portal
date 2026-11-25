@@ -771,3 +771,75 @@ fieldset.field .field--check + .field--check {
     font-size: var(--text-base);
     margin-bottom: var(--space-3);
 }
+
+
+/* Invigilator live monitor styles */
+.monitor-room {
+    max-width: var(--content-width);
+    margin: 0 auto;
+}
+
+.monitor-announce {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-6);
+}
+
+.monitor-announce .field {
+    flex: 1 1 var(--medium-field-width);
+    margin-bottom: 0;
+}
+
+.monitor-announce .form-actions {
+    padding-top: 0;
+    border-top: 0;
+    margin-top: 0;
+}
+
+.monitor-name {
+    display: block;
+    font-weight: 600;
+}
+
+.monitor-number {
+    font-size: var(--text-sm);
+    color: var(--color-ink-muted);
+    font-family: var(--font-mono);
+}
+
+.monitor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.monitor-flags {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--color-ink-muted);
+}
+
+.monitor-flags--alert {
+    color: var(--color-danger);
+    font-weight: 700;
+}
+
+.monitor-flash--warning {
+    background-color: var(--color-warning-subtle);
+}
+
+.monitor-flash--info {
+    background-color: var(--color-primary-subtle);
+}
+
+.status-pill--submitted {
+    background-color: var(--color-success-subtle);
+    color: var(--color-success);
+}
+
+.status-pill--pending {
+    background-color: var(--color-border);
+    color: var(--color-ink-muted);
+}
