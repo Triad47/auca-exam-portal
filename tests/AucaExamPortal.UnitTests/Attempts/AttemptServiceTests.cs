@@ -179,14 +179,35 @@ public sealed class AttemptServiceTests : IDisposable
 
         var request = new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 1, "Option B");
         var saved1 = await _world.Attempts().SaveAnswerAsync(request, CancellationToken.None);
+        _world.Clock.Now = NineAm.AddMinutes(11);
         var saved2 = await _world.Attempts().SaveAnswerAsync(request, CancellationToken.None);
 
         Assert.True(saved1.Succeeded, saved1.Error);
         Assert.True(saved2.Succeeded, saved2.Error);
+        Assert.Equal(saved1.Value.SavedAt, saved2.Value.SavedAt);
 
         var answerInDb = await _world.Database.CreateContext().AttemptAnswers
             .SingleAsync(a => a.AttemptId == started.Value.AttemptId && a.QuestionId == 1);
         Assert.Equal("Option B", answerInDb.AnswerText);
+        Assert.Equal(saved1.Value.SavedAt, answerInDb.LastSavedAt);
+    }
+
+    [Fact]
+    public async Task SaveAnswerAsync_QuestionNotOnPaper_ReturnsFailureWithoutSaving()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        var result = await _world.Attempts().SaveAnswerAsync(
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 999, "Unexpected answer"),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("not part of the exam paper", result.Error);
+        Assert.Empty(await _world.Database.CreateContext().AttemptAnswers
+            .Where(answer => answer.AttemptId == started.Value.AttemptId)
+            .ToListAsync());
     }
 
     [Fact]
@@ -212,7 +233,7 @@ public sealed class AttemptServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveAnswerAsync_AfterDeadline_AutoSubmitsAndFailsTimeExpired()
+    public async Task SaveAnswerAsync_AfterDeadline_RejectsSaveUntilBackgroundSubmission()
     {
         var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
@@ -229,6 +250,10 @@ public sealed class AttemptServiceTests : IDisposable
         Assert.Contains("time has expired", expiredSave.Error);
 
         var attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
+        Assert.Equal(AttemptStatus.InProgress, attemptInDb.Status);
+        Assert.Equal(1, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+
+        attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, attemptInDb.Status);
         Assert.NotNull(attemptInDb.SubmissionReference);
     }
@@ -268,6 +293,60 @@ public sealed class AttemptServiceTests : IDisposable
         var attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, attemptInDb.Status);
         Assert.Equal(submitted.Value.SubmissionReference, attemptInDb.SubmissionReference);
+    }
+
+    [Fact]
+    public async Task SubmitAttemptAsync_AfterDeadline_RejectsSubmissionForBackgroundProcessing()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 60, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(1);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        _world.Clock.Now = NineAm.AddMinutes(60);
+
+        var lateSubmit = await _world.Attempts().SubmitAttemptAsync(
+            new SubmitAttemptRequest(started.Value.AttemptId, started.Value.SessionToken),
+            CancellationToken.None);
+
+        Assert.False(lateSubmit.Succeeded);
+        Assert.Contains("time has expired", lateSubmit.Error);
+        Assert.Equal(AttemptStatus.InProgress,
+            (await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId)).Status);
+    }
+
+    [Fact]
+    public async Task SubmitExpiredAttemptsAsync_UsesAccommodationAndInvigilatorExtensions()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 60, _world.HallA);
+        _world.Database.Context.Accommodations.Add(new Accommodation(_world.Alice.Id, 50, "Extra time"));
+        _world.Database.Context.SaveChanges();
+
+        _world.Clock.Now = NineAm.AddMinutes(1);
+        var aliceStart = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        _world.SignInAs(_world.Bob);
+        var bobStart = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.2", CancellationToken.None);
+
+        var aliceAttempt = await _world.Database.Context.Attempts.SingleAsync(a => a.Id == aliceStart.Value.AttemptId);
+        aliceAttempt.ExtendDuration(10);
+        await _world.Database.Context.SaveChangesAsync();
+
+        _world.Clock.Now = NineAm.AddMinutes(60);
+        Assert.Equal(1, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+
+        var bobAttempt = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == bobStart.Value.AttemptId);
+        Assert.Equal(AttemptStatus.Submitted, bobAttempt.Status);
+        Assert.Equal(NineAm.AddMinutes(60), bobAttempt.SubmittedAt);
+        Assert.Equal(AttemptStatus.InProgress,
+            (await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == aliceStart.Value.AttemptId)).Status);
+
+        _world.Clock.Now = NineAm.AddMinutes(99);
+        Assert.Equal(0, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+        _world.Clock.Now = NineAm.AddMinutes(100);
+        Assert.Equal(1, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+
+        var expiredAlice = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == aliceStart.Value.AttemptId);
+        Assert.Equal(AttemptStatus.Submitted, expiredAlice.Status);
+        Assert.Equal(NineAm.AddMinutes(100), expiredAlice.SubmittedAt);
+        Assert.NotNull(expiredAlice.SubmissionReference);
     }
 
     [Fact]

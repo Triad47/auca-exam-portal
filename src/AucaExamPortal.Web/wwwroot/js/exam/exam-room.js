@@ -38,7 +38,9 @@ export function initExamRoom() {
     let isSubmitting = false;
     let isSessionEnded = false;
     const saveTimers = new Map();
+    const retryTimers = new Map();
     const pendingSaves = new Map();
+    const savingQuestions = new Set();
     const retryDelays = [3000, 6000, 12000];
     const connection = new signalR.HubConnectionBuilder()
         .withUrl("/hubs/exam-monitoring")
@@ -120,10 +122,11 @@ export function initExamRoom() {
     }, 1000);
 
     async function sendSaveRequest(questionId, answerText, retryCount = 0) {
-        if (isSessionEnded) {
+        if (isSessionEnded || savingQuestions.has(questionId)) {
             return;
         }
 
+        savingQuestions.add(questionId);
         autosaveElement.textContent = "Saving…";
         autosaveElement.classList.remove("exam-autosave--error");
 
@@ -163,26 +166,38 @@ export function initExamRoom() {
                 return;
             }
 
-            pendingSaves.delete(questionId);
-            autosaveElement.textContent = `Saved ${data.savedAt}`;
-            autosaveElement.classList.remove("exam-autosave--error");
+            if (pendingSaves.get(questionId) === answerText) {
+                pendingSaves.delete(questionId);
+                autosaveElement.textContent = `Saved ${data.savedAt}`;
+                autosaveElement.classList.remove("exam-autosave--error");
+            }
         } catch {
             scheduleRetry(questionId, answerText, retryCount);
+        } finally {
+            savingQuestions.delete(questionId);
+            if (pendingSaves.has(questionId) && !retryTimers.has(questionId) && !isSessionEnded) {
+                sendSaveRequest(questionId, pendingSaves.get(questionId));
+            }
         }
     }
 
     function scheduleRetry(questionId, answerText, retryCount) {
-        autosaveElement.textContent = "Not saved. Retrying…";
+        autosaveElement.textContent = "Not saved. Retrying...";
         autosaveElement.classList.add("exam-autosave--error");
 
+        if (retryTimers.has(questionId)) {
+            clearTimeout(retryTimers.get(questionId));
+        }
         const delay = retryDelays[Math.min(retryCount, retryDelays.length - 1)];
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+            retryTimers.delete(questionId);
             if (!isSessionEnded) {
                 // If a newer edit occurred, save the latest content.
                 const currentText = pendingSaves.has(questionId) ? pendingSaves.get(questionId) : answerText;
                 sendSaveRequest(questionId, currentText, retryCount + 1);
             }
         }, delay);
+        retryTimers.set(questionId, timer);
     }
 
     function queueAutosave(questionId, answerText, immediate = false) {
@@ -191,6 +206,11 @@ export function initExamRoom() {
         }
 
         pendingSaves.set(questionId, answerText);
+
+        if (retryTimers.has(questionId)) {
+            clearTimeout(retryTimers.get(questionId));
+            retryTimers.delete(questionId);
+        }
 
         if (saveTimers.has(questionId)) {
             clearTimeout(saveTimers.get(questionId));
@@ -266,12 +286,21 @@ export function initExamRoom() {
             if (response.ok && data.success) {
                 window.location.reload();
             } else {
+                const errorMsg = data && data.error ? data.error : "Exam submission failed. Check your connection and try again.";
+                if (errorMsg.includes("time has expired")) {
+                    autosaveElement.textContent = "Time has ended. The server is recording your submission.";
+                    setTimeout(() => {
+                        isSubmitting = false;
+                        submitExam();
+                    }, retryDelays[0]);
+                    return;
+                }
+
                 isSubmitting = false;
                 if (submitButton) {
                     submitButton.disabled = false;
                     submitButton.textContent = "Submit exam";
                 }
-                const errorMsg = data && data.error ? data.error : "Exam submission failed. Check your connection and try again.";
                 alert(errorMsg);
             }
         } catch {
@@ -280,7 +309,7 @@ export function initExamRoom() {
                 submitButton.disabled = false;
                 submitButton.textContent = "Submit exam";
             }
-            alert("Could not reach the server to submit your exam. We will retry automatically.");
+            alert("Could not reach the server to submit your exam. Check your connection, then submit your exam again.");
         }
     }
 

@@ -1,5 +1,6 @@
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Auditing;
+using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Results;
@@ -98,7 +99,7 @@ public sealed class TestWorld : IDisposable
         new(Database.Context, CurrentUser, Users, Results(), AuditLog(), Clock);
 
     public AttemptService Attempts() =>
-        new(Database.Context, CurrentUser, AuditLog(), Clock);
+        new(Database.Context, CurrentUser, AuditLog(), new FakeExamPaperService(Database.Context), Clock);
 
     public IntegrityService Integrity() =>
         new(Database.Context, CurrentUser, AuditLog(), Clock);

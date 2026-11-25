@@ -31,7 +31,7 @@ export function initIntegrity() {
 
     async function sendIntegrityFlag(eventType, details) {
         try {
-            await fetch("?handler=RecordIntegrityEvent", {
+            const response = await fetch("?handler=RecordIntegrityEvent", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -45,8 +45,11 @@ export function initIntegrity() {
                     details: details,
                 }),
             });
+            if (!response.ok) {
+                showNotice("An integrity flag could not be sent. Check your connection. Your exam is still in progress.");
+            }
         } catch {
-            // Failures to log flags should never disrupt the student sitting the exam.
+            showNotice("An integrity flag could not be sent. Check your connection. Your exam is still in progress.");
         }
     }
 

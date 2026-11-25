@@ -8,6 +8,7 @@ An `ExamSession` is one sitting of an exam: course, start time, duration, room a
 
 * **Exams feature:** link your exam paper to a session by its `ExamSessionId`. A paper can only be sat during its session.
 * **Exam room:** a student's own end time is `session.EndsAtFor(extraTimePercent)`. Read their extra time from `AccommodationService` (or the `Accommodations` table through a query in Scheduling). The server decides when time is up, never the browser.
+* A background worker checks active attempts every 15 seconds. It records expired attempts on the next check and stores each student's calculated deadline as the submission time, even if the browser is closed.
 * `ScheduleService.ListUpcomingForCurrentStudentAsync` already lists a student's upcoming sessions with their personal end time.
 
 ## Recording marks (Results)

@@ -19,6 +19,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddHostedService<ExpiredAttemptWorker>();
 builder.Services.AddPortalRateLimits();
 
 builder.Services.ConfigureApplicationCookie(options =>

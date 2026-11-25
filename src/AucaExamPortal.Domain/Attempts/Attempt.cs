@@ -98,6 +98,11 @@ public sealed class Attempt
         var existing = Answers.FirstOrDefault(a => a.QuestionId == questionId);
         if (existing is not null)
         {
+            if (string.Equals(existing.AnswerText, answerText, StringComparison.Ordinal))
+            {
+                return existing;
+            }
+
             existing.UpdateAnswer(answerText, savedAt);
             return existing;
         }
