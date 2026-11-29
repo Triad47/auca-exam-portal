@@ -168,6 +168,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
             }
 
             <div class="exam-actions">
+                <p id="exam-submit-error" class="alert alert-danger d-none" role="alert"></p>
                 <button type="button" id="btn-submit-exam" class="btn btn-primary">Submit exam</button>
             </div>
         </form>

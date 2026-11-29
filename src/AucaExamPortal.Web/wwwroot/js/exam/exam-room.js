@@ -29,6 +29,7 @@ export function initExamRoom() {
     const timerElement = document.getElementById("exam-timer");
     const autosaveElement = document.getElementById("exam-autosave");
     const submitButton = document.getElementById("btn-submit-exam");
+    const submitError = document.getElementById("exam-submit-error");
     const examForm = document.getElementById("exam-form");
     const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
     const verificationToken = tokenInput ? tokenInput.value : "";
@@ -309,7 +310,7 @@ export function initExamRoom() {
                     submitButton.disabled = false;
                     submitButton.textContent = "Submit exam";
                 }
-                alert(errorMsg);
+                showSubmitError(errorMsg);
             }
         } catch {
             isSubmitting = false;
@@ -317,7 +318,14 @@ export function initExamRoom() {
                 submitButton.disabled = false;
                 submitButton.textContent = "Submit exam";
             }
-            alert("Could not reach the server to submit your exam. Check your connection, then submit your exam again.");
+            showSubmitError("Could not reach the server to submit your exam. Check your connection, then submit your exam again.");
+        }
+    }
+
+    function showSubmitError(message) {
+        if (submitError) {
+            submitError.textContent = message;
+            submitError.classList.remove("d-none");
         }
     }
 

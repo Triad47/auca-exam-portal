@@ -142,7 +142,7 @@ public sealed class IntegrityServiceTests : IDisposable
     [Fact]
     public async Task ReviewEventAsync_InvigilatorReviews_MarksReviewed()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA, _world.InvigilatorOne);
         await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = NineAm.AddMinutes(10);
         _world.SignInAs(_world.Alice);
@@ -170,6 +170,38 @@ public sealed class IntegrityServiceTests : IDisposable
         Assert.True(updatedEvents[0].Reviewed);
         Assert.Equal(_world.InvigilatorOne.Id, updatedEvents[0].ReviewedById);
         Assert.Contains("OS notification pop-up", updatedEvents[0].ReviewNotes);
+    }
+
+    [Fact]
+    public async Task ReviewEventAsync_UnassignedInvigilator_IsRejected()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        _world.SignInAs(_world.Alice);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        await _world.Integrity().RecordEventAsync(
+            new RecordIntegrityEventRequest(session.Id, started.Value.AttemptId, started.Value.SessionToken,
+                IntegrityEventType.FullscreenExited, "Exited fullscreen mode"),
+            CancellationToken.None);
+        var eventId = (await _world.Integrity().ListEventsForSessionAsync(session.Id, CancellationToken.None))[0].Id;
+
+        _world.SignInAs(_world.InvigilatorTwo);
+        var outcome = await _world.Integrity().ReviewEventAsync(eventId, "Looks fine.", CancellationToken.None);
+
+        Assert.False(outcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task ConfigurePolicyAsync_Student_IsRejected()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        _world.SignInAs(_world.Alice);
+
+        var outcome = await _world.Integrity().ConfigurePolicyAsync(
+            new ConfigurePolicyRequest(session.Id, IntegrityPresetLevel.High), CancellationToken.None);
+
+        Assert.False(outcome.Succeeded);
     }
 
     public void Dispose() => _world.Dispose();

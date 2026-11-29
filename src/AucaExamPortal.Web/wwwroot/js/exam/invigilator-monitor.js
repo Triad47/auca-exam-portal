@@ -247,21 +247,21 @@ if (container) {
             empty.hidden = true;
         }
         const tr = document.createElement("tr");
-        tr.innerHTML = `
-            <td data-label="Time">${flag.timestamp ? new Date(flag.timestamp).toLocaleTimeString("en-GB", { timeZone: "Africa/Kigali", hour: "2-digit", minute: "2-digit" }) : ""}</td>
-            <td data-label="Student">${escapeHtml(String(flag.studentId || `Attempt ${flag.attemptId}`))}</td>
-            <td data-label="Event">${escapeHtml(String(flag.eventType || ""))}</td>
-            <td data-label="Details">${escapeHtml(String(flag.details || ""))}</td>
-        `;
+        const time = flag.timestamp
+            ? new Date(flag.timestamp).toLocaleTimeString("en-GB", { timeZone: "Africa/Kigali", hour: "2-digit", minute: "2-digit" })
+            : "";
+        [
+            ["Time", time],
+            ["Student", String(flag.studentId || `Attempt ${flag.attemptId}`)],
+            ["Event", String(flag.eventType || "")],
+            ["Details", String(flag.details || "")],
+        ].forEach(([label, value]) => {
+            const cell = document.createElement("td");
+            cell.dataset.label = label;
+            cell.textContent = value;
+            tr.appendChild(cell);
+        });
         tbody.prepend(tr);
-    }
-
-    function escapeHtml(text) {
-        return text
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
     }
 
     // ---- Connect ----

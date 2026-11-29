@@ -1,6 +1,7 @@
 using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Domain.Integrity;
+using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.Application.Integrity;
@@ -111,6 +112,11 @@ public sealed class IntegrityService(
     public async Task<Result> ConfigurePolicyAsync(
         ConfigurePolicyRequest request, CancellationToken cancellationToken)
     {
+        if (!currentUser.IsInRole(Roles.ExamOfficer) && !currentUser.IsInRole(Roles.Administrator))
+        {
+            return Result.Failure("Only the exam office can change integrity settings. Ask an exam officer to make this change.");
+        }
+
         var session = await db.ExamSessions
             .AsNoTracking()
             .Where(s => s.Id == request.ExamSessionId)
@@ -239,9 +245,12 @@ public sealed class IntegrityService(
         }
 
         var evt = await db.IntegrityEvents.SingleOrDefaultAsync(e => e.Id == eventId, cancellationToken);
-        if (evt is null)
+        var assigned = evt is not null && await db.ExamSessions.AnyAsync(
+            s => s.Id == evt.ExamSessionId && s.Invigilators.Any(i => i.InvigilatorId == invigilatorId),
+            cancellationToken);
+        if (evt is null || !assigned)
         {
-            return Result.Failure("Integrity event not found.");
+            return Result.Failure("This integrity flag is not available. Review flags only for sessions you invigilate.");
         }
 
         evt.MarkReviewed(invigilatorId, clock.GetUtcNow(), reviewNotes);
