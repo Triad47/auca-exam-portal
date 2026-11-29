@@ -21,7 +21,8 @@ public sealed class BuildModel(ExamService exams) : PageModel
         Exam = exam;
         var available = await exams.ListQuestionsAsync(id, cancellationToken);
         if (!available.Succeeded) { return NotFound(); }
-        Questions = available.Value;
+        var chosen = exam.Sections.SelectMany(section => section.QuestionIds).ToHashSet();
+        Questions = available.Value.Where(question => !chosen.Contains(question.Id)).ToList();
         return Page();
     }
 
@@ -39,9 +40,10 @@ public sealed class BuildModel(ExamService exams) : PageModel
         await RespondAsync(id, ModelState.IsValid ? await exams.RemoveAsync(id, sectionId, entryType, entryId, cancellationToken) : BindingFailure(), cancellationToken);
 
     public async Task<IActionResult> OnPostPublishAsync(int id, CancellationToken cancellationToken) =>
-        await RespondAsync(id, await exams.PublishAsync(id, cancellationToken), cancellationToken);
+        await RespondAsync(id, await exams.PublishAsync(id, cancellationToken), cancellationToken,
+            "Exam published. Students receive their papers when the session starts.");
 
-    private async Task<IActionResult> RespondAsync(int id, Result saved, CancellationToken cancellationToken)
+    private async Task<IActionResult> RespondAsync(int id, Result saved, CancellationToken cancellationToken, string message = "Exam saved.")
     {
         if (!saved.Succeeded)
         {
@@ -49,7 +51,7 @@ public sealed class BuildModel(ExamService exams) : PageModel
             return await OnGetAsync(id, cancellationToken);
         }
 
-        TempData["StatusMessage"] = "Exam saved.";
+        TempData["StatusMessage"] = message;
         return RedirectToPage(new { id });
     }
 

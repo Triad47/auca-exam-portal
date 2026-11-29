@@ -232,15 +232,15 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before writing any code. It covers archi
 * [x] Email notifications and deployment
 * [x] Question bank and moderation
 * [x] Exam builder and unique papers
-* [ ] Integrity policies
-* [ ] Exam room: server timer, autosave, submission
-* [ ] Integrity scripts and live invigilator dashboard
+* [x] Integrity policies
+* [x] Exam room: server timer, autosave, submission
+* [x] Integrity scripts and live invigilator dashboard
 * [x] Auto grading and manual essay grading
 * [ ] User manual
 
 How the remaining features plug into what exists is described in [docs/integration.md](docs/integration.md).
 
-For the lecturer and moderator workflow, grading rules and implementation notes, see [Questions and grading](docs/questions-and-grading.md). The exam room connection still needs Person 3's review of the proposed service contract.
+For the lecturer and moderator workflow, grading rules and implementation notes, see [Questions and grading](docs/questions-and-grading.md).
 
 ### Stretch goals
 * Calculated questions with randomized values, and code questions run in an isolated sandbox

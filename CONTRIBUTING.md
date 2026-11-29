@@ -118,6 +118,7 @@ Banned names: `data`, `result` (when it is not a `Result<T>`), `info`, `temp`, `
 * **Expected failures** (exam not open yet, time is up, question not approved) return a `Result` or `Result<T>` with a clear message. They are not exceptions.
 * **Bugs and outages** throw and are caught by the global exception handler, which logs them and shows a friendly error page.
 * **Never** write `catch (Exception) { }` or a catch that only logs and carries on. Catch only an exception you can actually handle.
+* The one exception is the loop of a background worker (`ExpiredAttemptWorker`, `EmailOutboxWorker`). An exception escaping that loop would stop the whole app, so each round logs the error and the next round tries again. Keep that catch around the round only, and let cancellation through.
 * Do not add null checks on values the compiler already guarantees are not null.
 
 ### Time

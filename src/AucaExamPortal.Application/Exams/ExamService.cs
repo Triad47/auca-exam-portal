@@ -16,8 +16,12 @@ public sealed class ExamService(
 {
     private const string AccessError = "This exam is unavailable. Choose an exam for a course assigned to you.";
 
-    public Task<IReadOnlyList<SessionListItemDto>> ListSessionsAsync(CancellationToken cancellationToken) =>
-        scheduling.ListForCurrentLecturerAsync(cancellationToken);
+    // Only sessions that have not started can take a new exam, so older ones would just fail on save.
+    public async Task<IReadOnlyList<SessionListItemDto>> ListSessionsAsync(CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        return (await scheduling.ListForCurrentLecturerAsync(cancellationToken)).Where(s => s.StartsAt > now).ToList();
+    }
 
     public async Task<PagedList<ExamRowDto>> ListAsync(int page, CancellationToken cancellationToken)
     {

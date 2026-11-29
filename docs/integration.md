@@ -13,7 +13,7 @@ An `ExamSession` is one sitting of an exam: course, start time, duration, room a
 
 ## Exam room contract (Questions and Grading)
 
-Person 2 provides these Application services. This contract is proposed for Person 3's review; no agreement with Person 3 has been recorded yet.
+Person 2 provides these Application services and the exam room uses them. This is the agreed contract.
 
 ```csharp
 Task<Result<ExamPaperDto>> ExamPaperService.GetOrCreateAsync(
@@ -50,41 +50,15 @@ await resultService.RecordAsync(
 
 Students see nothing until the exam officer publishes the session's results. After that, appeals and transcripts work without any extra code in your features.
 
-## Exam papers (Questions and Exams)
+## How the exam room uses them (Attempts)
 
-The exam room gets the paper for a session through `IExamPaperService`:
+`AttemptService` is the only code that creates or changes attempts.
 
-```csharp
-var paper = await examPaperService.GetPaperForSessionAsync(examSessionId, cancellationToken);
-```
-
-* Person 2 owns the Exams feature and provides `ExamPaperService`.
-* Until Person 2 builds the live service, the exam room uses `FakeExamPaperService`.
-* Correct answers are never sent to the browser or included in `ExamPaperDto`.
-* An `ExamPaperDto` contains:
-  * `ExamSessionId`: links the paper to its sitting.
-  * `Title`: name of the paper (e.g. "Final Examination").
-  * `Instructions`: guidance for students (e.g. "Answer all questions. Calculators are permitted.").
-  * `TotalMarks`: sum of marks across all questions.
-  * `Questions`: list of `PaperQuestionDto` in presentation order.
-* Each `PaperQuestionDto` contains:
-  * `QuestionId`: unique question identifier.
-  * `QuestionNumber`: 1-based order in the paper.
-  * `Prompt`: the question text shown to the student.
-  * `Type`: `MultipleChoice`, `ShortAnswer`, `Essay`, or `Code`.
-  * `Marks`: mark allocation for the question.
-  * `Choices`: list of `QuestionChoiceDto(string Key, string Text)` for multiple choice questions, empty for other types.
-
-## Grading entry point (Grading)
-
-When a student submits an attempt or the server auto-submits on time expiration, the exam room calls Person 2's grading service:
-
-```csharp
-await gradingService.GradeAttemptAsync(attemptId, cancellationToken);
-```
-
-* Person 2 processes auto-gradable questions immediately and queues open questions for lecturer review.
-* Once grading completes, Person 2 records the final marks through `ResultService.RecordAsync`.
+* Starting an attempt calls `ExamPaperService.GetOrCreateAsync` once and stores the paper ID on the attempt. Resuming reads that saved paper again, so extra time from an invigilator never locks a student out of their own paper.
+* Autosave checks every answer against the saved paper: the question must be on it, option IDs must belong to that question, a multiple choice question takes one option, and true or false takes the text `true` or `false`.
+* Every way an attempt ends (the student submits, the server deadline passes, an invigilator forces it) marks the attempt submitted and hands the saved answers to grading in one database transaction. If grading rejects them, nothing is saved and the server tries again on its next round.
+* Background submission and invigilator actions have no signed in student, so they use the internal `GradingService.SubmitAttemptAsync` and `AttemptService.ForceSubmitAsync` / `ExtendTimeAsync`. These are `internal` so pages cannot call them.
+* The Integrity feature never writes attempt rows. `ExamMonitoringService` checks the invigilator is assigned to the session, then calls `AttemptService`.
 
 ## Emails
 
