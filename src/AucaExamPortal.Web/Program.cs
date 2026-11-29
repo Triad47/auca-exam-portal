@@ -7,6 +7,7 @@ using AucaExamPortal.Infrastructure.Seeding;
 using AucaExamPortal.Web;
 using AucaExamPortal.Web.Hubs;
 using AucaExamPortal.Web.Identity;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
@@ -23,6 +24,7 @@ builder.Host.UseSerilog((context, logger) => logger.ReadFrom.Configuration(conte
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddTransient<IClaimsTransformation, AdministratorRoles>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<ExpiredAttemptWorker>();

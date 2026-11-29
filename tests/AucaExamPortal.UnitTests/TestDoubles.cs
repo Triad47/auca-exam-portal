@@ -1,6 +1,7 @@
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Application.Users;
+using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +15,7 @@ public sealed class FakeCurrentUser(string? userId, string? userName = null) : I
 
     public string? Role { get; set; }
 
-    public bool IsInRole(string role) => Role == role;
+    public bool IsInRole(string role) => Roles.Grants(Role, role);
 }
 
 public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

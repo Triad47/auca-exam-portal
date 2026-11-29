@@ -134,7 +134,7 @@ public sealed class InvigilationService(
     }
 
     private async Task<bool> IsAssignedAsync(int sessionId, CancellationToken cancellationToken) =>
-        currentUser.IsInRole(Roles.Invigilator) && await scheduling.IsAssignedInvigilatorAsync(sessionId, currentUser.UserId, cancellationToken);
+        currentUser.IsInRole(Roles.Invigilator) && await scheduling.CanInvigilateAsync(sessionId, cancellationToken);
 
     private async Task<bool> CanReadAsync(int sessionId, CancellationToken cancellationToken) =>
         (currentUser.IsInRole(Roles.ExamOfficer) && await db.ExamSessions.AnyAsync(s => s.Id == sessionId, cancellationToken))

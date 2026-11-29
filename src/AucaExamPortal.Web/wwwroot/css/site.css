@@ -187,6 +187,68 @@ h2 {
     text-decoration-color: var(--color-surface);
 }
 
+/* Administrators see each role's pages in a dropdown, so the header stays one row. */
+.nav-group details {
+    position: relative;
+}
+
+.nav-group summary {
+    color: var(--color-surface);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+}
+
+.nav-group summary::-webkit-details-marker {
+    display: none;
+}
+
+.nav-group summary::after {
+    content: "";
+    display: inline-block;
+    margin-left: var(--space-2);
+    vertical-align: 0.2em;
+    border: 0.3em solid transparent;
+    border-top-color: currentcolor;
+    border-bottom: 0;
+}
+
+.nav-group details[open] summary::after {
+    transform: rotate(180deg);
+}
+
+.nav-group summary:hover,
+.nav-group__current {
+    text-decoration: underline;
+    text-decoration-thickness: var(--underline-thickness);
+    text-underline-offset: var(--underline-offset);
+}
+
+.site-nav .nav-group ul {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + var(--space-3));
+    left: calc(-1 * var(--space-4));
+    min-width: var(--short-field-width);
+    flex-direction: column;
+    gap: 0;
+    padding: var(--space-2) 0;
+    background: var(--color-brand-deep);
+    border: var(--border-width) solid var(--color-accent);
+    border-radius: var(--radius-md);
+}
+
+.site-nav .nav-group a {
+    display: block;
+    padding: var(--space-2) var(--space-4);
+    white-space: nowrap;
+}
+
+.site-header .nav-group summary:focus-visible {
+    outline: var(--underline-thickness) solid var(--color-surface);
+    outline-offset: var(--space-1);
+}
+
 .site-user {
     margin-left: auto;
     display: flex;
@@ -927,6 +989,22 @@ a.timeline__title:hover {
         display: block;
         padding: var(--space-3) 0;
         border-top: var(--border-width) solid var(--color-accent);
+    }
+
+    .site-header--open .nav-group summary {
+        padding: var(--space-3) 0;
+        border-top: var(--border-width) solid var(--color-accent);
+    }
+
+    .site-header--open .site-nav .nav-group ul {
+        position: static;
+        padding: 0 0 0 var(--space-4);
+        border: 0;
+        border-radius: 0;
+    }
+
+    .site-header--open .site-nav .nav-group a {
+        padding: var(--space-3) 0;
     }
 
     .site-header--open .site-user {

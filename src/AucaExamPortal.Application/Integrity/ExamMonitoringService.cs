@@ -78,7 +78,6 @@ public sealed record BroadcastAnnouncementRequest(
 
 public sealed class ExamMonitoringService(
     IAppDbContext db,
-    ICurrentUser currentUser,
     ScheduleService scheduling,
     CourseService courses,
     AuditLog auditLog,
@@ -94,7 +93,7 @@ public sealed class ExamMonitoringService(
     public async Task<Result<SessionMonitoringOverviewDto>> GetMonitoringOverviewAsync(
         int examSessionId, CancellationToken cancellationToken)
     {
-        if (!await scheduling.IsAssignedInvigilatorAsync(examSessionId, currentUser.UserId, cancellationToken))
+        if (!await scheduling.CanInvigilateAsync(examSessionId, cancellationToken))
         {
             return Result<SessionMonitoringOverviewDto>.Failure(NotAssignedError);
         }
@@ -156,7 +155,7 @@ public sealed class ExamMonitoringService(
     public async Task<Result> WarnStudentAsync(
         WarnStudentRequest request, CancellationToken cancellationToken)
     {
-        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
+        if (!await scheduling.CanInvigilateAsync(request.ExamSessionId, cancellationToken))
         {
             return Result.Failure(NotAssignedError);
         }
@@ -189,7 +188,7 @@ public sealed class ExamMonitoringService(
     public async Task<Result<ExtendStudentTimeOutcomeDto>> ExtendStudentTimeAsync(
         ExtendStudentTimeRequest request, CancellationToken cancellationToken)
     {
-        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
+        if (!await scheduling.CanInvigilateAsync(request.ExamSessionId, cancellationToken))
         {
             return Result<ExtendStudentTimeOutcomeDto>.Failure(NotAssignedError);
         }
@@ -224,7 +223,7 @@ public sealed class ExamMonitoringService(
     public async Task<Result<ForceSubmitOutcomeDto>> ForceSubmitStudentAsync(
         ForceSubmitRequest request, CancellationToken cancellationToken)
     {
-        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
+        if (!await scheduling.CanInvigilateAsync(request.ExamSessionId, cancellationToken))
         {
             return Result<ForceSubmitOutcomeDto>.Failure(NotAssignedError);
         }
@@ -251,7 +250,7 @@ public sealed class ExamMonitoringService(
     public async Task<Result> BroadcastAnnouncementAsync(
         BroadcastAnnouncementRequest request, CancellationToken cancellationToken)
     {
-        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
+        if (!await scheduling.CanInvigilateAsync(request.ExamSessionId, cancellationToken))
         {
             return Result.Failure(NotAssignedError);
         }

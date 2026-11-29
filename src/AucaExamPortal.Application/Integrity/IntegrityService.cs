@@ -229,7 +229,7 @@ public sealed class IntegrityService(
         int examSessionId, CancellationToken cancellationToken)
     {
         if (!currentUser.IsInRole(Roles.ExamOfficer) &&
-            !await scheduling.IsAssignedInvigilatorAsync(examSessionId, currentUser.UserId, cancellationToken))
+            !await scheduling.CanInvigilateAsync(examSessionId, cancellationToken))
         {
             return [];
         }
@@ -262,7 +262,7 @@ public sealed class IntegrityService(
         }
 
         var evt = await db.IntegrityEvents.SingleOrDefaultAsync(e => e.Id == eventId, cancellationToken);
-        if (evt is null || !await scheduling.IsAssignedInvigilatorAsync(evt.ExamSessionId, currentUser.UserId, cancellationToken))
+        if (evt is null || !await scheduling.CanInvigilateAsync(evt.ExamSessionId, cancellationToken))
         {
             return Result.Failure("This integrity flag is not available. Review flags only for sessions you invigilate.");
         }

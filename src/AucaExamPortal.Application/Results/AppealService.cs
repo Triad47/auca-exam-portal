@@ -3,6 +3,7 @@ using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Results;
+using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.Application.Results;
@@ -101,10 +102,11 @@ public sealed class AppealService(
     public async Task<IReadOnlyList<LecturerAppealDto>> ListForCurrentLecturerAsync(CancellationToken cancellationToken)
     {
         var lecturerId = currentUser.UserId;
+        var everyCourse = currentUser.IsInRole(Roles.Administrator);
         var appeals = await (
             from appeal in db.Appeals
             join session in db.ExamSessions on appeal.ExamSessionId equals session.Id
-            where session.Course!.Lecturers.Any(l => l.LecturerId == lecturerId)
+            where everyCourse || session.Course!.Lecturers.Any(l => l.LecturerId == lecturerId)
             orderby appeal.SubmittedAt descending
             select new
             {

@@ -48,7 +48,8 @@ public sealed class ScheduleService(
 
     public async Task<IReadOnlyList<SessionListItemDto>> ListForCurrentLecturerAsync(CancellationToken cancellationToken) =>
         await db.ExamSessions.AsNoTracking()
-            .Where(s => currentUser.IsInRole(Roles.Lecturer) && s.Course!.Lecturers.Any(l => l.LecturerId == currentUser.UserId))
+            .Where(s => currentUser.IsInRole(Roles.Lecturer)
+                && (currentUser.IsInRole(Roles.Administrator) || s.Course!.Lecturers.Any(l => l.LecturerId == currentUser.UserId)))
             .OrderBy(s => s.StartsAt)
             .Select(s => new SessionListItemDto(s.Id, s.Course!.Code, s.Title, s.StartsAt, s.EndsAt, s.Room!.Name, s.Course.Enrollments.Count))
             .ToListAsync(cancellationToken);
@@ -100,6 +101,12 @@ public sealed class ScheduleService(
     public async Task<bool> IsAssignedInvigilatorAsync(int sessionId, string? userId, CancellationToken cancellationToken) =>
         !string.IsNullOrWhiteSpace(userId) && await db.ExamSessions.AsNoTracking()
             .AnyAsync(s => s.Id == sessionId && s.Invigilators.Any(i => i.InvigilatorId == userId), cancellationToken);
+
+    // The assigned invigilators run a session's room. Administrators can step in on any session.
+    public async Task<bool> CanInvigilateAsync(int sessionId, CancellationToken cancellationToken) =>
+        currentUser.IsInRole(Roles.Administrator)
+            ? await db.ExamSessions.AsNoTracking().AnyAsync(s => s.Id == sessionId, cancellationToken)
+            : await IsAssignedInvigilatorAsync(sessionId, currentUser.UserId, cancellationToken);
 
     // Short labels such as "SENG 2111 Final exam" for pages that list sessions owned by other features.
     public async Task<IReadOnlyDictionary<int, string>> GetSessionNamesAsync(
@@ -212,10 +219,11 @@ public sealed class ScheduleService(
     public async Task<IReadOnlyList<MySessionDto>> ListAssignedToCurrentInvigilatorAsync(CancellationToken cancellationToken)
     {
         var invigilatorId = currentUser.UserId;
+        var everySession = currentUser.IsInRole(Roles.Administrator);
         var now = clock.GetUtcNow();
         return await db.ExamSessions
             .AsNoTracking()
-            .Where(s => s.EndsAt >= now && s.Invigilators.Any(i => i.InvigilatorId == invigilatorId))
+            .Where(s => s.EndsAt >= now && (everySession || s.Invigilators.Any(i => i.InvigilatorId == invigilatorId)))
             .OrderBy(s => s.StartsAt)
             .Select(s => new MySessionDto(s.Id, s.Course!.Code, s.Title, s.StartsAt, s.EndsAt, s.Room!.Name, 0))
             .ToListAsync(cancellationToken);

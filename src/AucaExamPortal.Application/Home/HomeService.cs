@@ -20,13 +20,14 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
         var people = await users.GetByIdsAsync([userId], cancellationToken);
         var firstName = people.TryGetValue(userId, out var person) ? person.FullName.Split(' ')[0] : string.Empty;
 
-        // Accounts hold exactly one role (UserService creates each user with a single role), so the first match is the only one.
+        // Accounts hold one role (UserService creates each user with a single role). Administrators also count as every
+        // staff role, so they are checked first to get their own home.
+        if (currentUser.IsInRole(Roles.Administrator)) { return await ForAdministratorAsync(firstName, cancellationToken); }
         if (currentUser.IsInRole(Roles.Student)) { return await ForStudentAsync(userId, firstName, cancellationToken); }
         if (currentUser.IsInRole(Roles.Lecturer)) { return await ForLecturerAsync(userId, firstName, cancellationToken); }
         if (currentUser.IsInRole(Roles.ExamOfficer)) { return await ForExamOfficerAsync(firstName, cancellationToken); }
         if (currentUser.IsInRole(Roles.Moderator)) { return await ForModeratorAsync(firstName, cancellationToken); }
         if (currentUser.IsInRole(Roles.Invigilator)) { return await ForInvigilatorAsync(userId, firstName, cancellationToken); }
-        if (currentUser.IsInRole(Roles.Administrator)) { return await ForAdministratorAsync(firstName, cancellationToken); }
         return null;
     }
 

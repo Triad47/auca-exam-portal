@@ -11,4 +11,11 @@ public static class Roles
 
     public static readonly IReadOnlyList<string> All =
         [Administrator, ExamOfficer, Lecturer, Moderator, Invigilator, Student];
+
+    // Administrators run the whole portal, so they also hold every staff role. They never sit exams.
+    public static readonly IReadOnlyList<string> GrantedToAdministrators =
+        [ExamOfficer, Lecturer, Moderator, Invigilator];
+
+    public static bool Grants(string? heldRole, string role) =>
+        heldRole == role || (heldRole == Administrator && GrantedToAdministrators.Contains(role));
 }

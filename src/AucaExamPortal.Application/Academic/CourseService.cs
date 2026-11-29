@@ -29,7 +29,7 @@ public sealed class CourseService(
 {
     public async Task<bool> CanTeachAsync(int courseId, CancellationToken cancellationToken) =>
         currentUser.IsInRole(Roles.Lecturer) && await db.Courses.AsNoTracking()
-            .AnyAsync(c => c.Id == courseId && c.Lecturers.Any(l => l.LecturerId == currentUser.UserId), cancellationToken);
+            .AnyAsync(c => c.Id == courseId && (currentUser.IsInRole(Roles.Administrator) || c.Lecturers.Any(l => l.LecturerId == currentUser.UserId)), cancellationToken);
 
     public Task<PagedList<CourseListItemDto>> ListAllAsync(int page, CancellationToken cancellationToken) =>
         ToListItems(db.Courses).ToPagedListAsync(page, cancellationToken);
@@ -41,7 +41,8 @@ public sealed class CourseService(
     {
         if (!currentUser.IsInRole(Roles.Lecturer)) { return []; }
         var userId = currentUser.UserId;
-        return await ToListItems(db.Courses.Where(c => c.Lecturers.Any(l => l.LecturerId == userId)))
+        var everyCourse = currentUser.IsInRole(Roles.Administrator);
+        return await ToListItems(db.Courses.Where(c => everyCourse || c.Lecturers.Any(l => l.LecturerId == userId)))
             .ToListAsync(cancellationToken);
     }
 

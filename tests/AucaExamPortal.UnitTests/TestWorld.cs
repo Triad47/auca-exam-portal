@@ -167,7 +167,7 @@ public sealed class TestWorld : IDisposable
     public IntegrityDefaultsService IntegrityDefaults() => new(Database.Context, CurrentUser, AuditLog());
 
     public ExamMonitoringService ExamMonitoring() =>
-        new(Database.Context, CurrentUser, Schedule(), Courses(), AuditLog(), Attempts(), Clock);
+        new(Database.Context, Schedule(), Courses(), AuditLog(), Attempts(), Clock);
 
     // Adds a session directly, bypassing the clash checks, so tests can set up the situation they need.
     public ExamSession AddSession(Course course, DateTimeOffset startsAt, int minutes, Room room, params ApplicationUser[] invigilators)

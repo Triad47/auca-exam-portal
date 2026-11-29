@@ -3,6 +3,7 @@ using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Results;
+using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.Application.Results;
@@ -137,9 +138,10 @@ public sealed class ResultService(
     public async Task<IReadOnlyList<LecturerResultSummaryDto>> ListForCurrentLecturerAsync(CancellationToken cancellationToken)
     {
         var lecturerId = currentUser.UserId;
+        var everyCourse = currentUser.IsInRole(Roles.Administrator);
         var now = clock.GetUtcNow();
         var sessions = await db.ExamSessions.AsNoTracking()
-            .Where(s => s.StartsAt <= now && s.Course!.Lecturers.Any(l => l.LecturerId == lecturerId))
+            .Where(s => s.StartsAt <= now && (everyCourse || s.Course!.Lecturers.Any(l => l.LecturerId == lecturerId)))
             .OrderByDescending(s => s.StartsAt)
             .Select(s => new { s.Id, CourseCode = s.Course!.Code, s.Title, s.StartsAt, Students = s.Course.Enrollments.Count })
             .ToListAsync(cancellationToken);
@@ -162,7 +164,8 @@ public sealed class ResultService(
     public async Task<SessionResultsDto?> GetSessionResultsForCurrentLecturerAsync(int sessionId, CancellationToken cancellationToken)
     {
         var lecturerId = currentUser.UserId;
-        var teaches = await db.ExamSessions.AnyAsync(s => s.Id == sessionId && s.Course!.Lecturers.Any(l => l.LecturerId == lecturerId), cancellationToken);
+        var everyCourse = currentUser.IsInRole(Roles.Administrator);
+        var teaches = await db.ExamSessions.AnyAsync(s => s.Id == sessionId && (everyCourse || s.Course!.Lecturers.Any(l => l.LecturerId == lecturerId)), cancellationToken);
         return teaches ? await GetSessionResultsAsync(sessionId, cancellationToken) : null;
     }
 
