@@ -1,18 +1,86 @@
 @page
 @model AucaExamPortal.Web.Pages.Lecturer.Grading.IndexModel
-@{ ViewData["Title"] = "Grading queue"; }
+@{
+    ViewData["Title"] = "Grading queue";
+    string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
+    var firstWithWork = Model.Exams.FirstOrDefault(e => e.EssaysToGrade > 0 || e.ReadyToRecord > 0)?.ExamSessionId;
+}
+
 <div class="page-header"><h1>Grading queue</h1></div>
-@if (Model.Submissions.TotalCount == 0)
+<partial name="_FormErrors" />
+
+@if (Model.Exams.Count == 0)
 {
-    <div class="empty-state"><p>No submissions yet. Students appear here after the exam room submits their final answers.</p></div>
+    <div class="empty-state"><p>No submissions yet. Papers appear here, grouped by exam, as soon as students submit.</p></div>
 }
 else
 {
-    <div class="table-wrap"><table class="table">
-        <thead><tr><th scope="col">Student</th><th scope="col">Exam</th><th scope="col">Essays remaining</th><th scope="col">Status</th></tr></thead>
-        <tbody>@foreach (var submission in Model.Submissions.Items)
-        {
-            <tr><td><a asp-page="Review" asp-route-id="@submission.PaperId">@submission.StudentName</a></td><td>@submission.SessionName</td><td>@submission.PendingEssays</td><td>@(submission.Recorded ? "Recorded" : submission.PendingEssays > 0 ? "Needs essay grading" : "Ready to record")</td></tr>
-        }</tbody>
-    </table></div><partial name="_Pager" model="Model.Pager" />
+    <p class="lead-text">Objective questions are marked automatically. Grade the essays, then record the finished totals so the exam office can publish them.</p>
+
+    @foreach (var exam in Model.Exams)
+    {
+        var done = exam.EssaysToGrade == 0 && exam.ReadyToRecord == 0;
+        <section class="grading-exam" aria-labelledby="exam-@exam.ExamSessionId">
+            <div class="grading-exam__header">
+                <div>
+                    <h2 id="exam-@exam.ExamSessionId">@exam.SessionName</h2>
+                    <p class="hint">Held @KigaliTime.FormatDay(exam.StartsAt) at @KigaliTime.FormatTime(exam.StartsAt), @Plural(exam.Papers.Count, "paper", "papers")</p>
+                </div>
+                <div class="grading-exam__actions">
+                    @if (exam.EssaysToGrade > 0)
+                    {
+                        <a class="btn @(exam.ExamSessionId == firstWithWork ? "btn-primary" : "btn-outline-primary")" asp-page="Next" asp-route-sessionId="@exam.ExamSessionId">Grade next essay</a>
+                    }
+                    @if (exam.ReadyToRecord > 0)
+                    {
+                        <form method="post" asp-page-handler="RecordFinished" asp-route-sessionId="@exam.ExamSessionId">
+                            <button type="submit" class="btn @(exam.EssaysToGrade == 0 && exam.ExamSessionId == firstWithWork ? "btn-primary" : "btn-outline-primary")">Record @Plural(exam.ReadyToRecord, "finished total", "finished totals")</button>
+                        </form>
+                    }
+                </div>
+            </div>
+
+            <dl class="grading-exam__progress">
+                <div><dt>Essays to grade</dt><dd>@exam.EssaysToGrade</dd></div>
+                <div><dt>Ready to record</dt><dd>@exam.ReadyToRecord</dd></div>
+                <div><dt>Recorded</dt><dd>@exam.Recorded of @exam.Papers.Count</dd></div>
+            </dl>
+            @if (done)
+            {
+                <p class="hint">Every total for this exam is recorded. The exam office publishes them to students.</p>
+            }
+
+            <details class="grading-exam__papers" open="@(exam.ExamSessionId == firstWithWork)">
+                <summary>Papers</summary>
+                <div class="table-wrap">
+                    <table class="table table--stack">
+                        <thead><tr><th scope="col">Student</th><th scope="col">Essays left</th><th scope="col">Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var paper in exam.Papers)
+                            {
+                                <tr>
+                                    <td data-label="Student"><a asp-page="Review" asp-route-id="@paper.PaperId">@(paper.StudentName ?? "Student")</a></td>
+                                    <td data-label="Essays left">@paper.PendingEssays</td>
+                                    <td data-label="Status">
+                                        @if (paper.Recorded)
+                                        {
+                                            <span class="status-pill status-pill--ok">Recorded</span>
+                                        }
+                                        else if (paper.PendingEssays > 0)
+                                        {
+                                            <span class="status-pill status-pill--warn">Needs grading</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-pill status-pill--info">Ready to record</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+    }
 }

@@ -1,32 +1,97 @@
 @page "{id:guid}/{questionId:guid}"
 @model AucaExamPortal.Web.Pages.Lecturer.Grading.EssayModel
-@{ ViewData["Title"] = "Grade essay"; }
-<div class="narrow">
-    <p class="breadcrumb-link"><a asp-page="Review" asp-route-id="@RouteData.Values["id"]">Review grades</a></p><h1>Grade essay</h1>
-    <h2>Question</h2><p class="quoted">@Model.Question.Text</p>
-    <h2>Student answer</h2><p class="quoted">@(string.IsNullOrWhiteSpace(Model.Question.AnswerText) ? "No answer" : Model.Question.AnswerText)</p>
-    <h2>Marking guidance</h2><p class="quoted">@Model.Question.MarkingGuidance</p>
-    @if (Model.Recorded)
+@{
+    ViewData["Title"] = "Grade essay";
+    var q = Model.Question;
+    var p = Model.Position;
+    string Num(decimal m) => m.ToString("0.##");
+}
+
+<p class="breadcrumb-link"><a asp-page="Index">Grading queue</a></p>
+<div class="page-header">
+    <div>
+        <h1>Grade essay</h1>
+        <p class="home-date">@(p is null ? Model.Submission.SessionName : $"{Model.Submission.SessionName}. Paper {p.PaperNumber} of {p.PaperCount}{(p.EssaysOnPaper > 1 ? $", essay {p.EssayNumberOnPaper} of {p.EssaysOnPaper}" : "")}.")</p>
+    </div>
+    @if (p is not null && !Model.Recorded)
     {
-        <p>Recorded score: @Model.Question.Score / @Model.Question.MaxScore</p>
-        <ul>@foreach (var score in Model.Question.RubricScores) { <li>@Model.Question.Rubric[score.CriterionIndex].Description: @score.Score / @Model.Question.Rubric[score.CriterionIndex].Marks</li> }</ul>
-        <p class="quoted">@Model.Question.Feedback</p>
-    }
-    else
-    {
-        <form method="post" novalidate>
-            <partial name="_FormErrors" />
-            @for (var i = 0; i < Model.Question.Rubric.Count; i++)
-            {
-                var criterion = Model.Question.Rubric[i];
-                <div class="field">
-                    <input type="hidden" name="Input.Criteria[@i].CriterionIndex" value="@i" />
-                    <label for="criterion-@i">@criterion.Description (maximum @criterion.Marks)</label>
-                    <input name="Input.Criteria[@i].Score" id="criterion-@i" value="@(Model.Input.Criteria.ElementAtOrDefault(i)?.Score)" type="number" min="0" max="@criterion.Marks" step="0.01" class="form-control field--short" />
-                </div>
-            }
-            <div class="field"><label asp-for="Input.Feedback">Feedback</label><textarea asp-for="Input.Feedback" class="form-control" rows="4"></textarea></div>
-            <div class="form-actions"><button type="submit" class="btn btn-primary">Save essay grade</button></div>
-        </form>
+        <p class="grading-left">@(p.EssaysLeftInExam == 1 ? "1 essay" : $"{p.EssaysLeftInExam} essays") left in this exam</p>
     }
 </div>
+
+<div class="grading-split">
+    <section class="grading-split__answer" aria-labelledby="answer-heading">
+        <p class="grading-question">@q.Text</p>
+        <h2 id="answer-heading" class="grading-label">Student answer</h2>
+        @if (string.IsNullOrWhiteSpace(q.AnswerText))
+        {
+            <p class="hint">The student left this question blank.</p>
+        }
+        else
+        {
+            <div class="grading-answer">@q.AnswerText</div>
+            <p class="hint">@q.AnswerText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length words. Names are hidden while you mark, so every paper is read the same way.</p>
+        }
+    </section>
+
+    <section class="grading-split__mark" aria-labelledby="mark-heading">
+        <h2 id="mark-heading" class="grading-label">Marks</h2>
+        @if (!string.IsNullOrWhiteSpace(q.MarkingGuidance))
+        {
+            <details class="grading-guidance">
+                <summary>Marking guidance</summary>
+                <p>@q.MarkingGuidance</p>
+            </details>
+        }
+
+        @if (Model.Recorded)
+        {
+            <p>This total is recorded, so the grade can no longer change here. Ask the exam office about a correction.</p>
+            <dl class="facts">
+                @foreach (var score in q.RubricScores)
+                {
+                    <dt>@q.Rubric[score.CriterionIndex].Description</dt>
+                    <dd>@Num(score.Score) of @Num(q.Rubric[score.CriterionIndex].Marks)</dd>
+                }
+                <dt>Total</dt><dd>@Num(q.Score ?? 0) of @Num(q.MaxScore)</dd>
+            </dl>
+            @if (!string.IsNullOrWhiteSpace(q.Feedback))
+            {
+                <p class="quoted">@q.Feedback</p>
+            }
+        }
+        else
+        {
+            <form method="post" novalidate class="grading-form" data-max-total="@Num(q.MaxScore)">
+                <partial name="_FormErrors" />
+                @for (var i = 0; i < q.Rubric.Count; i++)
+                {
+                    var criterion = q.Rubric[i];
+                    <div class="grading-criterion">
+                        <input type="hidden" name="Input.Criteria[@i].CriterionIndex" value="@i" />
+                        <label for="criterion-@i">@criterion.Description</label>
+                        <span class="grading-criterion__score">
+                            <input name="Input.Criteria[@i].Score" id="criterion-@i" value="@(Model.Input.Criteria.ElementAtOrDefault(i)?.Score?.ToString("0.##"))"
+                                   type="number" inputmode="decimal" min="0" max="@Num(criterion.Marks)" step="0.25" class="form-control grading-score" aria-describedby="criterion-max-@i" />
+                            <span id="criterion-max-@i">of @Num(criterion.Marks)</span>
+                        </span>
+                    </div>
+                }
+                <p class="grading-total" aria-live="polite">Total <b id="grading-total">@Num(Model.Input.Criteria.Sum(c => c.Score ?? 0))</b> of @Num(q.MaxScore)</p>
+
+                <div class="field">
+                    <label asp-for="Input.Feedback">Feedback for the student (optional)</label>
+                    <textarea asp-for="Input.Feedback" class="form-control" rows="4"></textarea>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Save and grade next</button>
+                    <a asp-page="Review" asp-route-id="@Model.Submission.PaperId">See the whole paper</a>
+                </div>
+            </form>
+        }
+    </section>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/js/grading-essay.js" asp-append-version="true"></script>
+}

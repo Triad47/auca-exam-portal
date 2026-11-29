@@ -12,3 +12,17 @@ public sealed record GradingQuestionDto(
     IReadOnlyList<CriterionScoreRequest> RubricScores, string? Feedback);
 public sealed record GradingDetailsDto(
     Guid PaperId, int ExamSessionId, string StudentId, bool Recorded, IReadOnlyList<GradingQuestionDto> Questions, string? StudentName = null, string? SessionName = null);
+
+// One exam in the grading queue, so a lecturer sees how far each pile of papers has got.
+public sealed record GradingExamDto(int ExamSessionId, string SessionName, DateTimeOffset StartsAt, IReadOnlyList<GradingQueueRowDto> Papers)
+{
+    public int EssaysToGrade => Papers.Sum(p => p.PendingEssays);
+
+    public int ReadyToRecord => Papers.Count(p => !p.Recorded && p.PendingEssays == 0);
+
+    public int Recorded => Papers.Count(p => p.Recorded);
+}
+
+public sealed record NextEssayDto(Guid PaperId, Guid QuestionId);
+
+public sealed record EssayPositionDto(int PaperNumber, int PaperCount, int EssaysLeftInExam, int EssayNumberOnPaper, int EssaysOnPaper);

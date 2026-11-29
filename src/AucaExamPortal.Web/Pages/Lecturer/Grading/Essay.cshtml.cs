@@ -8,8 +8,10 @@ namespace AucaExamPortal.Web.Pages.Lecturer.Grading;
 
 public sealed class EssayModel(GradingService grading) : PageModel
 {
+    public GradingDetailsDto Submission { get; private set; } = null!;
     public GradingQuestionDto Question { get; private set; } = null!;
-    public bool Recorded { get; private set; }
+    public EssayPositionDto? Position { get; private set; }
+    public bool Recorded => Submission.Recorded;
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
@@ -37,7 +39,7 @@ public sealed class EssayModel(GradingService grading) : PageModel
             if (saved.Succeeded)
             {
                 TempData["StatusMessage"] = "Essay grade saved.";
-                return RedirectToPage("Review", new { id });
+                return RedirectToPage("Next", new { sessionId = Submission.ExamSessionId });
             }
 
             ModelState.AddModelError(string.Empty, saved.Error!);
@@ -51,8 +53,9 @@ public sealed class EssayModel(GradingService grading) : PageModel
         var submission = await grading.GetAsync(id, cancellationToken);
         var question = submission?.Questions.SingleOrDefault(q => q.QuestionId == questionId && q.Type == QuestionType.Essay);
         if (submission is null || question is null) { return NotFound(); }
-        Recorded = submission.Recorded;
+        Submission = submission;
         Question = question;
+        Position = await grading.GetEssayPositionAsync(id, questionId, cancellationToken);
         return Page();
     }
 

@@ -95,6 +95,10 @@
     --narrow-width: 32rem;
     --measure: 44rem;
     --short-field-width: 12rem;
+    /* Smallest comfortable tap target on a phone. */
+    --tap-target: 2.75rem;
+    --score-field-width: 5.5rem;
+    --side-panel-width: 22rem;
     --medium-field-width: 18rem;
     --form-column-min-width: 16rem;
     --letter-spacing-brand: 0.04em;

@@ -71,6 +71,79 @@ public sealed class GradingService(
             submissions.Page, submissions.PageSize, submissions.TotalCount);
     }
 
+    public async Task<IReadOnlyList<GradingExamDto>> ListByExamAsync(CancellationToken cancellationToken)
+    {
+        var taught = (await courses.ListTaughtByCurrentUserAsync(cancellationToken)).Select(c => c.Id).ToList();
+        var rows = await db.GradingSubmissions.AsNoTracking().Where(s => taught.Contains(s.CourseId))
+            .OrderBy(s => s.SubmittedAt).ThenBy(s => s.Id)
+            .Select(s => new GradingQueueRowDto(s.Id, s.ExamSessionId, s.StudentId, s.Grades.Count(g => g.Score == null), s.RecordedAt != null, null, null))
+            .ToListAsync(cancellationToken);
+        var sessionIds = rows.Select(r => r.ExamSessionId).Distinct().ToList();
+        var sessions = await db.ExamSessions.AsNoTracking().Where(s => sessionIds.Contains(s.Id))
+            .Select(s => new { s.Id, Name = s.Course!.Code + " " + s.Title, s.StartsAt })
+            .ToDictionaryAsync(s => s.Id, cancellationToken);
+        var students = await users.GetByIdsAsync(rows.Select(r => r.StudentId).Distinct().ToList(), cancellationToken);
+
+        // Exams that still need the lecturer come first, newest first within each group.
+        return rows.GroupBy(r => r.ExamSessionId)
+            .Select(g => new GradingExamDto(g.Key, sessions[g.Key].Name, sessions[g.Key].StartsAt,
+                g.Select(r => r with { StudentName = students.TryGetValue(r.StudentId, out var s) ? s.FullName : null }).ToList()))
+            .OrderBy(e => e.EssaysToGrade == 0 && e.ReadyToRecord == 0)
+            .ThenByDescending(e => e.StartsAt)
+            .ToList();
+    }
+
+    // Papers are marked in the order they were submitted, and essays in the order they appear on the paper.
+    public async Task<NextEssayDto?> FindNextEssayAsync(int examSessionId, CancellationToken cancellationToken)
+    {
+        var taught = (await courses.ListTaughtByCurrentUserAsync(cancellationToken)).Select(c => c.Id).ToList();
+        var paperIds = await db.GradingSubmissions.AsNoTracking()
+            .Where(s => s.ExamSessionId == examSessionId && taught.Contains(s.CourseId) && s.RecordedAt == null && s.Grades.Any(g => g.Score == null))
+            .OrderBy(s => s.SubmittedAt).ThenBy(s => s.Id).Select(s => s.Id).Take(1).ToListAsync(cancellationToken);
+        if (paperIds.Count == 0) { return null; }
+        var details = await GetAsync(paperIds[0], cancellationToken);
+        var essay = details?.Questions.FirstOrDefault(q => q.Type == QuestionType.Essay && q.Score is null);
+        return essay is null ? null : new NextEssayDto(paperIds[0], essay.QuestionId);
+    }
+
+    public async Task<EssayPositionDto?> GetEssayPositionAsync(Guid paperId, Guid questionId, CancellationToken cancellationToken)
+    {
+        var details = await GetAsync(paperId, cancellationToken);
+        if (details is null) { return null; }
+        var taught = (await courses.ListTaughtByCurrentUserAsync(cancellationToken)).Select(c => c.Id).ToList();
+        var papersInExam = await db.GradingSubmissions.AsNoTracking()
+            .Where(s => s.ExamSessionId == details.ExamSessionId && taught.Contains(s.CourseId))
+            .OrderBy(s => s.SubmittedAt).ThenBy(s => s.Id)
+            .Select(s => new { s.Id, Pending = s.RecordedAt == null ? s.Grades.Count(g => g.Score == null) : 0 })
+            .ToListAsync(cancellationToken);
+        var essays = details.Questions.Where(q => q.Type == QuestionType.Essay).ToList();
+        return new EssayPositionDto(papersInExam.FindIndex(p => p.Id == paperId) + 1, papersInExam.Count, papersInExam.Sum(p => p.Pending),
+            essays.FindIndex(q => q.QuestionId == questionId) + 1, essays.Count);
+    }
+
+    // Records every finished total for one exam in a single step. Each paper goes through FinalizeAsync, so the
+    // same checks and the same append-only result entry apply as when a lecturer records one paper.
+    public async Task<Result<int>> RecordFinishedAsync(int examSessionId, CancellationToken cancellationToken)
+    {
+        var taught = (await courses.ListTaughtByCurrentUserAsync(cancellationToken)).Select(c => c.Id).ToList();
+        var ready = await db.GradingSubmissions.AsNoTracking()
+            .Where(s => s.ExamSessionId == examSessionId && taught.Contains(s.CourseId) && s.RecordedAt == null && s.Grades.All(g => g.Score != null))
+            .OrderBy(s => s.SubmittedAt).ThenBy(s => s.Id).Select(s => s.Id).ToListAsync(cancellationToken);
+        var recorded = 0;
+        foreach (var paperId in ready)
+        {
+            var result = await FinalizeAsync(paperId, cancellationToken);
+            if (!result.Succeeded)
+            {
+                return Result<int>.Failure($"{recorded} {(recorded == 1 ? "total was" : "totals were")} recorded, then one failed: {result.Error}");
+            }
+
+            recorded++;
+        }
+
+        return Result<int>.Success(recorded);
+    }
+
     public async Task<GradingDetailsDto?> GetAsync(Guid paperId, CancellationToken cancellationToken)
     {
         var paper = await papers.GetForGradingAsync(paperId, cancellationToken);

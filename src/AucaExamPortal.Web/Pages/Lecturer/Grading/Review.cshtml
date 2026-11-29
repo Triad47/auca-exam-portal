@@ -1,29 +1,88 @@
 @page "{id:guid}"
 @model AucaExamPortal.Web.Pages.Lecturer.Grading.ReviewModel
 @using AucaExamPortal.Domain.QuestionBank
-@{ ViewData["Title"] = "Review grades"; }
+@{
+    var s = Model.Submission;
+    ViewData["Title"] = $"Paper for {s.StudentName}";
+    string Num(decimal m) => m.ToString("0.##");
+    var pending = s.Questions.Count(q => q.Score is null);
+    var number = 0;
+}
+
 <p class="breadcrumb-link"><a asp-page="Index">Grading queue</a></p>
-<div class="page-header"><h1>Review grades</h1></div>
+<div class="page-header">
+    <div>
+        <h1>@s.StudentName</h1>
+        <p class="home-date">@s.SessionName</p>
+    </div>
+    <div class="page-header__actions">
+        @if (s.Recorded)
+        {
+            <span class="status-pill status-pill--ok">Total recorded</span>
+        }
+        else if (pending == 0)
+        {
+            <form method="post"><button class="btn btn-primary" type="submit">Record total</button></form>
+        }
+        else
+        {
+            <a class="btn btn-primary" asp-page="Essay" asp-route-id="@s.PaperId" asp-route-questionId="@s.Questions.First(q => q.Score is null).QuestionId">Grade essay</a>
+        }
+    </div>
+</div>
 <partial name="_FormErrors" />
-<dl class="facts"><dt>Student</dt><dd>@Model.Submission.StudentName</dd><dt>Exam</dt><dd>@Model.Submission.SessionName</dd><dt>Maximum marks</dt><dd>@Model.Submission.Questions.Sum(q => q.MaxScore)</dd><dt>Total so far</dt><dd>@Model.Submission.Questions.Sum(q => q.Score ?? 0)</dd></dl>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Marks</th><th scope="col">Action</th></tr></thead>
-    <tbody>@foreach (var question in Model.Submission.Questions)
-    {
-        <tr><td>@question.Text</td><td>@(question.SelectedOptions.Count > 0 ? string.Join(", ", question.SelectedOptions) : question.AnswerText ?? "No answer")</td><td>@(question.Score?.ToString() ?? "Not graded") / @question.MaxScore</td><td>
-        @if (question.Type == QuestionType.Essay) { <a asp-page="Essay" asp-route-id="@Model.Submission.PaperId" asp-route-questionId="@question.QuestionId">@(Model.Submission.Recorded ? "View essay grade" : "Grade essay")</a> }
-        </td></tr>
-    }</tbody>
-</table></div>
-@if (Model.Submission.Recorded)
+
+<dl class="facts">
+    <dt>Marks so far</dt><dd>@Num(s.Questions.Sum(q => q.Score ?? 0)) of @Num(s.Questions.Sum(q => q.MaxScore))</dd>
+    <dt>Essays to grade</dt><dd>@pending</dd>
+</dl>
+
+<div class="table-wrap">
+    <table class="table table--stack">
+        <thead><tr><th scope="col">#</th><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Marks</th></tr></thead>
+        <tbody>
+            @foreach (var question in s.Questions)
+            {
+                number++;
+                var answer = question.SelectedOptions.Count > 0 ? string.Join(", ", question.SelectedOptions) : question.AnswerText;
+                <tr>
+                    <td data-label="#">@number</td>
+                    <td data-label="Question">@question.Text</td>
+                    <td data-label="Answer">
+                        @if (string.IsNullOrWhiteSpace(answer))
+                        {
+                            <span class="hint">No answer</span>
+                        }
+                        else if (question.Type == QuestionType.Essay)
+                        {
+                            <span class="grading-excerpt">@(answer.Length > 160 ? answer[..160] + "…" : answer)</span>
+                        }
+                        else
+                        {
+                            @answer
+                        }
+                    </td>
+                    <td data-label="Marks" class="nowrap">
+                        @if (question.Score is null)
+                        {
+                            <a asp-page="Essay" asp-route-id="@s.PaperId" asp-route-questionId="@question.QuestionId">Grade essay</a>
+                            <span class="hint">of @Num(question.MaxScore)</span>
+                        }
+                        else if (question.Type == QuestionType.Essay)
+                        {
+                            <a asp-page="Essay" asp-route-id="@s.PaperId" asp-route-questionId="@question.QuestionId">@Num(question.Score.Value) of @Num(question.MaxScore)</a>
+                        }
+                        else
+                        {
+                            @($"{Num(question.Score.Value)} of {Num(question.MaxScore)}")
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+@if (!s.Recorded && pending == 0)
 {
-    <p class="status-pill status-pill--ok">Total recorded</p>
-}
-else if (Model.Submission.Questions.Any(q => q.Score is null))
-{
-    <p>Grade the remaining essays before recording the total.</p>
-}
-else
-{
-    <form method="post"><div class="form-actions"><button class="btn btn-primary" type="submit">Record total</button></div></form>
+    <p class="hint">Recording adds this total to the results record, which cannot be edited afterwards. The exam office publishes it to the student.</p>
 }

@@ -1,16 +1,29 @@
-using Microsoft.AspNetCore.Mvc;
-using AucaExamPortal.Application;
 using AucaExamPortal.Application.Grading;
-using AucaExamPortal.Web.Pages.Shared;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages.Lecturer.Grading;
 
 public sealed class IndexModel(GradingService grading) : PageModel
 {
-    public PagedList<GradingQueueRowDto> Submissions { get; private set; } = new([], 1, 25, 0);
-    public PagerModel Pager => new(Submissions.Page, Submissions.TotalPages, Submissions.TotalCount, "submissions");
+    public IReadOnlyList<GradingExamDto> Exams { get; private set; } = [];
 
-    public async Task OnGetAsync([FromQuery(Name = "pageNumber")] int page, CancellationToken cancellationToken) =>
-        Submissions = await grading.ListAsync(page, cancellationToken);
+    public async Task OnGetAsync(CancellationToken cancellationToken) =>
+        Exams = await grading.ListByExamAsync(cancellationToken);
+
+    public async Task<IActionResult> OnPostRecordFinishedAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        var recorded = await grading.RecordFinishedAsync(sessionId, cancellationToken);
+        if (!recorded.Succeeded)
+        {
+            ModelState.AddModelError(string.Empty, recorded.Error!);
+            await OnGetAsync(cancellationToken);
+            return Page();
+        }
+
+        TempData["StatusMessage"] = recorded.Value == 1
+            ? "1 total recorded. Results stay hidden until the exam office publishes them."
+            : $"{recorded.Value} totals recorded. Results stay hidden until the exam office publishes them.";
+        return RedirectToPage();
+    }
 }
