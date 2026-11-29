@@ -142,49 +142,81 @@ auca-exam-portal/
 
 ## Getting Started
 
-### Prerequisites
+These steps run the portal on your own computer. They are written for Windows and PowerShell, and the same commands work on macOS and Linux.
 
-* [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/) for PostgreSQL, or a local PostgreSQL 16 install
-* Visual Studio 2022, VS Code or JetBrains Rider
-* Git
+### What you need
 
-### 1. Clone the repository
+* [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). Visual Studio 2022 with the "ASP.NET and web development" workload already includes it.
+* [Git](https://git-scm.com/downloads)
+* PostgreSQL 16, in one of two ways (pick one):
+  * **Option A, Docker:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/). The project starts the database for you.
+  * **Option B, no Docker:** install [PostgreSQL 16 for Windows](https://www.postgresql.org/download/windows/). During setup, set the `postgres` user's password to `postgres` and keep port `5432`. Untick Stack Builder at the end.
+* An editor: Visual Studio 2022, VS Code or JetBrains Rider.
 
-```bash
+Check .NET is installed with `dotnet --version`. It should print 8.0 or higher.
+
+### 1. Get the code
+
+```powershell
+cd $HOME\Desktop
 git clone https://github.com/Triad47/auca-exam-portal.git
 cd auca-exam-portal
 ```
 
-### 2. Start PostgreSQL
+### 2. Start the database
 
-```bash
-docker compose up -d
+* **Option A, Docker:** open Docker Desktop, wait until it says it is running, then run:
+
+  ```powershell
+  docker compose up -d
+  ```
+
+* **Option B, no Docker:** PostgreSQL already runs as a Windows service after installing. There is nothing to do.
+
+You do not create the database yourself. The app creates `auca_exam_portal` and its tables the first time it starts.
+
+### 3. Trust the local HTTPS certificate (once per computer)
+
+```powershell
+dotnet dev-certs https --trust
 ```
 
-### 3. Install the EF Core tools
+Choose **Yes** when Windows asks.
 
-```bash
-dotnet tool restore
-```
+### 4. Run the app
 
-### 4. Apply database migrations
-
-```bash
-dotnet ef database update --project src/AucaExamPortal.Infrastructure --startup-project src/AucaExamPortal.Web
-```
-
-### 5. Run the app
-
-```bash
+```powershell
 dotnet run --project src/AucaExamPortal.Web
 ```
 
-Open **https://localhost:5001** in your browser. In Development the database is seeded on startup with roles, the [default accounts](#default-accounts), a small academic structure, three exam sessions and some results, so every page has something to show.
+Or open `AucaExamPortal.sln` in Visual Studio and press **F5**.
+
+Open **https://localhost:5001** and sign in with one of the [default accounts](#default-accounts). In Development the database is filled on first start with roles, accounts, courses, three exam sessions and some results, so every page has something to show.
+
+### Trying a full exam
+
+The demo data has no exam open right now. To sit one:
+
+1. Sign in as the **exam officer**, schedule a session for SENG 2111 a few minutes from now, and tick the invigilator.
+2. Sign in as the **lecturer**, add questions to SENG 2111 and submit them.
+3. Sign in as the **moderator** and approve them.
+4. Sign in as the **lecturer**, create an exam for the new session, add a section and the questions, and publish it.
+5. When the session starts, sign in as the **student** and select **Enter exam room**. Sign in as the **invigilator** in another browser to watch live.
+
+### If something goes wrong
+
+| Problem | Fix |
+| --- | --- |
+| `Failed to connect to 127.0.0.1:5432` | The database is not running. Start Docker Desktop and run `docker compose up -d`, or start the `postgresql-x64-16` service in Windows Services. |
+| `password authentication failed for user "postgres"` | Your PostgreSQL password is not `postgres`. Set yours without editing any file: `cd src/AucaExamPortal.Web` then `dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=auca_exam_portal;Username=postgres;Password=YOUR_PASSWORD"` |
+| Port 5432 is already in use when starting Docker | PostgreSQL is already installed on your computer. Use Option B and skip Docker. |
+| Errors about missing tables or columns after pulling new code | Your database is older than the code. Start clean: with Docker run `docker compose down -v` then `docker compose up -d`. Without Docker, delete the `auca_exam_portal` database in pgAdmin. Then run the app again. |
+| The browser warns the connection is not private | Run `dotnet dev-certs https --trust` and restart the browser. |
+| Visual Studio does not start the website | Right click `AucaExamPortal.Web` in Solution Explorer and choose **Set as Startup Project**. |
 
 ## Configuration
 
-Settings live in `src/AucaExamPortal.Web/appsettings.json`. The development connection string matches `docker-compose.yml`, so nothing else is needed to get started. Keep real secrets out of Git by using **User Secrets**:
+Settings live in `src/AucaExamPortal.Web/appsettings.json`. The development connection string matches both `docker-compose.yml` and a local PostgreSQL install with the password `postgres`, so nothing else is needed to get started. Keep real secrets out of Git by using **User Secrets**:
 
 ```bash
 cd src/AucaExamPortal.Web
