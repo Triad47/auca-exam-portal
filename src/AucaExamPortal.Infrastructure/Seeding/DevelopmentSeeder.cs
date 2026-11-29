@@ -15,6 +15,7 @@ namespace AucaExamPortal.Infrastructure.Seeding;
 public sealed class DevelopmentSeeder(
     AppDbContext db,
     DatabaseInitializer initializer,
+    DemoActivitySeeder demoActivity,
     UserManager<ApplicationUser> userManager,
     TimeProvider clock,
     ILogger<DevelopmentSeeder> logger)
@@ -35,6 +36,7 @@ public sealed class DevelopmentSeeder(
         await SeedAccountsAsync();
         await SeedAcademicStructureAsync(cancellationToken);
         await SeedExamsAndResultsAsync(cancellationToken);
+        await demoActivity.SeedAsync(cancellationToken);
     }
 
     private async Task SeedAccountsAsync()

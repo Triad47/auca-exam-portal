@@ -82,6 +82,7 @@ public sealed class IntegrityService(
         var policy = await db.ExamIntegrityPolicies
             .AsNoTracking()
             .SingleOrDefaultAsync(p => p.ExamSessionId == examSessionId, cancellationToken)
+            ?? (await db.IntegrityDefaults.AsNoTracking().SingleOrDefaultAsync(cancellationToken))?.CreatePolicyFor(examSessionId)
             ?? ExamIntegrityPolicy.CreateLow(examSessionId);
 
         return new IntegrityPolicyDto(
@@ -273,7 +274,7 @@ public sealed class IntegrityService(
     }
 
     // Accepts a range such as 10.20.0.0/16 or a single address, which is treated as a range of one.
-    private static bool TryParseNetwork(string value, out IPNetwork network)
+    internal static bool TryParseNetwork(string value, out IPNetwork network)
     {
         if (IPNetwork.TryParse(value, out network))
         {

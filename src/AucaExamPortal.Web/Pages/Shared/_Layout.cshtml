@@ -24,7 +24,8 @@
 
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <nav class="site-nav" aria-label="Main">
+                <button type="button" class="site-menu-toggle" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+                <nav class="site-nav" id="site-nav" aria-label="Main">
                     <partial name="_Navigation" />
                 </nav>
 
@@ -50,6 +51,8 @@
         <p>Adventist University of Central Africa</p>
     </footer>
 
+    <script type="module" src="~/js/site-nav.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/responsive-tables.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -14,6 +14,8 @@ public static class GradeScale
         (0m, "Fail"),
     ];
 
+    public static IReadOnlyList<string> Grades { get; } = Bands.Select(b => b.Grade).ToList();
+
     public static string GradeFor(decimal percentage) =>
         Bands.First(band => percentage >= band.MinimumPercentage).Grade;
 }

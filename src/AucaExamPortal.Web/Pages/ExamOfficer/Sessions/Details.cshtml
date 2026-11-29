@@ -26,3 +26,57 @@
 </dl>
 
 <p class="hint">Students with extra time finish later than the time shown here. Each student sees their own end time.</p>
+
+@if (Model.Attendance is { } attendance)
+{
+    <section class="section" aria-labelledby="attendance-heading">
+        <h2 id="attendance-heading">Attendance</h2>
+        @if (attendance.LastMarkedAt is null)
+        {
+            <div class="empty-state"><p>The invigilator has not taken attendance yet. It opens one hour before the exam starts.</p></div>
+        }
+        else
+        {
+            <dl class="facts">
+                <dt>Present</dt><dd>@attendance.Count(AucaExamPortal.Domain.Integrity.AttendanceStatus.Present)</dd>
+                <dt>Late</dt><dd>@attendance.Count(AucaExamPortal.Domain.Integrity.AttendanceStatus.Late)</dd>
+                <dt>Absent</dt><dd>@attendance.Count(AucaExamPortal.Domain.Integrity.AttendanceStatus.Absent)</dd>
+                <dt>Not marked</dt><dd>@attendance.NotMarked</dd>
+                <dt>Last saved</dt><dd>@KigaliTime.Format(attendance.LastMarkedAt.Value)</dd>
+            </dl>
+            @if (attendance.Count(AucaExamPortal.Domain.Integrity.AttendanceStatus.Absent) > 0)
+            {
+                <p><b>Absent:</b> @string.Join(", ", attendance.Rows.Where(r => r.Status == AucaExamPortal.Domain.Integrity.AttendanceStatus.Absent).Select(r => $"{r.StudentName} ({r.StudentNumber})"))</p>
+            }
+        }
+    </section>
+}
+
+@if (Model.Incidents is { } log)
+{
+    <section class="section" aria-labelledby="incidents-heading">
+        <h2 id="incidents-heading">Incident reports</h2>
+        @if (log.Incidents.Count == 0)
+        {
+            <div class="empty-state"><p>No incidents have been reported for this session.</p></div>
+        }
+        else
+        {
+            @foreach (var incident in log.Incidents)
+            {
+                <article class="appeal">
+                    <p class="appeal__meta">
+                        <span class="status-pill status-pill--neutral">@AucaExamPortal.Web.Pages.Invigilator.IncidentsModel.CategoryName(incident.Category)</span>
+                        <b>@KigaliTime.Format(incident.OccurredAt)</b>
+                        @if (incident.StudentName is not null)
+                        {
+                            <span>@incident.StudentName <span class="code">@incident.StudentNumber</span></span>
+                        }
+                        <span class="hint">Reported by @incident.ReportedBy</span>
+                    </p>
+                    <p class="quoted">@incident.Description</p>
+                </article>
+            }
+        }
+    </section>
+}

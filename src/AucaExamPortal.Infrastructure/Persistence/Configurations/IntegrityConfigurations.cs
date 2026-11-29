@@ -40,3 +40,45 @@ internal sealed class IntegrityEventConfiguration : IEntityTypeConfiguration<Int
         builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(e => e.ReviewedById).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<AttendanceRecord>
+{
+    public void Configure(EntityTypeBuilder<AttendanceRecord> builder)
+    {
+        builder.Property(a => a.StudentId).IsRequired();
+        builder.Property(a => a.MarkedById).IsRequired();
+        builder.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+
+        builder.HasIndex(a => new { a.ExamSessionId, a.StudentId }).IsUnique();
+
+        builder.HasOne<ExamSession>().WithMany().HasForeignKey(a => a.ExamSessionId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(a => a.StudentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(a => a.MarkedById).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class IncidentReportConfiguration : IEntityTypeConfiguration<IncidentReport>
+{
+    public void Configure(EntityTypeBuilder<IncidentReport> builder)
+    {
+        builder.Property(i => i.ReportedById).IsRequired();
+        builder.Property(i => i.Category).HasConversion<string>().HasMaxLength(30);
+        builder.Property(i => i.Description).HasMaxLength(IncidentReport.MaxDescriptionLength).IsRequired();
+
+        builder.HasIndex(i => new { i.ExamSessionId, i.OccurredAt });
+
+        builder.HasOne<ExamSession>().WithMany().HasForeignKey(i => i.ExamSessionId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(i => i.StudentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(i => i.ReportedById).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class IntegrityDefaultsConfiguration : IEntityTypeConfiguration<IntegrityDefaults>
+{
+    public void Configure(EntityTypeBuilder<IntegrityDefaults> builder)
+    {
+        builder.Property(d => d.Id).ValueGeneratedNever();
+        builder.Property(d => d.DefaultPreset).HasConversion<string>().HasMaxLength(20);
+        builder.Property(d => d.CampusNetworkRange).HasMaxLength(ExamIntegrityPolicy.MaxAllowedIpRangeLength);
+    }
+}

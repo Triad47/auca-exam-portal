@@ -3,11 +3,13 @@
     string? CurrentIf(string prefix) => currentPage.StartsWith(prefix, StringComparison.Ordinal) ? "page" : null;
 }
 <ul>
+    <li><a asp-page="/Index" aria-current="@(currentPage == "/Index" ? "page" : null)">Home</a></li>
     @if (User.IsInRole(Roles.Administrator))
     {
         <li><a asp-page="/Admin/Users/Index" aria-current="@CurrentIf("/Admin/Users")">Users</a></li>
         <li><a asp-page="/Admin/Courses/Index" aria-current="@CurrentIf("/Admin/Courses")">Courses</a></li>
         <li><a asp-page="/Admin/Academic/Index" aria-current="@CurrentIf("/Admin/Academic")">Faculties</a></li>
+        <li><a asp-page="/Admin/Settings" aria-current="@CurrentIf("/Admin/Settings")">Settings</a></li>
         <li><a asp-page="/Admin/AuditLog" aria-current="@CurrentIf("/Admin/AuditLog")">Audit log</a></li>
     }
     @if (User.IsInRole(Roles.ExamOfficer))
@@ -23,6 +25,8 @@
         <li><a asp-page="/Lecturer/Index" aria-current="@(currentPage == "/Lecturer/Index" || currentPage.StartsWith("/Lecturer/Questions", StringComparison.Ordinal) ? "page" : null)">My courses</a></li>
         <li><a asp-page="/Lecturer/Exams/Index" aria-current="@CurrentIf("/Lecturer/Exams")">Exam builder</a></li>
         <li><a asp-page="/Lecturer/Grading/Index" aria-current="@CurrentIf("/Lecturer/Grading")">Grading queue</a></li>
+        <li><a asp-page="/Lecturer/Results/Index" aria-current="@CurrentIf("/Lecturer/Results")">Results</a></li>
+        <li><a asp-page="/Lecturer/Appeals/Index" aria-current="@CurrentIf("/Lecturer/Appeals")">Appeals</a></li>
     }
     @if (User.IsInRole(Roles.Moderator))
     {

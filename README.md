@@ -50,7 +50,7 @@ The exam officer sets each session's **integrity level** on the session page, un
 | Full screen required, exits flagged | | | Yes |
 | Connections from outside an allowed network flagged | | Optional | Optional |
 
-The settings lock once the session starts and every change is recorded in the audit log. Integrity signals are flagged for **human review** on the invigilator's live monitor, where each flag can be marked as reviewed with a note. The system never punishes a student automatically.
+The administrator chooses the default level and the campus network range under Settings; they apply to every session the exam office has not configured itself. The settings lock once the session starts and every change is recorded in the audit log. Integrity signals are flagged for **human review** on the invigilator's live monitor, where each flag can be marked as reviewed with a note. The system never punishes a student automatically.
 
 ### Taking an Exam
 * Server controlled timer, autosave every few seconds, recovery after a lost connection
@@ -60,6 +60,7 @@ The settings lock once the session starts and every change is recorded in the au
 ### Live Monitoring
 * Invigilator dashboard powered by SignalR showing each student's status and live flags
 * Warn, extend time, force submit and broadcast announcements
+* Attendance sheet per session, preselected from who opened the exam, and incident reports written by the invigilator. The exam office reads both on the session page
 
 ### Grading and Results
 * Instant grading of objective questions

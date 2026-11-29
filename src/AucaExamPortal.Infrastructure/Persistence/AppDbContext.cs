@@ -56,6 +56,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<IntegrityEvent> IntegrityEvents => Set<IntegrityEvent>();
 
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+
+    public DbSet<IncidentReport> IncidentReports => Set<IncidentReport>();
+
+    public DbSet<IntegrityDefaults> IntegrityDefaults => Set<IntegrityDefaults>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // The unit tests use SQLite, which cannot compare or sort DateTimeOffset values. Storing them as

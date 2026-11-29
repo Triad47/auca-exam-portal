@@ -1,2 +1,207 @@
 @page
 @model IndexModel
+@using AucaExamPortal.Application.Home
+@{
+    ViewData["Title"] = "Home";
+    var home = Model.Home;
+    var hour = KigaliTime.Hour(Model.Now);
+    var greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    var today = KigaliTime.FormatDate(Model.Now);
+    var tomorrow = KigaliTime.FormatDate(Model.Now.AddDays(1));
+
+    string DayLabel(HomeEvent item)
+    {
+        if (item.IsLive) { return "Live now"; }
+        if (item.IsPast)
+        {
+            var when = KigaliTime.FormatDate(item.At) == today ? "Today" : KigaliTime.FormatDay(item.At);
+            return $"{when}, {KigaliTime.FormatTime(item.At)}";
+        }
+        var date = KigaliTime.FormatDate(item.At);
+        return date == today ? "Today" : date == tomorrow ? "Tomorrow" : KigaliTime.FormatDay(item.At);
+    }
+
+    string Href(HomeLink link)
+    {
+        var (page, route) = HomeLinks.Resolve(link);
+        return Url.Page(page, route) ?? "/";
+    }
+}
+
+<div class="home-header">
+    <h1>@(string.IsNullOrEmpty(home.FirstName) ? greeting : $"{greeting}, {home.FirstName}")</h1>
+    <p class="home-date">@KigaliTime.FormatLongDate(Model.Now)</p>
+</div>
+
+<section class="next-step" aria-labelledby="next-step-heading">
+    <h2 id="next-step-heading" class="visually-hidden">Next step</h2>
+    <p class="next-step__text">@home.NextStep.Sentence</p>
+    @if (home.NextStep.Link is { } nextLink && home.NextStep.ActionText is { } actionText)
+    {
+        if (nextLink.Destination == HomeDestination.ExamRoom)
+        {
+            <form method="post" asp-page="/Student/Index" asp-page-handler="StartExam" asp-route-sessionId="@nextLink.Id" class="next-step__action">
+                <button type="submit" class="btn btn-primary">@actionText</button>
+            </form>
+        }
+        else
+        {
+            <a class="btn btn-primary next-step__action" href="@Href(nextLink)">@actionText</a>
+        }
+    }
+</section>
+
+<div class="home-grid">
+    <section aria-labelledby="needs-heading">
+        <h2 id="needs-heading">Needs you</h2>
+        @if (home.Tasks.Count == 0)
+        {
+            <p class="home-clear">@home.TasksEmptyText</p>
+        }
+        else
+        {
+            <ul class="task-list">
+                @foreach (var task in home.Tasks)
+                {
+                    var isExamRoom = task.Link.Destination == HomeDestination.ExamRoom;
+                    <li>
+                        @if (isExamRoom)
+                        {
+                            @:<form method="post" action="@Url.Page("/Student/Index", "StartExam", new { sessionId = task.Link.Id })">
+                            @Html.AntiForgeryToken()
+                            @:<button type="submit" class="task task--button">
+                        }
+                        else
+                        {
+                            @:<a class="task" href="@Href(task.Link)">
+                        }
+                            <span class="task__count">@task.Count</span>
+                            <span class="task__body">
+                                <span class="task__title">@task.Title</span>
+                                <span class="task__detail">@task.Detail</span>
+                            </span>
+                            <span class="task__meta">
+                                @if (task.IsNew)
+                                {
+                                    <span class="status-pill status-pill--new">New</span>
+                                }
+                                @if (task.Status is not null)
+                                {
+                                    <span class="status-pill @HomeLinks.ToneClass(task.Tone)">@task.Status</span>
+                                }
+                            </span>
+                        @if (isExamRoom)
+                        {
+                            @:</button></form>
+                        }
+                        else
+                        {
+                            @:</a>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        @if (home.WaitingNote is not null)
+        {
+            <p class="home-waiting">@home.WaitingNote</p>
+        }
+    </section>
+
+    <section aria-labelledby="events-heading">
+        <h2 id="events-heading">@home.EventsTitle</h2>
+        @if (home.Events.Count == 0)
+        {
+            <p class="home-clear">@home.EventsEmptyText</p>
+        }
+        else
+        {
+            <ol class="timeline">
+                @foreach (var item in home.Events)
+                {
+                    <li class="timeline__item@(item.IsLive ? " timeline__item--live" : string.Empty)@(item.IsPast ? " timeline__item--past" : string.Empty)">
+                        <span class="timeline__day">
+                            @DayLabel(item)
+                        </span>
+                        @if (item.Link is not null)
+                        {
+                            <a class="timeline__title" href="@Href(item.Link)">@item.Title</a>
+                        }
+                        else
+                        {
+                            <span class="timeline__title">@item.Title</span>
+                        }
+                        <span class="timeline__detail">@item.Detail</span>
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+</div>
+
+@if (home.Table is { } table)
+{
+    var hasStatus = table.Rows.Any(r => r.Status is not null);
+    <section class="home-table" aria-labelledby="table-heading">
+        <div class="home-table__header">
+            <h2 id="table-heading">@table.Title</h2>
+            @if (table.MoreLink is not null && table.MoreText is not null)
+            {
+                <a href="@Href(table.MoreLink)">@table.MoreText</a>
+            }
+        </div>
+        @if (table.Rows.Count == 0)
+        {
+            <div class="empty-state"><p>@table.EmptyText</p></div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table table--stack">
+                    <thead>
+                        <tr>
+                            @foreach (var column in table.Columns)
+                            {
+                                <th scope="col" class="@(column.Numeric ? "num" : null)">@column.Header</th>
+                            }
+                            @if (hasStatus)
+                            {
+                                <th scope="col">Status</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in table.Rows)
+                        {
+                            <tr>
+                                @for (var i = 0; i < row.Cells.Count; i++)
+                                {
+                                    var column = table.Columns[i];
+                                    <td data-label="@column.Header" class="@(column.Numeric ? "num" : null)">
+                                        @if (i == 0 && row.Link is not null)
+                                        {
+                                            <a href="@Href(row.Link)">@row.Cells[i]</a>
+                                        }
+                                        else
+                                        {
+                                            @row.Cells[i]
+                                        }
+                                    </td>
+                                }
+                                @if (hasStatus)
+                                {
+                                    <td data-label="Status">
+                                        @if (row.Status is not null)
+                                        {
+                                            <span class="status-pill @HomeLinks.ToneClass(row.Tone)">@row.Status</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}

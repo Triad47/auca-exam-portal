@@ -16,6 +16,14 @@ public static class KigaliTime
     public static string FormatDate(DateTimeOffset moment) =>
         TimeZoneInfo.ConvertTime(moment, Zone).ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
+    public static string FormatLongDate(DateTimeOffset moment) =>
+        TimeZoneInfo.ConvertTime(moment, Zone).ToString("dddd d MMMM", CultureInfo.InvariantCulture);
+
+    public static int Hour(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, Zone).Hour;
+
+    public static string FormatDay(DateTimeOffset moment) =>
+        TimeZoneInfo.ConvertTime(moment, Zone).ToString("ddd d MMM", CultureInfo.InvariantCulture);
+
     public static string FormatTime(DateTimeOffset moment) =>
         TimeZoneInfo.ConvertTime(moment, Zone).ToString("HH:mm", CultureInfo.InvariantCulture);
 

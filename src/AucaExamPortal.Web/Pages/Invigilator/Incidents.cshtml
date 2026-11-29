@@ -1,0 +1,105 @@
+@page "{id:int}"
+@model AucaExamPortal.Web.Pages.Invigilator.IncidentsModel
+@using AucaExamPortal.Domain.Integrity
+@{
+    ViewData["Title"] = Model.Log is null ? "Incident reports" : $"Incident reports for {Model.Log.Session.Name}";
+}
+
+@if (Model.CanReport)
+{
+    <p class="breadcrumb-link"><a asp-page="Index">Live sessions</a></p>
+}
+
+@if (Model.Log is null)
+{
+    <h1>Incident reports</h1>
+    <div class="form-error" role="alert">@Model.ErrorMessage</div>
+}
+else
+{
+    var log = Model.Log;
+    <div class="page-header">
+        <div>
+            <h1>Incident reports</h1>
+            <p class="home-date">@log.Session.Name, @KigaliTime.FormatDay(log.Session.StartsAt), @log.Session.Room</p>
+        </div>
+        @if (Model.CanReport)
+        {
+            <div class="page-header__actions">
+                <a class="btn btn-outline-primary" asp-page="Monitor" asp-route-id="@log.Session.Id">Live monitor</a>
+                <a class="btn btn-outline-primary" asp-page="Attendance" asp-route-id="@log.Session.Id">Attendance</a>
+            </div>
+        }
+    </div>
+
+    @if (Model.CanReport)
+    {
+        <section class="section narrow" aria-labelledby="report-heading">
+            <h2 id="report-heading">Report an incident</h2>
+            <p class="hint">Write what you saw and what you did. Reports are evidence for the exam office to review. They do not change any student's attempt or mark, and they cannot be edited once saved.</p>
+            <form method="post" novalidate>
+                <partial name="_FormErrors" />
+
+                <div class="field">
+                    <label asp-for="Input.Category">What happened</label>
+                    <select asp-for="Input.Category" class="form-select">
+                        <option value="">Choose a type</option>
+                        @foreach (var category in Enum.GetValues<IncidentCategory>())
+                        {
+                            <option value="@category">@AucaExamPortal.Web.Pages.Invigilator.IncidentsModel.CategoryName(category)</option>
+                        }
+                    </select>
+                    <span asp-validation-for="Input.Category" class="field-error"></span>
+                </div>
+
+                <div class="field">
+                    <label asp-for="Input.StudentId">Student involved</label>
+                    <select asp-for="Input.StudentId" class="form-select" aria-describedby="student-hint">
+                        <option value="">The whole room or no one in particular</option>
+                        @foreach (var student in log.Students)
+                        {
+                            <option value="@student.StudentId">@student.StudentName (@student.StudentNumber)</option>
+                        }
+                    </select>
+                    <p id="student-hint" class="hint">Leave this for power cuts, noise or anything that affected everyone.</p>
+                </div>
+
+                <div class="field">
+                    <label asp-for="Input.Description">Description</label>
+                    <textarea asp-for="Input.Description" class="form-control" rows="5"></textarea>
+                    <span asp-validation-for="Input.Description" class="field-error"></span>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Save incident report</button>
+                </div>
+            </form>
+        </section>
+    }
+
+    <section class="section" aria-labelledby="log-heading">
+        <h2 id="log-heading">Reports for this session</h2>
+        @if (log.Incidents.Count == 0)
+        {
+            <div class="empty-state"><p>No incidents have been reported for this session.</p></div>
+        }
+        else
+        {
+            @foreach (var incident in log.Incidents)
+            {
+                <article class="appeal">
+                    <p class="appeal__meta">
+                        <span class="status-pill status-pill--neutral">@AucaExamPortal.Web.Pages.Invigilator.IncidentsModel.CategoryName(incident.Category)</span>
+                        <b>@KigaliTime.FormatTime(incident.OccurredAt)</b>
+                        @if (incident.StudentName is not null)
+                        {
+                            <span>@incident.StudentName <span class="code">@incident.StudentNumber</span></span>
+                        }
+                        <span class="hint">Reported by @incident.ReportedBy</span>
+                    </p>
+                    <p class="quoted">@incident.Description</p>
+                </article>
+            }
+        }
+    </section>
+}

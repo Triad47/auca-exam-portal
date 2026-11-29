@@ -27,6 +27,10 @@ public sealed record AppealDetailsDto(
 
 public sealed record MyAppealDto(int Id, string CourseCode, string SessionTitle, DateTimeOffset SubmittedAt, AppealStatus Status, string? Response);
 
+public sealed record LecturerAppealDto(
+    int Id, string StudentName, string? StudentNumber, string CourseCode, string SessionTitle, string Reason, DateTimeOffset SubmittedAt,
+    AppealStatus Status, string? Response, DateTimeOffset? DecidedAt);
+
 public sealed record DecideAppealRequest(int AppealId, bool Upheld, string Response, decimal? NewScore);
 
 public sealed class AppealService(
@@ -91,6 +95,28 @@ public sealed class AppealService(
             .Select(a => new AppealListItemDto(
                 a.Id, students[a.StudentId].FullName, students[a.StudentId].StudentNumber, a.CourseCode, a.Title, a.SubmittedAt, a.Status))
             .ToList();
+    }
+
+    // Lecturers see appeals on their own courses so they can advise the exam office, which decides them.
+    public async Task<IReadOnlyList<LecturerAppealDto>> ListForCurrentLecturerAsync(CancellationToken cancellationToken)
+    {
+        var lecturerId = currentUser.UserId;
+        var appeals = await (
+            from appeal in db.Appeals
+            join session in db.ExamSessions on appeal.ExamSessionId equals session.Id
+            where session.Course!.Lecturers.Any(l => l.LecturerId == lecturerId)
+            orderby appeal.SubmittedAt descending
+            select new
+            {
+                appeal.Id, appeal.StudentId, CourseCode = session.Course!.Code, session.Title, appeal.Reason, appeal.SubmittedAt,
+                appeal.Status, appeal.Response, appeal.DecidedAt,
+            })
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        var students = await userDirectory.GetByIdsAsync(appeals.Select(a => a.StudentId).Distinct().ToList(), cancellationToken);
+        return appeals.Select(a => new LecturerAppealDto(a.Id, students[a.StudentId].FullName, students[a.StudentId].StudentNumber,
+            a.CourseCode, a.Title, a.Reason, a.SubmittedAt, a.Status, a.Response, a.DecidedAt)).ToList();
     }
 
     public async Task<AppealDetailsDto?> GetAsync(int appealId, CancellationToken cancellationToken)

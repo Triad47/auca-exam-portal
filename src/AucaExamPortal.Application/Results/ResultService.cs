@@ -21,6 +21,10 @@ public sealed record SessionResultsDto(
 public sealed record MyResultDto(
     int SessionId, string CourseCode, string CourseTitle, string SessionTitle, decimal Score, decimal MaxScore, decimal Percentage, string Grade, DateTimeOffset PublishedAt, AppealStatus? AppealStatus);
 
+public sealed record LecturerResultSummaryDto(
+    int SessionId, string CourseCode, string SessionTitle, DateTimeOffset StartsAt, int Students, int MarksIn, decimal? AveragePercentage,
+    DateTimeOffset? PublishedAt, IReadOnlyList<(string Grade, int Count)> Grades);
+
 public sealed record ChainStatusDto(int EntryCount, long? FirstBrokenEntryId, DateTimeOffset CheckedAt)
 {
     public bool IsIntact => FirstBrokenEntryId is null;
@@ -127,6 +131,39 @@ public sealed class ResultService(
             .ToList();
 
         return new SessionResultsDto(session.Id, session.CourseCode, session.Title, session.StartsAt, publishedAt, rows);
+    }
+
+    // Lecturers read the marks for their own courses. Publishing stays with the exam office.
+    public async Task<IReadOnlyList<LecturerResultSummaryDto>> ListForCurrentLecturerAsync(CancellationToken cancellationToken)
+    {
+        var lecturerId = currentUser.UserId;
+        var now = clock.GetUtcNow();
+        var sessions = await db.ExamSessions.AsNoTracking()
+            .Where(s => s.StartsAt <= now && s.Course!.Lecturers.Any(l => l.LecturerId == lecturerId))
+            .OrderByDescending(s => s.StartsAt)
+            .Select(s => new { s.Id, CourseCode = s.Course!.Code, s.Title, s.StartsAt, Students = s.Course.Enrollments.Count })
+            .ToListAsync(cancellationToken);
+        var sessionIds = sessions.Select(s => s.Id).ToList();
+        var entries = await db.ResultEntries.AsNoTracking().Where(r => sessionIds.Contains(r.ExamSessionId)).ToListAsync(cancellationToken);
+        var published = await db.ResultPublications.AsNoTracking().Where(p => sessionIds.Contains(p.ExamSessionId))
+            .ToDictionaryAsync(p => p.ExamSessionId, p => p.PublishedAt, cancellationToken);
+
+        return sessions.Select(s =>
+        {
+            var current = entries.Where(e => e.ExamSessionId == s.Id).GroupBy(e => e.StudentId).Select(g => g.MaxBy(e => e.Id)!).ToList();
+            var grades = current.GroupBy(e => GradeScale.GradeFor(e.Percentage)).ToDictionary(g => g.Key, g => g.Count());
+            return new LecturerResultSummaryDto(s.Id, s.CourseCode, s.Title, s.StartsAt, s.Students, current.Count,
+                current.Count == 0 ? null : decimal.Round(current.Average(e => e.Percentage), 1),
+                published.TryGetValue(s.Id, out var at) ? at : null,
+                GradeScale.Grades.Select(g => (g, grades.GetValueOrDefault(g))).ToList());
+        }).ToList();
+    }
+
+    public async Task<SessionResultsDto?> GetSessionResultsForCurrentLecturerAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        var lecturerId = currentUser.UserId;
+        var teaches = await db.ExamSessions.AnyAsync(s => s.Id == sessionId && s.Course!.Lecturers.Any(l => l.LecturerId == lecturerId), cancellationToken);
+        return teaches ? await GetSessionResultsAsync(sessionId, cancellationToken) : null;
     }
 
     public async Task<Result> PublishAsync(int sessionId, CancellationToken cancellationToken)

@@ -82,6 +82,9 @@
     --underline-offset: 6px;
     --focus-ring: 0 0 0 3px rgb(0 92 187 / 40%);
 
+    /* Motion */
+    --duration-fast: 120ms;
+
     /* Layout */
     --content-width: 72rem;
     --narrow-width: 32rem;

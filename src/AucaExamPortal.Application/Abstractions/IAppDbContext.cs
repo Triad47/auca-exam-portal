@@ -51,6 +51,12 @@ public interface IAppDbContext
 
     DbSet<IntegrityEvent> IntegrityEvents { get; }
 
+    DbSet<AttendanceRecord> AttendanceRecords { get; }
+
+    DbSet<IncidentReport> IncidentReports { get; }
+
+    DbSet<IntegrityDefaults> IntegrityDefaults { get; }
+
     DatabaseFacade Database { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

@@ -1,0 +1,53 @@
+@page
+@model AucaExamPortal.Web.Pages.Lecturer.Appeals.IndexModel
+@using AucaExamPortal.Domain.Results
+@{
+    ViewData["Title"] = "Appeals";
+    var open = Model.Appeals.Where(a => a.Status == AppealStatus.Open).ToList();
+    var decided = Model.Appeals.Where(a => a.Status != AppealStatus.Open).ToList();
+}
+
+<div class="page-header">
+    <h1>Appeals</h1>
+</div>
+<p class="lead-text">Student appeals on your courses. The exam office decides each one. Read them here so you can answer the office's questions.</p>
+
+<section class="section" aria-labelledby="open-heading">
+    <h2 id="open-heading">Waiting for the exam office</h2>
+    @if (open.Count == 0)
+    {
+        <div class="empty-state"><p>No appeals are waiting on your courses.</p></div>
+    }
+    else
+    {
+        @foreach (var appeal in open)
+        {
+            <article class="appeal">
+                <p class="appeal__meta"><b>@appeal.StudentName</b> <span class="code">@appeal.StudentNumber</span>, @appeal.CourseCode @appeal.SessionTitle, submitted @KigaliTime.FormatDate(appeal.SubmittedAt)</p>
+                <p class="quoted">@appeal.Reason</p>
+            </article>
+        }
+    }
+</section>
+
+<section class="section" aria-labelledby="decided-heading">
+    <h2 id="decided-heading">Decided</h2>
+    @if (decided.Count == 0)
+    {
+        <div class="empty-state"><p>No appeals on your courses have been decided yet.</p></div>
+    }
+    else
+    {
+        @foreach (var appeal in decided)
+        {
+            <article class="appeal">
+                <p class="appeal__meta">
+                    <b>@appeal.StudentName</b> <span class="code">@appeal.StudentNumber</span>, @appeal.CourseCode @appeal.SessionTitle
+                    <partial name="_AppealStatus" model="appeal.Status" />
+                </p>
+                <p class="quoted">@appeal.Reason</p>
+                <p class="appeal__response"><b>Exam office response@(appeal.DecidedAt is { } at ? ", " + KigaliTime.FormatDate(at) : string.Empty):</b> @appeal.Response</p>
+            </article>
+        }
+    }
+</section>

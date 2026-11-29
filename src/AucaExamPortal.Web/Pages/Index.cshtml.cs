@@ -1,31 +1,25 @@
-using AucaExamPortal.Domain.Users;
+using AucaExamPortal.Application.Home;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages;
 
-public sealed class IndexModel : PageModel
+public sealed class IndexModel(HomeService homeService, TimeProvider clock) : PageModel
 {
-    private static readonly (string Role, string Page)[] HomePages =
-    [
-        (Roles.Administrator, "/Admin/Courses/Index"),
-        (Roles.ExamOfficer, "/ExamOfficer/Index"),
-        (Roles.Lecturer, "/Lecturer/Index"),
-        (Roles.Moderator, "/Moderator/Index"),
-        (Roles.Invigilator, "/Invigilator/Index"),
-        (Roles.Student, "/Student/Index"),
-    ];
+    public HomeDto Home { get; private set; } = null!;
 
-    public IActionResult OnGet()
+    public DateTimeOffset Now { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
-        foreach (var (role, page) in HomePages)
+        var home = await homeService.GetAsync(cancellationToken);
+        if (home is null)
         {
-            if (User.IsInRole(role))
-            {
-                return RedirectToPage(page);
-            }
+            return RedirectToPage("/Account/AccessDenied");
         }
 
-        return RedirectToPage("/Account/AccessDenied");
+        Home = home;
+        Now = clock.GetUtcNow();
+        return Page();
     }
 }

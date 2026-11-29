@@ -33,6 +33,10 @@ else if (Model.Overview is not null)
                 <h1>@Model.Overview.CourseCode @Model.Overview.ExamTitle</h1>
                 <p class="lead-text">@Model.Overview.CourseTitle, @Model.Overview.RoomName</p>
             </div>
+            <div class="page-header__actions">
+                <a class="btn btn-outline-primary" asp-page="Attendance" asp-route-id="@Model.Overview.ExamSessionId">Attendance</a>
+                <a class="btn btn-outline-primary" asp-page="Incidents" asp-route-id="@Model.Overview.ExamSessionId">Report incident</a>
+            </div>
         </div>
 
         <p class="hint">

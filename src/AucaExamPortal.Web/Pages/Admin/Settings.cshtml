@@ -1,0 +1,73 @@
+@page
+@model AucaExamPortal.Web.Pages.Admin.SettingsModel
+@using AucaExamPortal.Domain.Integrity
+@{
+    ViewData["Title"] = "Settings";
+    var levels = new[]
+    {
+        (IntegrityPresetLevel.Low, "Low", "Practice tests and open book quizzes."),
+        (IntegrityPresetLevel.Medium, "Medium", "Most continuous assessment."),
+        (IntegrityPresetLevel.High, "High", "Final exams in a supervised computer lab."),
+    };
+}
+
+<div class="page-header">
+    <h1>Settings</h1>
+</div>
+
+<section class="section" aria-labelledby="presets-heading">
+    <h2 id="presets-heading">Integrity presets</h2>
+    <p class="lead-text">What each level does in the exam room. The exam office chooses a level for each session on its integrity settings page. Signals are flagged for an invigilator to review; nothing penalises a student automatically.</p>
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Protection</th>
+                    <th scope="col">Low</th>
+                    <th scope="col">Medium</th>
+                    <th scope="col">High</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td data-label="Protection">Questions and options shuffled for each student</td><td data-label="Low">Yes</td><td data-label="Medium">Yes</td><td data-label="High">Yes</td></tr>
+                <tr><td data-label="Protection">Student number watermark across the screen</td><td data-label="Low">Yes</td><td data-label="Medium">Yes</td><td data-label="High">Yes</td></tr>
+                <tr><td data-label="Protection">Copy, paste and right click blocked and flagged</td><td data-label="Low">No</td><td data-label="Medium">Yes</td><td data-label="High">Yes</td></tr>
+                <tr><td data-label="Protection">Tab switches recorded, with a limit</td><td data-label="Low">No</td><td data-label="Medium">5</td><td data-label="High">3</td></tr>
+                <tr><td data-label="Protection">Full screen required, exits flagged</td><td data-label="Low">No</td><td data-label="Medium">No</td><td data-label="High">Yes</td></tr>
+                <tr><td data-label="Protection">Connections from outside the campus network flagged</td><td data-label="Low">No</td><td data-label="Medium">If a network is set</td><td data-label="High">If a network is set</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="section narrow" aria-labelledby="defaults-heading">
+    <h2 id="defaults-heading">Defaults for new sessions</h2>
+    <p class="hint">These apply to every session the exam office has not configured itself, including sessions already scheduled. A session's settings lock when it starts.</p>
+
+    <form method="post" novalidate>
+        <partial name="_FormErrors" />
+
+        <fieldset class="field">
+            <legend>Default integrity level</legend>
+            @foreach (var (level, name, use) in levels)
+            {
+                <div class="field--check">
+                    <input type="radio" class="form-check-input" asp-for="Input.DefaultPreset" value="@level" id="preset-@level" />
+                    <label for="preset-@level"><b>@name</b>. @use</label>
+                </div>
+            }
+            <span asp-validation-for="Input.DefaultPreset" class="field-error"></span>
+        </fieldset>
+
+        <div class="field">
+            <label asp-for="Input.CampusNetworkRange">Campus network</label>
+            <input asp-for="Input.CampusNetworkRange" class="form-control field--medium code-input" aria-describedby="network-hint" />
+            <p id="network-hint" class="hint">For example 10.20.0.0/16. Ask the IT office for the range. With Medium or High, students connecting from outside it are flagged for the invigilator. Leave it empty to skip the check.</p>
+            <span asp-validation-for="Input.CampusNetworkRange" class="field-error"></span>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save settings</button>
+        </div>
+    </form>
+</section>

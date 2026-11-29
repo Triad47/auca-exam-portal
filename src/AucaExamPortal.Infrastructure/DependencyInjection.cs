@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddHostedService<EmailOutboxWorker>();
         services.AddScoped<DatabaseInitializer>();
         services.AddScoped<DevelopmentSeeder>();
+        services.AddScoped<DemoActivitySeeder>();
         return services;
     }
 }

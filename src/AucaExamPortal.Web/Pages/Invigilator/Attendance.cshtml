@@ -1,0 +1,83 @@
+@page "{id:int}"
+@model AucaExamPortal.Web.Pages.Invigilator.AttendanceModel
+@using AucaExamPortal.Domain.Integrity
+@{
+    ViewData["Title"] = Model.Sheet is null ? "Attendance" : $"Attendance for {Model.Sheet.Session.Name}";
+    var statuses = new[] { (AttendanceStatus.Present, "Present"), (AttendanceStatus.Late, "Late"), (AttendanceStatus.Absent, "Absent") };
+}
+
+<p class="breadcrumb-link"><a asp-page="Index">Live sessions</a></p>
+
+@if (Model.Sheet is null)
+{
+    <h1>Attendance</h1>
+    <div class="form-error" role="alert">@Model.ErrorMessage</div>
+}
+else
+{
+    var sheet = Model.Sheet;
+    <div class="page-header">
+        <div>
+            <h1>Attendance</h1>
+            <p class="home-date">@sheet.Session.Name, @KigaliTime.FormatDay(sheet.Session.StartsAt), @KigaliTime.FormatTime(sheet.Session.StartsAt) to @KigaliTime.FormatTime(sheet.Session.EndsAt), @sheet.Session.Room</p>
+        </div>
+        <div class="page-header__actions">
+            <a class="btn btn-outline-primary" asp-page="Monitor" asp-route-id="@sheet.Session.Id">Live monitor</a>
+            <a class="btn btn-outline-primary" asp-page="Incidents" asp-route-id="@sheet.Session.Id">Incident reports</a>
+        </div>
+    </div>
+
+    <dl class="facts">
+        <dt>Present</dt><dd>@sheet.Count(AttendanceStatus.Present)</dd>
+        <dt>Late</dt><dd>@sheet.Count(AttendanceStatus.Late)</dd>
+        <dt>Absent</dt><dd>@sheet.Count(AttendanceStatus.Absent)</dd>
+        <dt>Not marked</dt><dd>@sheet.NotMarked</dd>
+        @if (sheet.LastMarkedAt is { } last)
+        {
+            <dt>Last saved</dt><dd>@KigaliTime.Format(last)</dd>
+        }
+    </dl>
+
+    <form method="post" novalidate>
+        <partial name="_FormErrors" />
+        <p class="hint">Students who opened the exam are preselected as present. Check each student against their ID card, then save.</p>
+
+        @if (sheet.Rows.Count == 0)
+        {
+            <div class="empty-state"><p>No students are enrolled in this course.</p></div>
+        }
+        else
+        {
+            <ul class="attendance-list">
+                @for (var i = 0; i < sheet.Rows.Count; i++)
+                {
+                    var row = sheet.Rows[i];
+                    <li class="attendance-row">
+                        <input type="hidden" name="Marks[@i].StudentId" value="@row.StudentId" />
+                        <div class="attendance-row__who">
+                            <span class="attendance-row__name">@row.StudentName</span>
+                            <span class="monitor-number">@row.StudentNumber</span>
+                            @if (row.ExamActivity is not null)
+                            {
+                                <span class="hint">@row.ExamActivity</span>
+                            }
+                        </div>
+                        <fieldset class="attendance-row__choices">
+                            <legend class="visually-hidden">Attendance for @row.StudentName</legend>
+                            @foreach (var (status, label) in statuses)
+                            {
+                                var inputId = $"mark-{i}-{status}";
+                                <input type="radio" class="btn-check" name="Marks[@i].Status" id="@inputId" value="@status" checked="@(Model.Marks.ElementAtOrDefault(i)?.Status == status)" />
+                                <label class="btn btn-outline-primary btn-sm" for="@inputId">@label</label>
+                            }
+                        </fieldset>
+                    </li>
+                }
+            </ul>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save attendance</button>
+            </div>
+        }
+    </form>
+}

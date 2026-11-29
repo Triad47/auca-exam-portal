@@ -4,6 +4,7 @@ using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.QuestionBank;
 using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Grading;
+using AucaExamPortal.Application.Home;
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Domain.QuestionBank;
 using AucaExamPortal.Application.Notifications;
@@ -158,6 +159,12 @@ public sealed class TestWorld : IDisposable
 
     public IntegrityService Integrity() =>
         new(Database.Context, CurrentUser, AuditLog(), Attempts(), Schedule(), Clock);
+
+    public HomeService Home() => new(Database.Context, CurrentUser, Users, Clock);
+
+    public InvigilationService Invigilation() => new(Database.Context, CurrentUser, Users, Schedule(), AuditLog(), Clock);
+
+    public IntegrityDefaultsService IntegrityDefaults() => new(Database.Context, CurrentUser, AuditLog());
 
     public ExamMonitoringService ExamMonitoring() =>
         new(Database.Context, CurrentUser, Schedule(), Courses(), AuditLog(), Attempts(), Clock);

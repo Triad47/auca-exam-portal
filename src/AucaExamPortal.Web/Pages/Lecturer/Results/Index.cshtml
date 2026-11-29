@@ -1,0 +1,74 @@
+@page
+@model AucaExamPortal.Web.Pages.Lecturer.Results.IndexModel
+@{
+    ViewData["Title"] = "Results";
+}
+
+<div class="page-header">
+    <h1>Results</h1>
+</div>
+<p class="lead-text">Marks for exams in your courses. The exam office publishes them to students once every student has a mark.</p>
+
+@if (Model.Sessions.Count == 0)
+{
+    <div class="empty-state">
+        <p>None of your exams have taken place yet. Results appear here once a session starts and papers are graded.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table table--stack">
+            <thead>
+                <tr>
+                    <th scope="col">Exam</th>
+                    <th scope="col">Date</th>
+                    <th scope="col" class="num">Marks in</th>
+                    <th scope="col" class="num">Average</th>
+                    <th scope="col">Grades</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var session in Model.Sessions)
+                {
+                    <tr>
+                        <td data-label="Exam"><a asp-page="Session" asp-route-id="@session.SessionId">@session.CourseCode @session.SessionTitle</a></td>
+                        <td class="nowrap" data-label="Date">@KigaliTime.FormatDate(session.StartsAt)</td>
+                        <td class="num" data-label="Marks in">@session.MarksIn of @session.Students</td>
+                        <td class="num" data-label="Average">@(session.AveragePercentage is { } average ? average.ToString("0.0") + "%" : "None yet")</td>
+                        <td data-label="Grades">
+                            @if (session.MarksIn == 0)
+                            {
+                                <span class="hint">None yet</span>
+                            }
+                            else
+                            {
+                                <span class="grade-spread">
+                                    @foreach (var (grade, count) in session.Grades)
+                                    {
+                                        <span><b>@grade</b> @count</span>
+                                    }
+                                </span>
+                            }
+                        </td>
+                        <td data-label="Status">
+                            @if (session.PublishedAt is { } publishedAt)
+                            {
+                                <span class="status-pill status-pill--ok">Published @KigaliTime.FormatDate(publishedAt)</span>
+                            }
+                            else if (session.MarksIn < session.Students)
+                            {
+                                <span class="status-pill status-pill--warn">@Wording.Count(session.Students - session.MarksIn, "mark", "marks") missing</span>
+                            }
+                            else
+                            {
+                                <span class="status-pill status-pill--info">With the exam office</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
