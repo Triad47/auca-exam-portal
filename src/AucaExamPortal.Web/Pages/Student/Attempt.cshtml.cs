@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Integrity;
@@ -6,6 +5,7 @@ using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Integrity;
 using AucaExamPortal.Web.Hubs;
+using AucaExamPortal.Web.Pages.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.SignalR;
@@ -38,7 +38,8 @@ public sealed class AttemptModel(
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken)
     {
         var cookieKey = $"exam_token_{id}";
-        var token = Request.Cookies[cookieKey] ?? Request.Query["token"].ToString();
+        // The token lives only in an HttpOnly cookie, never in the address bar, so it cannot leak through history or logs.
+        var token = Request.Cookies[cookieKey] ?? string.Empty;
 
         var accessResult = await attemptService.GetAttemptForStudentAsync(id, token, cancellationToken);
         if (!accessResult.Succeeded)
@@ -83,20 +84,10 @@ public sealed class AttemptModel(
         RemainingSeconds = Math.Max(0, (long)(Attempt.EndsAt - now).TotalSeconds);
         SavedAnswers = Attempt.Answers.ToDictionary(a => a.QuestionId);
 
-        if (Policy?.RequireIpMatch == true && !string.IsNullOrWhiteSpace(Policy.AllowedIpRange))
+        if (await integrityService.CheckNetworkAsync(Attempt.AttemptId, SessionToken, HttpContext.Connection.RemoteIpAddress, cancellationToken))
         {
-            var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString();
-            if (!string.IsNullOrWhiteSpace(clientIp) && !clientIp.StartsWith(Policy.AllowedIpRange, StringComparison.OrdinalIgnoreCase))
-            {
-                await integrityService.RecordEventAsync(
-                    new RecordIntegrityEventRequest(
-                        Attempt.ExamSessionId,
-                        Attempt.AttemptId,
-                        SessionToken,
-                        IntegrityEventType.IpMismatch,
-                        $"Connected from {clientIp}, outside allowed range {Policy.AllowedIpRange}"),
-                    cancellationToken);
-            }
+            await NotifyMonitorAsync(Attempt.ExamSessionId, Attempt.AttemptId, IntegrityEventType.IpMismatch,
+                "Connected from outside the allowed network.", cancellationToken);
         }
 
         return Page();
@@ -182,19 +173,19 @@ public sealed class AttemptModel(
             return BadRequest(new { success = false, error = result.Error });
         }
 
-        await hubContext.Clients
-            .Group(ExamMonitoringHub.SessionGroup(input.ExamSessionId))
-            .SendAsync("IntegrityFlag", new
-            {
-                attemptId = input.AttemptId,
-                studentId = User.FindFirstValue(ClaimTypes.NameIdentifier),
-                timestamp = clock.GetUtcNow(),
-                eventType = input.EventType.ToString(),
-                details = input.Details,
-            }, cancellationToken);
-
+        await NotifyMonitorAsync(input.ExamSessionId, input.AttemptId, input.EventType, input.Details.Trim(), cancellationToken);
         return new JsonResult(new { success = true });
     }
+
+    private Task NotifyMonitorAsync(
+        int examSessionId, int attemptId, IntegrityEventType eventType, string details, CancellationToken cancellationToken) =>
+        hubContext.Clients.Group(ExamMonitoringHub.SessionGroup(examSessionId)).SendAsync("IntegrityFlag", new
+        {
+            attemptId,
+            timestamp = clock.GetUtcNow(),
+            eventType = IntegrityNames.Event(eventType),
+            details,
+        }, cancellationToken);
 
     public sealed class SaveAnswerInput
     {

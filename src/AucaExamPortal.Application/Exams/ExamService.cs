@@ -26,8 +26,11 @@ public sealed class ExamService(
     public async Task<PagedList<ExamRowDto>> ListAsync(int page, CancellationToken cancellationToken)
     {
         var taught = (await courses.ListTaughtByCurrentUserAsync(cancellationToken)).Select(c => c.Id).ToList();
-        return await db.Exams.AsNoTracking().Where(e => taught.Contains(e.CourseId)).OrderByDescending(e => e.Id)
-            .Select(e => new ExamRowDto(e.Id, e.ExamSessionId, e.Title, e.PublishedAt)).ToPagedListAsync(page, cancellationToken);
+        var exams = await db.Exams.AsNoTracking().Where(e => taught.Contains(e.CourseId)).OrderByDescending(e => e.Id)
+            .Select(e => new ExamRowDto(e.Id, e.ExamSessionId, e.Title, e.PublishedAt, null)).ToPagedListAsync(page, cancellationToken);
+        var names = await scheduling.GetSessionNamesAsync(exams.Items.Select(e => e.ExamSessionId).Distinct().ToList(), cancellationToken);
+        return new PagedList<ExamRowDto>(exams.Items.Select(e => e with { SessionName = names.GetValueOrDefault(e.ExamSessionId) }).ToList(),
+            exams.Page, exams.PageSize, exams.TotalCount);
     }
 
     public async Task<Result<int>> CreateAsync(int examSessionId, string title, CancellationToken cancellationToken)
@@ -65,9 +68,11 @@ public sealed class ExamService(
                 e.Sections.OrderBy(s => s.DisplayOrder).Select(s => new ExamSectionDto(s.Id, s.Title,
                     s.Rules.OrderBy(r => r.Id).Select(r => new SelectionRuleDto(r.Id,
                         new SelectionRuleRequest(r.Topic, r.Difficulty, r.Count, r.QuestionMarks, r.Type))).ToList(),
-                    s.Questions.OrderBy(q => q.Id).Select(q => q.QuestionId).ToList())).ToList()))
+                    s.Questions.OrderBy(q => q.Id).Select(q => q.QuestionId).ToList())).ToList(), null))
             .SingleOrDefaultAsync(cancellationToken);
-        return exam is not null && await courses.CanTeachAsync(exam.CourseId, cancellationToken) ? exam : null;
+        if (exam is null || !await courses.CanTeachAsync(exam.CourseId, cancellationToken)) { return null; }
+        var names = await scheduling.GetSessionNamesAsync([exam.ExamSessionId], cancellationToken);
+        return exam with { SessionName = names.GetValueOrDefault(exam.ExamSessionId) };
     }
 
     public async Task<Result<IReadOnlyList<ApprovedQuestionDto>>> ListQuestionsAsync(int examId, CancellationToken cancellationToken)
@@ -157,6 +162,24 @@ public sealed class ExamService(
         if (!content.Succeeded) { return Result.Failure(content.Error!); }
         exam.Publish(JsonSerializer.Serialize(content.Value), clock.GetUtcNow());
         return await SaveAsync(exam, "ExamPublished", cancellationToken);
+    }
+
+    public async Task<Result> UnpublishAsync(int examId, CancellationToken cancellationToken)
+    {
+        var exam = await db.Exams.SingleOrDefaultAsync(e => e.Id == examId, cancellationToken);
+        if (exam is null || !exam.PublishedAt.HasValue || !await courses.CanTeachAsync(exam.CourseId, cancellationToken))
+        {
+            return Result.Failure(AccessError);
+        }
+
+        var session = await scheduling.GetSessionAsync(exam.ExamSessionId, cancellationToken);
+        if (session is null || session.StartsAt <= clock.GetUtcNow() || await db.ExamPapers.AnyAsync(p => p.ExamId == examId, cancellationToken))
+        {
+            return Result.Failure("This exam can no longer change because its session has started. Contact the exam office.");
+        }
+
+        exam.Unpublish();
+        return await SaveAsync(exam, "ExamUnpublished", cancellationToken);
     }
 
     private async Task<Exam?> FindEditableAsync(int examId, CancellationToken cancellationToken)

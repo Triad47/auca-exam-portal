@@ -219,6 +219,13 @@ h2 {
     margin-bottom: var(--space-5);
 }
 
+.page-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
 .narrow {
     max-width: var(--narrow-width);
 }
@@ -796,6 +803,31 @@ fieldset.field .field--check + .field--check {
     padding-top: 0;
     border-top: 0;
     margin-top: 0;
+}
+
+.monitor-room section + section,
+.monitor-room .hint + #monitor-announcement-banner + section {
+    margin-top: var(--space-6);
+}
+
+.monitor-action {
+    margin-top: var(--space-5);
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    max-width: var(--narrow-width);
+}
+
+.monitor-review {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+.monitor-review .form-control {
+    flex: 1 1 var(--short-field-width);
 }
 
 .monitor-name {

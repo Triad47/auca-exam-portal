@@ -97,6 +97,21 @@ public sealed class ScheduleService(
             .ToPagedListAsync(page, cancellationToken);
     }
 
+    public async Task<bool> IsAssignedInvigilatorAsync(int sessionId, string? userId, CancellationToken cancellationToken) =>
+        !string.IsNullOrWhiteSpace(userId) && await db.ExamSessions.AsNoTracking()
+            .AnyAsync(s => s.Id == sessionId && s.Invigilators.Any(i => i.InvigilatorId == userId), cancellationToken);
+
+    // Short labels such as "SENG 2111 Final exam" for pages that list sessions owned by other features.
+    public async Task<IReadOnlyDictionary<int, string>> GetSessionNamesAsync(
+        IReadOnlyCollection<int> sessionIds, CancellationToken cancellationToken)
+    {
+        var ids = sessionIds.ToArray();
+        return await db.ExamSessions.AsNoTracking()
+            .Where(s => ids.Contains(s.Id))
+            .Select(s => new { s.Id, Name = s.Course!.Code + " " + s.Title })
+            .ToDictionaryAsync(s => s.Id, s => s.Name, cancellationToken);
+    }
+
     public async Task<SessionDetailsDto?> GetSessionAsync(int sessionId, CancellationToken cancellationToken)
     {
         var session = await db.ExamSessions

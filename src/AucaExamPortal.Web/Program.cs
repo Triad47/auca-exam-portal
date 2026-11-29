@@ -1,3 +1,4 @@
+using System.Globalization;
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Domain.Users;
@@ -9,6 +10,11 @@ using AucaExamPortal.Web.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
+
+// Number fields post values like 1.5 whatever language the server runs in. Without one fixed culture,
+// a server set to French would read marks as 15 or reject them.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-GB");
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-GB");
 
 var builder = WebApplication.CreateBuilder(args);
 

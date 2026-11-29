@@ -4,6 +4,7 @@ using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Results;
+using AucaExamPortal.Application.Scheduling;
 using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Grading;
 using AucaExamPortal.Domain.QuestionBank;
@@ -13,21 +14,14 @@ namespace AucaExamPortal.Application.Grading;
 
 public sealed class GradingService(
     IAppDbContext db, ExamPaperService papers, CourseService courses,
-    ResultService results, AuditLog auditLog, TimeProvider clock, IUserDirectory users)
+    ResultService results, ScheduleService scheduling, AuditLog auditLog, TimeProvider clock, IUserDirectory users)
 {
     private const string AccessError = "This submission is unavailable. Choose a submission for a course assigned to you.";
     private static readonly SemaphoreSlim SubmissionLock = new(1, 1);
     private static readonly SemaphoreSlim FinalizationLock = new(1, 1);
 
-    public async Task<Result> SubmitAsync(Guid paperId, IReadOnlyList<PaperAnswerDto> answers, CancellationToken cancellationToken)
-    {
-        var paper = await papers.GetForSubmissionAsync(paperId, cancellationToken);
-        if (paper is null) { return Result.Failure("This paper is unavailable. Open your own scheduled exam."); }
-        return await SubmitPaperAsync(paper, answers, cancellationToken);
-    }
-
-    // Used by the Attempts feature for every submission: by the student, at the deadline, or forced by an invigilator.
-    // Attempts has already checked who owns the attempt and that it is still open.
+    // The only way answers reach grading. Attempts calls it for every submission: by the student, at the deadline,
+    // or forced by an invigilator, after it has checked who owns the attempt and that it is still open.
     internal async Task<Result> SubmitAttemptAsync(Guid paperId, IReadOnlyList<PaperAnswerDto> answers, CancellationToken cancellationToken)
     {
         var paper = await papers.GetForAttemptSubmissionAsync(paperId, cancellationToken);
@@ -65,10 +59,15 @@ public sealed class GradingService(
         var taught = (await courses.ListTaughtByCurrentUserAsync(cancellationToken)).Select(c => c.Id).ToList();
         var submissions = await db.GradingSubmissions.AsNoTracking().Where(s => taught.Contains(s.CourseId))
             .OrderBy(s => s.RecordedAt != null).ThenBy(s => s.SubmittedAt).ThenBy(s => s.Id)
-            .Select(s => new GradingQueueRowDto(s.Id, s.ExamSessionId, s.StudentId, s.Grades.Count(g => g.Score == null), s.RecordedAt != null, null))
+            .Select(s => new GradingQueueRowDto(s.Id, s.ExamSessionId, s.StudentId, s.Grades.Count(g => g.Score == null), s.RecordedAt != null, null, null))
             .ToPagedListAsync(page, cancellationToken);
         var students = await users.GetByIdsAsync(submissions.Items.Select(s => s.StudentId).Distinct().ToList(), cancellationToken);
-        return new PagedList<GradingQueueRowDto>(submissions.Items.Select(s => s with { StudentName = students[s.StudentId].FullName }).ToList(),
+        var sessions = await scheduling.GetSessionNamesAsync(submissions.Items.Select(s => s.ExamSessionId).Distinct().ToList(), cancellationToken);
+        return new PagedList<GradingQueueRowDto>(submissions.Items.Select(s => s with
+            {
+                StudentName = students[s.StudentId].FullName,
+                SessionName = sessions.GetValueOrDefault(s.ExamSessionId),
+            }).ToList(),
             submissions.Page, submissions.PageSize, submissions.TotalCount);
     }
 
@@ -92,7 +91,9 @@ public sealed class GradingService(
                 grade.RubricScoresJson is null ? [] : JsonSerializer.Deserialize<List<CriterionScoreRequest>>(grade.RubricScoresJson)!, grade.Feedback);
         }).ToList();
         var students = await users.GetByIdsAsync([paper.StudentId], cancellationToken);
-        return new GradingDetailsDto(paperId, paper.ExamSessionId, paper.StudentId, submission.RecordedAt.HasValue, questions, students[paper.StudentId].FullName);
+        var sessions = await scheduling.GetSessionNamesAsync([paper.ExamSessionId], cancellationToken);
+        return new GradingDetailsDto(paperId, paper.ExamSessionId, paper.StudentId, submission.RecordedAt.HasValue, questions,
+            students[paper.StudentId].FullName, sessions.GetValueOrDefault(paper.ExamSessionId));
     }
 
     public async Task<Result> GradeEssayAsync(Guid paperId, Guid questionId, IReadOnlyList<CriterionScoreRequest> scores,

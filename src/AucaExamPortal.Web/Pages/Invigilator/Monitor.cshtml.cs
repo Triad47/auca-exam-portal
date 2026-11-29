@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages.Invigilator;
 
-public sealed class MonitorModel(ExamMonitoringService monitoringService) : PageModel
+public sealed class MonitorModel(ExamMonitoringService monitoringService, IntegrityService integrityService) : PageModel
 {
     public SessionMonitoringOverviewDto? Overview { get; private set; }
 
@@ -21,5 +21,18 @@ public sealed class MonitorModel(ExamMonitoringService monitoringService) : Page
 
         Overview = result.Value;
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostReviewAsync(int id, long eventId, string? notes, CancellationToken cancellationToken)
+    {
+        var reviewed = await integrityService.ReviewEventAsync(eventId, notes, cancellationToken);
+        if (!reviewed.Succeeded)
+        {
+            ModelState.AddModelError(string.Empty, reviewed.Error!);
+            return await OnGetAsync(id, cancellationToken);
+        }
+
+        TempData["StatusMessage"] = "Flag marked as reviewed.";
+        return RedirectToPage(new { id });
     }
 }

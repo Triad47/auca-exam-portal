@@ -1,5 +1,9 @@
+using System.Net;
 using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Auditing;
+using AucaExamPortal.Application.Scheduling;
+using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Integrity;
 using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -55,17 +59,21 @@ public sealed class IntegrityService(
     IAppDbContext db,
     ICurrentUser currentUser,
     AuditLog auditLog,
+    AttemptService attempts,
+    ScheduleService scheduling,
     TimeProvider clock)
 {
+    public const int MaxTabSwitchLimit = 50;
+
+    // The browser may only report what it can see. Network mismatches are detected by the server and warnings
+    // come from invigilators, so a student cannot forge either kind.
+    private static readonly IntegrityEventType[] BrowserEventTypes =
+        [IntegrityEventType.TabSwitched, IntegrityEventType.FullscreenExited, IntegrityEventType.CopyPasteAttempted];
+
     public async Task<IntegrityPolicyDto?> GetPolicyForSessionAsync(
         int examSessionId, CancellationToken cancellationToken)
     {
-        var session = await db.ExamSessions
-            .AsNoTracking()
-            .Where(s => s.Id == examSessionId)
-            .Select(s => new { s.Id, s.StartsAt })
-            .SingleOrDefaultAsync(cancellationToken);
-
+        var session = await scheduling.GetSessionAsync(examSessionId, cancellationToken);
         if (session is null)
         {
             return null;
@@ -73,30 +81,11 @@ public sealed class IntegrityService(
 
         var policy = await db.ExamIntegrityPolicies
             .AsNoTracking()
-            .SingleOrDefaultAsync(p => p.ExamSessionId == examSessionId, cancellationToken);
-
-        var now = clock.GetUtcNow();
-        var isLocked = now >= session.StartsAt;
-
-        if (policy is null)
-        {
-            var defaultLow = ExamIntegrityPolicy.CreateLow(examSessionId);
-            return new IntegrityPolicyDto(
-                examSessionId,
-                defaultLow.PresetLevel,
-                defaultLow.RandomizeQuestions,
-                defaultLow.BlockCopyPaste,
-                defaultLow.TrackTabSwitches,
-                defaultLow.MaxTabSwitchesAllowed,
-                defaultLow.EnforceFullscreen,
-                defaultLow.ShowWatermark,
-                defaultLow.RequireIpMatch,
-                defaultLow.AllowedIpRange,
-                isLocked);
-        }
+            .SingleOrDefaultAsync(p => p.ExamSessionId == examSessionId, cancellationToken)
+            ?? ExamIntegrityPolicy.CreateLow(examSessionId);
 
         return new IntegrityPolicyDto(
-            policy.ExamSessionId,
+            examSessionId,
             policy.PresetLevel,
             policy.RandomizeQuestions,
             policy.BlockCopyPaste,
@@ -106,7 +95,7 @@ public sealed class IntegrityService(
             policy.ShowWatermark,
             policy.RequireIpMatch,
             policy.AllowedIpRange,
-            isLocked);
+            clock.GetUtcNow() >= session.StartsAt);
     }
 
     public async Task<Result> ConfigurePolicyAsync(
@@ -117,26 +106,36 @@ public sealed class IntegrityService(
             return Result.Failure("Only the exam office can change integrity settings. Ask an exam officer to make this change.");
         }
 
-        var session = await db.ExamSessions
-            .AsNoTracking()
-            .Where(s => s.Id == request.ExamSessionId)
-            .Select(s => new { s.Id, s.StartsAt })
-            .SingleOrDefaultAsync(cancellationToken);
-
+        var session = await scheduling.GetSessionAsync(request.ExamSessionId, cancellationToken);
         if (session is null)
         {
-            return Result.Failure("The selected exam session does not exist.");
+            return Result.Failure("This exam session does not exist. Choose a session from the schedule.");
         }
 
         var now = clock.GetUtcNow();
         if (now >= session.StartsAt)
         {
-            return Result.Failure("Integrity policy cannot be modified after the exam session has started.");
+            return Result.Failure("Integrity settings cannot be modified after the exam session has started.");
+        }
+
+        if (!Enum.IsDefined(request.PresetLevel))
+        {
+            return Result.Failure("Choose one of the listed integrity levels.");
+        }
+
+        var range = string.IsNullOrWhiteSpace(request.AllowedIpRange) ? null : request.AllowedIpRange.Trim();
+        if (range is not null && (range.Length > ExamIntegrityPolicy.MaxAllowedIpRangeLength || !TryParseNetwork(range, out _)))
+        {
+            return Result.Failure("Enter the allowed network as an address range such as 10.20.0.0/16, or leave it empty.");
+        }
+
+        if (request.MaxTabSwitchesAllowed is < 1 or > MaxTabSwitchLimit)
+        {
+            return Result.Failure($"Allow between 1 and {MaxTabSwitchLimit} tab switches, or leave the limit empty.");
         }
 
         var policy = await db.ExamIntegrityPolicies
             .SingleOrDefaultAsync(p => p.ExamSessionId == request.ExamSessionId, cancellationToken);
-
         if (policy is null)
         {
             policy = ExamIntegrityPolicy.CreateLow(request.ExamSessionId);
@@ -154,17 +153,17 @@ public sealed class IntegrityService(
                 request.MaxTabSwitchesAllowed,
                 request.EnforceFullscreen,
                 request.ShowWatermark,
-                request.RequireIpMatch,
-                request.AllowedIpRange);
+                range is not null,
+                range);
         }
         else
         {
-            policy.ApplyPreset(request.PresetLevel, session.StartsAt, now, request.AllowedIpRange);
+            policy.ApplyPreset(request.PresetLevel, session.StartsAt, now, range);
         }
 
-        auditLog.Record("ExamIntegrityPolicyConfigured", nameof(ExamIntegrityPolicy), policy.ExamSessionId.ToString(), $"Preset {policy.PresetLevel}");
+        auditLog.Record("ExamIntegrityPolicyConfigured", nameof(ExamIntegrityPolicy), policy.ExamSessionId.ToString(),
+            range is null ? $"Preset {policy.PresetLevel}" : $"Preset {policy.PresetLevel}, network {range}");
         await db.SaveChangesAsync(cancellationToken);
-
         return Result.Success();
     }
 
@@ -172,50 +171,68 @@ public sealed class IntegrityService(
     public async Task<Result> RecordEventAsync(
         RecordIntegrityEventRequest request, CancellationToken cancellationToken)
     {
-        var studentId = currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(studentId))
+        if (!BrowserEventTypes.Contains(request.EventType))
         {
-            return Result.Failure("You must be signed in to record an integrity event.");
+            return Result.Failure("This kind of event cannot be reported from the exam room.");
         }
 
-        var attempt = await db.Attempts
-            .AsNoTracking()
-            .Where(a => a.Id == request.AttemptId)
-            .Select(a => new { a.Id, a.StudentId, a.ExamSessionId, a.SessionToken })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (attempt is null || attempt.StudentId != studentId)
+        var details = request.Details?.Trim();
+        if (string.IsNullOrEmpty(details) || details.Length > IntegrityEvent.MaxDetailsLength)
         {
-            return Result.Failure("Exam attempt not found or unauthorized.");
+            return Result.Failure($"Describe the event in {IntegrityEvent.MaxDetailsLength} characters or fewer.");
         }
 
-        if (attempt.ExamSessionId != request.ExamSessionId)
+        var attempt = await FindOpenAttemptAsync(request.AttemptId, request.SessionToken, cancellationToken);
+        if (attempt is null || attempt.ExamSessionId != request.ExamSessionId)
         {
-            return Result.Failure("Exam session does not match the attempt.");
+            return Result.Failure("This exam is not open on this device. Reload the exam page.");
         }
 
-        if (!string.Equals(attempt.SessionToken, request.SessionToken, StringComparison.Ordinal))
-        {
-            return Result.Failure("Session token is invalid.");
-        }
-
-        var evt = new IntegrityEvent(
-            request.ExamSessionId,
-            studentId,
-            request.AttemptId,
-            request.EventType,
-            clock.GetUtcNow(),
-            request.Details);
-
-        db.IntegrityEvents.Add(evt);
+        db.IntegrityEvents.Add(new IntegrityEvent(
+            attempt.ExamSessionId, attempt.StudentId, attempt.AttemptId, request.EventType, clock.GetUtcNow(), details));
         await db.SaveChangesAsync(cancellationToken);
-
         return Result.Success();
+    }
+
+    // Called when the exam room opens. Records one flag per attempt when the student connects from outside
+    // the network the exam office allowed. The student is not blocked; an invigilator decides what it means.
+    public async Task<bool> CheckNetworkAsync(
+        int attemptId, string sessionToken, IPAddress? address, CancellationToken cancellationToken)
+    {
+        var attempt = await FindOpenAttemptAsync(attemptId, sessionToken, cancellationToken);
+        if (attempt is null || address is null)
+        {
+            return false;
+        }
+
+        var policy = await GetPolicyForSessionAsync(attempt.ExamSessionId, cancellationToken);
+        if (policy is not { RequireIpMatch: true } || !TryParseNetwork(policy.AllowedIpRange!, out var network))
+        {
+            return false;
+        }
+
+        var client = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        if (network.Contains(client) || await db.IntegrityEvents.AnyAsync(
+            e => e.AttemptId == attemptId && e.EventType == IntegrityEventType.IpMismatch, cancellationToken))
+        {
+            return false;
+        }
+
+        db.IntegrityEvents.Add(new IntegrityEvent(attempt.ExamSessionId, attempt.StudentId, attempt.AttemptId,
+            IntegrityEventType.IpMismatch, clock.GetUtcNow(), $"Connected from {client}, outside the allowed network {policy.AllowedIpRange}."));
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public async Task<IReadOnlyList<IntegrityEventListItemDto>> ListEventsForSessionAsync(
         int examSessionId, CancellationToken cancellationToken)
     {
+        if (!currentUser.IsInRole(Roles.ExamOfficer) &&
+            !await scheduling.IsAssignedInvigilatorAsync(examSessionId, currentUser.UserId, cancellationToken))
+        {
+            return [];
+        }
+
         return await db.IntegrityEvents
             .AsNoTracking()
             .Where(e => e.ExamSessionId == examSessionId)
@@ -238,25 +255,43 @@ public sealed class IntegrityService(
     public async Task<Result> ReviewEventAsync(
         long eventId, string? reviewNotes, CancellationToken cancellationToken)
     {
-        var invigilatorId = currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(invigilatorId))
+        if (reviewNotes?.Trim().Length > IntegrityEvent.MaxReviewNotesLength)
         {
-            return Result.Failure("You must be signed in to review an integrity event.");
+            return Result.Failure($"Keep review notes to {IntegrityEvent.MaxReviewNotesLength} characters or fewer.");
         }
 
         var evt = await db.IntegrityEvents.SingleOrDefaultAsync(e => e.Id == eventId, cancellationToken);
-        var assigned = evt is not null && await db.ExamSessions.AnyAsync(
-            s => s.Id == evt.ExamSessionId && s.Invigilators.Any(i => i.InvigilatorId == invigilatorId),
-            cancellationToken);
-        if (evt is null || !assigned)
+        if (evt is null || !await scheduling.IsAssignedInvigilatorAsync(evt.ExamSessionId, currentUser.UserId, cancellationToken))
         {
             return Result.Failure("This integrity flag is not available. Review flags only for sessions you invigilate.");
         }
 
-        evt.MarkReviewed(invigilatorId, clock.GetUtcNow(), reviewNotes);
-        auditLog.Record("IntegrityEventReviewed", nameof(IntegrityEvent), evt.Id.ToString(), $"Reviewed by {invigilatorId}");
+        evt.MarkReviewed(currentUser.UserId!, clock.GetUtcNow(), string.IsNullOrWhiteSpace(reviewNotes) ? null : reviewNotes);
+        auditLog.Record("IntegrityEventReviewed", nameof(IntegrityEvent), evt.Id.ToString(), "Reviewed by the invigilator");
         await db.SaveChangesAsync(cancellationToken);
-
         return Result.Success();
+    }
+
+    // Accepts a range such as 10.20.0.0/16 or a single address, which is treated as a range of one.
+    private static bool TryParseNetwork(string value, out IPNetwork network)
+    {
+        if (IPNetwork.TryParse(value, out network))
+        {
+            return true;
+        }
+
+        if (IPAddress.TryParse(value, out var single))
+        {
+            network = new IPNetwork(single, single.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
+            return true;
+        }
+
+        return false;
+    }
+
+    private async Task<AttemptAccessDto?> FindOpenAttemptAsync(int attemptId, string sessionToken, CancellationToken cancellationToken)
+    {
+        var access = await attempts.GetAttemptForStudentAsync(attemptId, sessionToken, cancellationToken);
+        return access.Succeeded && access.Value.IsActiveSession && access.Value.Status == AttemptStatus.InProgress ? access.Value : null;
     }
 }

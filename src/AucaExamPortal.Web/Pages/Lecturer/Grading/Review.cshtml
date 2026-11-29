@@ -5,7 +5,7 @@
 <p class="breadcrumb-link"><a asp-page="Index">Grading queue</a></p>
 <div class="page-header"><h1>Review grades</h1></div>
 <partial name="_FormErrors" />
-<dl class="facts"><dt>Student</dt><dd>@Model.Submission.StudentName</dd><dt>Session</dt><dd>@Model.Submission.ExamSessionId</dd><dt>Maximum marks</dt><dd>@Model.Submission.Questions.Sum(q => q.MaxScore)</dd><dt>Total so far</dt><dd>@Model.Submission.Questions.Sum(q => q.Score ?? 0)</dd></dl>
+<dl class="facts"><dt>Student</dt><dd>@Model.Submission.StudentName</dd><dt>Exam</dt><dd>@Model.Submission.SessionName</dd><dt>Maximum marks</dt><dd>@Model.Submission.Questions.Sum(q => q.MaxScore)</dd><dt>Total so far</dt><dd>@Model.Submission.Questions.Sum(q => q.Score ?? 0)</dd></dl>
 <div class="table-wrap"><table class="table">
     <thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Marks</th><th scope="col">Action</th></tr></thead>
     <tbody>@foreach (var question in Model.Submission.Questions)

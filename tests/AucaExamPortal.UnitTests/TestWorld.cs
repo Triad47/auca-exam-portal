@@ -110,7 +110,7 @@ public sealed class TestWorld : IDisposable
 
     public ExamPaperService Papers() => new(Database.Context, CurrentUser, Courses(), Schedule(), Clock);
 
-    public GradingService Grading() => new(Database.Context, Papers(), Courses(), Results(), AuditLog(), Clock, Users);
+    public GradingService Grading() => new(Database.Context, Papers(), Courses(), Results(), Schedule(), AuditLog(), Clock, Users);
 
     public async Task<(int ExamId, int SessionId)> AddPublishedExamAsync(params QuestionType[] types)
     {
@@ -157,10 +157,10 @@ public sealed class TestWorld : IDisposable
         new(Database.Context, CurrentUser, AuditLog(), Papers(), Grading(), Clock);
 
     public IntegrityService Integrity() =>
-        new(Database.Context, CurrentUser, AuditLog(), Clock);
+        new(Database.Context, CurrentUser, AuditLog(), Attempts(), Schedule(), Clock);
 
     public ExamMonitoringService ExamMonitoring() =>
-        new(Database.Context, CurrentUser, Users, AuditLog(), Attempts(), Clock);
+        new(Database.Context, CurrentUser, Schedule(), Courses(), AuditLog(), Attempts(), Clock);
 
     // Adds a session directly, bypassing the clash checks, so tests can set up the situation they need.
     public ExamSession AddSession(Course course, DateTimeOffset startsAt, int minutes, Room room, params ApplicationUser[] invigilators)

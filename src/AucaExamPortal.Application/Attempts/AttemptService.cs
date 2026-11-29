@@ -55,7 +55,16 @@ public sealed record SubmitAttemptOutcomeDto(
     string SubmissionReference,
     DateTimeOffset SubmittedAt);
 
-public sealed record ExpiredSubmissionOutcome(int Submitted, int Failed);
+public sealed record ExpiredSubmissionOutcome(IReadOnlyList<SubmitAttemptOutcomeDto> Submitted, int Failed);
+
+public sealed record SessionAttemptDto(
+    int AttemptId,
+    string StudentId,
+    AttemptStatus Status,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? SubmittedAt,
+    int ExtraMinutes,
+    DateTimeOffset EndsAt);
 
 public sealed class AttemptService(
     IAppDbContext db,
@@ -258,12 +267,12 @@ public sealed class AttemptService(
 
         if (attempt is null || attempt.StudentId != studentId)
         {
-            return Result<SaveAnswerOutcomeDto>.Failure("You can only save answers to your own exam attempt.");
+            return Result<SaveAnswerOutcomeDto>.Failure("This exam attempt is not available. Open your exam from My exams.");
         }
 
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            return Result<SaveAnswerOutcomeDto>.Failure($"This exam cannot be modified because its status is {attempt.Status}.");
+            return Result<SaveAnswerOutcomeDto>.Failure("This exam is no longer open, so answers cannot change. Reload the page.");
         }
 
         if (!string.Equals(attempt.SessionToken, request.SessionToken, StringComparison.Ordinal))
@@ -310,7 +319,7 @@ public sealed class AttemptService(
 
         if (attempt is null || attempt.StudentId != studentId)
         {
-            return Result<SubmitAttemptOutcomeDto>.Failure("You can only submit your own exam attempt.");
+            return Result<SubmitAttemptOutcomeDto>.Failure("This exam attempt is not available. Open your exam from My exams.");
         }
 
         if (attempt.Status == AttemptStatus.Submitted)
@@ -321,7 +330,7 @@ public sealed class AttemptService(
 
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            return Result<SubmitAttemptOutcomeDto>.Failure($"This exam cannot be submitted because its status is {attempt.Status}.");
+            return Result<SubmitAttemptOutcomeDto>.Failure("This exam is no longer open. Reload the page to see where it stands.");
         }
 
         if (!string.Equals(attempt.SessionToken, request.SessionToken, StringComparison.Ordinal))
@@ -348,15 +357,33 @@ public sealed class AttemptService(
 
         if (attempt is null)
         {
-            return Result<SubmitAttemptOutcomeDto>.Failure("Exam attempt not found in this session.");
+            return Result<SubmitAttemptOutcomeDto>.Failure("This student has no attempt in this session. Reload the monitor.");
         }
 
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            return Result<SubmitAttemptOutcomeDto>.Failure($"Cannot force submit an attempt that is {attempt.Status}.");
+            return Result<SubmitAttemptOutcomeDto>.Failure("This student is no longer sitting the exam. Reload the monitor.");
         }
 
         return await CompleteAsync(attempt, clock.GetUtcNow(), "ExamAttemptForceSubmitted", details, cancellationToken);
+    }
+
+    // For the invigilator monitor. The caller has already checked the invigilator is assigned to the session.
+    internal async Task<IReadOnlyList<SessionAttemptDto>> ListForSessionAsync(int examSessionId, CancellationToken cancellationToken)
+    {
+        var session = await db.ExamSessions.AsNoTracking().SingleOrDefaultAsync(s => s.Id == examSessionId, cancellationToken);
+        if (session is null)
+        {
+            return [];
+        }
+
+        var attempts = await db.Attempts.AsNoTracking().Where(a => a.ExamSessionId == examSessionId).ToListAsync(cancellationToken);
+        var studentIds = attempts.Select(a => a.StudentId).Distinct().ToList();
+        var extraTime = await db.Accommodations.AsNoTracking()
+            .Where(a => studentIds.Contains(a.StudentId))
+            .ToDictionaryAsync(a => a.StudentId, a => a.ExtraTimePercent, cancellationToken);
+        return attempts.Select(a => new SessionAttemptDto(a.Id, a.StudentId, a.Status, a.StartedAt, a.SubmittedAt, a.ExtraMinutes,
+            session.EndsAtFor(extraTime.GetValueOrDefault(a.StudentId)).AddMinutes(a.ExtraMinutes))).ToList();
     }
 
     // Called by an invigilator. The caller has already checked the invigilator is assigned to the session.
@@ -366,12 +393,12 @@ public sealed class AttemptService(
         var attempt = await db.Attempts.SingleOrDefaultAsync(a => a.Id == attemptId && a.ExamSessionId == examSessionId, cancellationToken);
         if (attempt is null)
         {
-            return Result<DateTimeOffset>.Failure("Exam attempt not found in this session.");
+            return Result<DateTimeOffset>.Failure("This student has no attempt in this session. Reload the monitor.");
         }
 
         if (attempt.Status != AttemptStatus.InProgress)
         {
-            return Result<DateTimeOffset>.Failure($"Cannot extend time on an attempt that is {attempt.Status}.");
+            return Result<DateTimeOffset>.Failure("This student is no longer sitting the exam. Reload the monitor.");
         }
 
         attempt.ExtendDuration(minutes);
@@ -391,7 +418,7 @@ public sealed class AttemptService(
 
         if (activeAttempts.Count == 0)
         {
-            return new ExpiredSubmissionOutcome(0, 0);
+            return new ExpiredSubmissionOutcome([], 0);
         }
 
         var studentIds = activeAttempts.Select(entry => entry.Attempt.StudentId).Distinct().ToList();
@@ -400,7 +427,7 @@ public sealed class AttemptService(
             .ToDictionaryAsync(accommodation => accommodation.StudentId, accommodation => accommodation.ExtraTimePercent, cancellationToken);
 
         var now = clock.GetUtcNow();
-        var submitted = 0;
+        var submitted = new List<SubmitAttemptOutcomeDto>();
         var failed = 0;
         foreach (var entry in activeAttempts)
         {
@@ -415,7 +442,7 @@ public sealed class AttemptService(
                 entry.Attempt, deadline, "ExamAttemptAutoSubmitted", $"Time ran out at {deadline:u}.", cancellationToken);
             if (completed.Succeeded)
             {
-                submitted++;
+                submitted.Add(completed.Value);
             }
             else
             {

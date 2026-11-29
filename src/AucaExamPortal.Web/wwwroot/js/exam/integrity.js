@@ -21,6 +21,9 @@ export function initIntegrity() {
 
     const noticeBanner = document.getElementById("exam-integrity-notice");
 
+    // Must match IntegrityEventType on the server.
+    const EventType = { TabSwitched: 1, FullscreenExited: 2, CopyPasteAttempted: 3 };
+
     function showNotice(message) {
         if (!noticeBanner) {
             return;
@@ -59,13 +62,13 @@ export function initIntegrity() {
             event.preventDefault();
             const action = event.type;
             showNotice("Copying and pasting is disabled for this exam. This action has been noted for invigilator review.");
-            sendIntegrityFlag(3, `${action} attempted on exam content`);
+            sendIntegrityFlag(EventType.CopyPasteAttempted, `Tried to ${action} exam content.`);
         };
 
         const preventContextMenu = (event) => {
             event.preventDefault();
-            showNotice("Context menu is disabled for this exam. This action has been noted for invigilator review.");
-            sendIntegrityFlag(3, "Context menu attempted");
+            showNotice("The right click menu is turned off for this exam. This has been noted for invigilator review.");
+            sendIntegrityFlag(EventType.CopyPasteAttempted, "Opened the right click menu.");
         };
 
         container.addEventListener("copy", preventCopyPaste);
@@ -87,15 +90,15 @@ export function initIntegrity() {
                 hiddenAt = null;
                 switchCount++;
 
-                let details = `Switched away from exam window for ${durationSeconds} seconds (switch #${switchCount})`;
+                let details = `Left the exam for ${durationSeconds} seconds. Switch ${switchCount}.`;
                 if (maxTabSwitches !== null && switchCount > maxTabSwitches) {
-                    details += ` - exceeded limit of ${maxTabSwitches}`;
+                    details += ` Over the limit of ${maxTabSwitches}.`;
                     showNotice(`You have switched away from the exam ${switchCount} times. This has been flagged for invigilator review.`);
                 } else {
                     showNotice("Window switch recorded for invigilator review.");
                 }
 
-                sendIntegrityFlag(1, details);
+                sendIntegrityFlag(EventType.TabSwitched, details);
             }
         };
 
@@ -118,8 +121,8 @@ export function initIntegrity() {
                 if (fullscreenBtn) {
                     fullscreenBtn.classList.remove("d-none");
                 }
-                showNotice("This exam requires fullscreen mode. Please return to fullscreen.");
-                sendIntegrityFlag(2, "Student exited fullscreen mode");
+                showNotice("This exam runs in full screen. Select Enter full screen to continue.");
+                sendIntegrityFlag(EventType.FullscreenExited, "Left full screen.");
             } else if (fullscreenBtn) {
                 fullscreenBtn.classList.add("d-none");
             }
@@ -142,6 +145,12 @@ export function initIntegrity() {
 
         document.addEventListener("fullscreenchange", checkFullscreen);
         document.addEventListener("webkitfullscreenchange", checkFullscreen);
+
+        // Browsers only allow full screen after a click, so show the button from the start.
+        if (!document.fullscreenElement && fullscreenBtn) {
+            fullscreenBtn.classList.remove("d-none");
+            showNotice("This exam runs in full screen. Select Enter full screen to start.");
+        }
     }
 }
 

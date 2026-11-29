@@ -3,11 +3,11 @@ using AucaExamPortal.Domain.QuestionBank;
 
 namespace AucaExamPortal.Application.Exams;
 
-public sealed record ExamRowDto(int Id, int ExamSessionId, string Title, DateTimeOffset? PublishedAt);
+public sealed record ExamRowDto(int Id, int ExamSessionId, string Title, DateTimeOffset? PublishedAt, string? SessionName = null);
 public sealed record SelectionRuleRequest(string Topic, QuestionDifficulty Difficulty, int Count, decimal QuestionMarks, QuestionType? Type);
 public sealed record SelectionRuleDto(int Id, SelectionRuleRequest Rule);
 public sealed record ExamSectionDto(int Id, string Title, IReadOnlyList<SelectionRuleDto> Rules, IReadOnlyList<int> QuestionIds);
-public sealed record ExamDetailsDto(int Id, int ExamSessionId, int CourseId, string Title, DateTimeOffset? PublishedAt, IReadOnlyList<ExamSectionDto> Sections);
+public sealed record ExamDetailsDto(int Id, int ExamSessionId, int CourseId, string Title, DateTimeOffset? PublishedAt, IReadOnlyList<ExamSectionDto> Sections, string? SessionName = null);
 public sealed record PublishedQuestionPool(int Count, IReadOnlyList<ApprovedQuestionDto> Questions);
 public sealed record PublishedSection(string Title, IReadOnlyList<ApprovedQuestionDto> FixedQuestions, IReadOnlyList<PublishedQuestionPool> Pools);
 public sealed record PublishedExamContent(IReadOnlyList<PublishedSection> Sections);

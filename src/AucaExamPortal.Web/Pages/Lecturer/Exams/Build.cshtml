@@ -8,10 +8,16 @@
 {
     <form method="post" asp-page-handler="Publish"><button type="submit" class="btn btn-primary">Publish exam</button></form>
 }
-else { <span class="status-pill status-pill--ok">Published @KigaliTime.Format(Model.Exam.PublishedAt!.Value)</span> }
+else
+{
+    <div class="page-header__actions">
+        <span class="status-pill status-pill--ok">Published @KigaliTime.Format(Model.Exam.PublishedAt!.Value)</span>
+        <form method="post" asp-page-handler="Unpublish"><button type="submit" class="btn btn-outline-primary">Move back to draft</button></form>
+    </div>
+}
 </div>
 <partial name="_FormErrors" />
-<p>Session @Model.Exam.ExamSessionId. Published exams preserve approved question content and cannot be edited.</p>
+<p>@Model.Exam.SessionName. A published exam is locked. Move it back to draft to change it before the session starts.</p>
 @if (Model.Exam.Sections.Count == 0) { <div class="empty-state"><p>No sections yet. Add a section, then choose approved questions or selection rules.</p></div> }
 @foreach (var examSection in Model.Exam.Sections)
 {
@@ -23,13 +29,13 @@ else { <span class="status-pill status-pill--ok">Published @KigaliTime.Format(Mo
             @foreach (var questionId in examSection.QuestionIds)
             {
                 var question = Model.Questions.FirstOrDefault(q => q.Id == questionId);
-                <tr><td>Question @questionId</td><td>@(question?.Content.Text ?? "Question content preserved at publication")</td><td>
+                <tr><td>Chosen question</td><td>@(question?.Content.Text ?? "This question was edited after publication. The published wording is kept for students.")</td><td>
                 @if (editable) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="sectionId" value="@examSection.Id" /><input type="hidden" name="entryType" value="question" /><input type="hidden" name="entryId" value="@questionId" /><button class="btn btn-link btn-inline" type="submit">Remove question</button></form> }
                 </td></tr>
             }
             @foreach (var selection in examSection.Rules)
             {
-                <tr><td>Random selection</td><td>@selection.Rule.Count questions, @selection.Rule.Topic, @selection.Rule.Difficulty, @selection.Rule.QuestionMarks marks each, @(selection.Rule.Type?.ToString() ?? "any type")</td><td>
+                <tr><td>Random selection</td><td>@selection.Rule.Count questions, @selection.Rule.Topic, @selection.Rule.Difficulty, @selection.Rule.QuestionMarks marks each, @(selection.Rule.Type is { } type ? QuestionNames.Type(type) : "any type")</td><td>
                 @if (editable) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="sectionId" value="@examSection.Id" /><input type="hidden" name="entryType" value="rule" /><input type="hidden" name="entryId" value="@selection.Id" /><button class="btn btn-link btn-inline" type="submit">Remove rule</button></form> }
                 </td></tr>
             }
@@ -55,7 +61,7 @@ else { <span class="status-pill status-pill--ok">Published @KigaliTime.Format(Mo
         <div><h2>Add approved question</h2>
             <form method="post" asp-page-handler="Question">
                 <div class="field"><label for="question-section">Section</label><select name="Input.SectionId" id="question-section" class="form-select">@foreach (var examSection in Model.Exam.Sections) { <option value="@examSection.Id">@examSection.Title</option> }</select></div>
-                <div class="field"><label asp-for="Input.QuestionId">Question</label><select asp-for="Input.QuestionId" class="form-select"><option value="">Choose a question</option>@foreach (var question in Model.Questions) { <option value="@question.Id">@question.Content.Text (@question.Content.Marks marks)</option> }</select></div>
+                <div class="field"><label asp-for="Input.QuestionId">Question</label><select asp-for="Input.QuestionId" class="form-select"><option value="">Choose a question</option>@foreach (var question in Model.AvailableQuestions) { <option value="@question.Id">@question.Content.Text (@question.Content.Marks marks)</option> }</select></div>
                 <button class="btn btn-outline-primary" type="submit">Add question</button>
             </form>
         </div>

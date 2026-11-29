@@ -257,7 +257,7 @@ public sealed class AttemptServiceTests : IDisposable
 
         var attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
         Assert.Equal(AttemptStatus.InProgress, attemptInDb.Status);
-        Assert.Equal(1, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
+        Assert.Single((await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
 
         attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, attemptInDb.Status);
@@ -278,7 +278,7 @@ public sealed class AttemptServiceTests : IDisposable
             CancellationToken.None);
 
         Assert.False(unauthorizedSave.Succeeded);
-        Assert.Contains("only save answers to your own exam attempt", unauthorizedSave.Error);
+        Assert.Contains("not available", unauthorizedSave.Error);
     }
 
     [Fact]
@@ -337,7 +337,7 @@ public sealed class AttemptServiceTests : IDisposable
         await _world.Database.Context.SaveChangesAsync();
 
         _world.Clock.Now = NineAm.AddMinutes(60);
-        Assert.Equal(1, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
+        Assert.Single((await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
 
         var bobAttempt = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == bobStart.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, bobAttempt.Status);
@@ -346,9 +346,9 @@ public sealed class AttemptServiceTests : IDisposable
             (await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == aliceStart.Value.AttemptId)).Status);
 
         _world.Clock.Now = NineAm.AddMinutes(99);
-        Assert.Equal(0, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
+        Assert.Empty((await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
         _world.Clock.Now = NineAm.AddMinutes(100);
-        Assert.Equal(1, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
+        Assert.Single((await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
 
         var expiredAlice = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == aliceStart.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, expiredAlice.Status);
@@ -388,7 +388,7 @@ public sealed class AttemptServiceTests : IDisposable
             CancellationToken.None);
 
         Assert.False(unauthorizedSubmit.Succeeded);
-        Assert.Contains("only submit your own exam attempt", unauthorizedSubmit.Error);
+        Assert.Contains("not available", unauthorizedSubmit.Error);
     }
 
     [Fact]

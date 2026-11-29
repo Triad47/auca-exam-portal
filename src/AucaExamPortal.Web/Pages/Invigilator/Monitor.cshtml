@@ -2,6 +2,7 @@
 @model AucaExamPortal.Web.Pages.Invigilator.MonitorModel
 @using AucaExamPortal.Application
 @using AucaExamPortal.Domain.Attempts
+@using AucaExamPortal.Application.Integrity
 @{
     ViewData["Title"] = Model.Overview is not null
         ? $"Monitoring: {Model.Overview.CourseCode} {Model.Overview.ExamTitle}"
@@ -47,14 +48,16 @@ else if (Model.Overview is not null)
             <div class="monitor-announce">
                 <div class="field">
                     <label for="announce-text">Message to all students</label>
-                    <input type="text" id="announce-text" class="form-control" maxlength="250"
-                           placeholder="e.g. 15 minutes remaining." />
+                    <input type="text" id="announce-text" class="form-control" maxlength="@ExamMonitoringService.MaxMessageLength" />
                 </div>
                 <div class="form-actions">
                     <button type="button" id="btn-announce" class="btn btn-primary">Send announcement</button>
                 </div>
             </div>
         </section>
+
+<partial name="_FormErrors" />
+        <p id="monitor-error" class="form-error" role="alert" hidden></p>
 
         <section aria-labelledby="students-heading">
             <h2 id="students-heading">Students (@Model.Overview.Students.Count)</h2>
@@ -83,7 +86,8 @@ else if (Model.Overview is not null)
                             {
                                 <tr id="student-row-@student.AttemptId"
                                     data-attempt-id="@student.AttemptId"
-                                    data-student-id="@student.StudentId">
+                                    data-student-id="@student.StudentId"
+                                    data-student-name="@student.FullName">
                                     <td data-label="Student">
                                         <span class="monitor-name">@student.FullName</span>
                                         @if (!string.IsNullOrWhiteSpace(student.StudentNumber))
@@ -96,7 +100,7 @@ else if (Model.Overview is not null)
                                             @StatusLabel(student.Status, student.IsActive)
                                         </span>
                                     </td>
-                                    <td data-label="Time left" class="monitor-timer" data-ends-at="@student.EndsAt?.ToString("O")">
+                                    <td data-label="Time left" class="monitor-timer" data-ends-at="@(student.IsActive ? student.EndsAt?.ToString("O") : null)">
                                         @if (student.RemainingSeconds.HasValue && student.IsActive)
                                         {
                                             <span>@FormatRemaining(student.RemainingSeconds.Value)</span>
@@ -142,6 +146,30 @@ else if (Model.Overview is not null)
                         </tbody>
                     </table>
                 </div>
+
+                <section id="student-action" class="monitor-action" aria-labelledby="student-action-heading" hidden>
+                    <h3 id="student-action-heading"></h3>
+                    <p id="student-action-hint" class="hint"></p>
+                    <form id="student-action-form" novalidate>
+                        <div class="field" data-action-field="message">
+                            <label for="action-message">Message to the student</label>
+                            <input type="text" id="action-message" class="form-control" maxlength="@ExamMonitoringService.MaxMessageLength" />
+                        </div>
+                        <div class="field" data-action-field="minutes">
+                            <label for="action-minutes">Minutes to add</label>
+                            <input type="number" id="action-minutes" class="form-control field--short" min="1" max="@ExamMonitoringService.MaxExtraMinutes" step="1" />
+                        </div>
+                        <div class="field" data-action-field="reason">
+                            <label for="action-reason">Reason</label>
+                            <input type="text" id="action-reason" class="form-control" maxlength="@ExamMonitoringService.MaxReasonLength" />
+                        </div>
+                        <p id="student-action-error" class="form-error" role="alert" hidden></p>
+                        <div class="form-actions">
+                            <button type="submit" id="student-action-submit" class="btn btn-primary"></button>
+                            <button type="button" id="student-action-cancel" class="btn btn-link">Cancel</button>
+                        </div>
+                    </form>
+                </section>
             }
         </section>
 
@@ -161,6 +189,7 @@ else if (Model.Overview is not null)
                             <th scope="col">Student</th>
                             <th scope="col">Event</th>
                             <th scope="col">Details</th>
+                            <th scope="col">Review</th>
                         </tr>
                     </thead>
                     <tbody id="flags-tbody">
@@ -168,9 +197,24 @@ else if (Model.Overview is not null)
                         {
                             <tr>
                                 <td data-label="Time" class="nowrap">@KigaliTime.FormatTime(flag.Timestamp)</td>
-                                <td data-label="Student">@flag.StudentId</td>
-                                <td data-label="Event">@flag.EventType</td>
+                                <td data-label="Student">@flag.StudentName</td>
+                                <td data-label="Event">@IntegrityNames.Event(flag.EventType)</td>
                                 <td data-label="Details">@flag.Details</td>
+                                <td data-label="Review">
+                                    @if (flag.Reviewed)
+                                    {
+                                        <span>Reviewed@(string.IsNullOrWhiteSpace(flag.ReviewNotes) ? "" : $": {flag.ReviewNotes}")</span>
+                                    }
+                                    else if (flag.EventType != AucaExamPortal.Domain.Integrity.IntegrityEventType.InvigilatorWarning)
+                                    {
+                                        <form method="post" asp-page-handler="Review" asp-route-id="@Model.Overview.ExamSessionId" class="monitor-review">
+                                            <input type="hidden" name="eventId" value="@flag.Id" />
+                                            <label class="visually-hidden" for="review-notes-@flag.Id">Review note</label>
+                                            <input type="text" name="notes" id="review-notes-@flag.Id" class="form-control" maxlength="1000" placeholder="Optional note" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">Mark reviewed</button>
+                                        </form>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>

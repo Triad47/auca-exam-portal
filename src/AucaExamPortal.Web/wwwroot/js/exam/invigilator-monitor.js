@@ -1,5 +1,5 @@
 // Live invigilator monitor: connects to ExamMonitoringHub and handles all invigilator actions.
-// No console.log. All fetch failures are shown in plain words to the user.
+// Every failure is shown in plain words on the page.
 
 const container = document.querySelector(".monitor-room");
 if (container) {
@@ -65,14 +65,6 @@ if (container) {
         }
     });
 
-    connection.on("StudentWarned", ({ attemptId, message }) => {
-        const row = document.getElementById(`student-row-${attemptId}`);
-        if (row) {
-            flashRow(row, "monitor-flash--warning");
-        }
-        showNotice(`Warning sent to student (attempt ${attemptId}): ${message}`);
-    });
-
     connection.on("StudentTimeExtended", ({ attemptId, totalExtraMinutes, newEndsAt }) => {
         const row = document.getElementById(`student-row-${attemptId}`);
         if (row) {
@@ -82,7 +74,7 @@ if (container) {
             }
             flashRow(row, "monitor-flash--info");
         }
-        showNotice(`Time extended for attempt ${attemptId}. Total extra time: ${totalExtraMinutes} minutes.`);
+        showNotice(`Time extended for ${studentName(attemptId)}. Total extra time: ${totalExtraMinutes} minutes.`);
     });
 
     function markStudentSubmitted({ attemptId, reference }) {
@@ -104,7 +96,7 @@ if (container) {
             }
             flashRow(row, "monitor-flash--info");
         }
-        showNotice(`Attempt ${attemptId} submitted. Reference: ${reference}`);
+        showNotice(`${studentName(attemptId)} submitted. Reference: ${reference}`);
     }
 
     connection.on("StudentForceSubmitted", markStudentSubmitted);
@@ -116,7 +108,7 @@ if (container) {
 
     connection.on("IntegrityFlag", (flag) => {
         prependFlagRow(flag);
-        const row = document.querySelector(`[data-attempt-id='${flag.attemptId}']`);
+        const row = document.getElementById(`student-row-${flag.attemptId}`);
         if (row) {
             const flagCell = row.querySelector(".monitor-flags");
             if (flagCell) {
@@ -152,48 +144,121 @@ if (container) {
 
     // ---- Invigilator actions ----
 
-    document.addEventListener("click", (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) {
-            return;
-        }
+    const panel = document.getElementById("student-action");
+    const panelForm = document.getElementById("student-action-form");
+    const panelHeading = document.getElementById("student-action-heading");
+    const panelHint = document.getElementById("student-action-hint");
+    const panelError = document.getElementById("student-action-error");
+    const panelSubmit = document.getElementById("student-action-submit");
+    const actions = {
+        warn: {
+            heading: (name) => `Send a warning to ${name}`,
+            hint: "The student sees this message at once. It is also recorded as a flag.",
+            submit: "Send warning",
+            fields: ["message"],
+        },
+        extend: {
+            heading: (name) => `Give ${name} extra time`,
+            hint: "The minutes are added to this student's deadline only.",
+            submit: "Add time",
+            fields: ["minutes", "reason"],
+        },
+        force: {
+            heading: (name) => `Force submit the exam for ${name}`,
+            hint: "The exam is submitted now with the answers already saved. This cannot be undone.",
+            submit: "Force submit exam",
+            fields: ["reason"],
+        },
+    };
+    let current = null;
 
-        const button = target.closest(".monitor-btn-warn, .monitor-btn-extend, .monitor-btn-force-submit");
-        if (!button) {
+    function openPanel(kind, attemptId) {
+        const action = actions[kind];
+        current = { kind, attemptId };
+        panelForm.reset();
+        panelHeading.textContent = action.heading(studentName(attemptId));
+        panelHint.textContent = action.hint;
+        panelSubmit.textContent = action.submit;
+        panelSubmit.className = kind === "force" ? "btn btn-danger" : "btn btn-primary";
+        panelForm.querySelectorAll("[data-action-field]").forEach((field) => {
+            field.hidden = !action.fields.includes(field.dataset.actionField);
+        });
+        hidePanelError();
+        panel.hidden = false;
+        panel.querySelector(`[data-action-field='${action.fields[0]}'] input`).focus();
+    }
+
+    function closePanel() {
+        panel.hidden = true;
+        current = null;
+    }
+
+    function showPanelError(message) {
+        panelError.textContent = message;
+        panelError.hidden = false;
+    }
+
+    function hidePanelError() {
+        panelError.textContent = "";
+        panelError.hidden = true;
+    }
+
+    document.addEventListener("click", (event) => {
+        const button = event.target instanceof Element
+            ? event.target.closest(".monitor-btn-warn, .monitor-btn-extend, .monitor-btn-force-submit")
+            : null;
+        if (!button || !panel) {
             return;
         }
 
         const attemptId = parseInt(button.dataset.attemptId || "0", 10);
-        if (button.classList.contains("monitor-btn-warn")) {
-            const message = window.prompt("Warning message to send to the student:");
-            if (message && message.trim()) {
-                connection.invoke("WarnStudent", sessionId, attemptId, message.trim())
-                    .catch((err) => showError(`Could not send warning: ${err.message}`));
-            }
-        } else if (button.classList.contains("monitor-btn-extend")) {
-            const minutesRaw = window.prompt("Minutes to add (e.g. 10):");
-            if (!minutesRaw) {
-                return;
-            }
-            const minutes = parseInt(minutesRaw, 10);
-            if (!minutes || minutes < 1) {
-                showError("Enter a whole number of minutes (at least 1).");
-                return;
-            }
-            const reason = window.prompt("Reason for the extra time:");
-            if (reason && reason.trim()) {
-                connection.invoke("ExtendStudentTime", sessionId, attemptId, minutes, reason.trim())
-                    .catch((err) => showError(`Could not extend time: ${err.message}`));
-            }
-        } else if (button.classList.contains("monitor-btn-force-submit")) {
-            const reason = window.prompt("Reason for force submitting this student's exam:");
-            if (reason && reason.trim()) {
-                if (window.confirm(`Force submit attempt ${attemptId}? This cannot be undone.`)) {
-                    connection.invoke("ForceSubmitStudent", sessionId, attemptId, reason.trim())
-                        .catch((err) => showError(`Could not force submit: ${err.message}`));
-                }
-            }
+        const kind = button.classList.contains("monitor-btn-warn") ? "warn"
+            : button.classList.contains("monitor-btn-extend") ? "extend" : "force";
+        openPanel(kind, attemptId);
+    });
+
+    document.getElementById("student-action-cancel")?.addEventListener("click", closePanel);
+
+    panelForm?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!current) {
+            return;
         }
+
+        const message = document.getElementById("action-message").value.trim();
+        const minutes = parseInt(document.getElementById("action-minutes").value, 10);
+        const reason = document.getElementById("action-reason").value.trim();
+        let call;
+        if (current.kind === "warn") {
+            if (!message) {
+                showPanelError("Enter the message to send to the student.");
+                return;
+            }
+            call = connection.invoke("WarnStudent", sessionId, current.attemptId, message);
+        } else if (current.kind === "extend") {
+            if (!Number.isInteger(minutes) || minutes < 1) {
+                showPanelError("Enter a whole number of minutes, 1 or more.");
+                return;
+            }
+            if (!reason) {
+                showPanelError("Enter the reason for the extra time.");
+                return;
+            }
+            call = connection.invoke("ExtendStudentTime", sessionId, current.attemptId, minutes, reason);
+        } else {
+            if (!reason) {
+                showPanelError("Enter the reason for submitting this exam.");
+                return;
+            }
+            call = connection.invoke("ForceSubmitStudent", sessionId, current.attemptId, reason);
+        }
+
+        panelSubmit.disabled = true;
+        call.then(closePanel)
+            .catch((err) => showPanelError(serverMessage(err)))
+            .finally(() => {
+                panelSubmit.disabled = false;
+            });
     });
 
     document.getElementById("btn-announce")?.addEventListener("click", () => {
@@ -209,7 +274,7 @@ if (container) {
                     input.value = "";
                 }
             })
-            .catch((err) => showError(`Could not send announcement: ${err.message}`));
+            .catch((err) => showError(serverMessage(err)));
     });
 
     // ---- Helpers ----
@@ -224,8 +289,27 @@ if (container) {
         setTimeout(() => banner.classList.add("d-none"), 6000);
     }
 
+    // Errors stay on screen until the next action, unlike notices, so they are not missed.
     function showError(message) {
-        showNotice(`Not sent. ${message}`);
+        const box = document.getElementById("monitor-error");
+        if (box) {
+            box.textContent = message;
+            box.hidden = false;
+        }
+    }
+
+    // SignalR prefixes server messages with technical text. Show only the sentence the service wrote.
+    function serverMessage(err) {
+        const text = err && err.message ? err.message : "";
+        const marker = "HubException: ";
+        return text.includes(marker)
+            ? text.substring(text.indexOf(marker) + marker.length)
+            : "The live connection failed. Check your network, then try again.";
+    }
+
+    function studentName(attemptId) {
+        const row = document.getElementById(`student-row-${attemptId}`);
+        return row && row.dataset.studentName ? row.dataset.studentName : "the student";
     }
 
     function flashRow(row, cls) {
@@ -252,9 +336,10 @@ if (container) {
             : "";
         [
             ["Time", time],
-            ["Student", String(flag.studentId || `Attempt ${flag.attemptId}`)],
+            ["Student", studentName(flag.attemptId)],
             ["Event", String(flag.eventType || "")],
             ["Details", String(flag.details || "")],
+            ["Review", flag.eventType === "Invigilator warning" ? "" : "Reload the page to review"],
         ].forEach(([label, value]) => {
             const cell = document.createElement("td");
             cell.dataset.label = label;
@@ -268,8 +353,8 @@ if (container) {
 
     connection.start()
         .then(() => connection.invoke("JoinSession", sessionId))
-        .catch((err) => showError(`Could not connect to live monitor: ${err.message}`));
+        .catch(() => showError("The live monitor could not connect. Reload the page to try again."));
 
     connection.onreconnected(() => connection.invoke("JoinSession", sessionId)
-        .catch((err) => showError(`Could not reconnect to live monitor: ${err.message}`)));
+        .catch(() => showError("The live monitor lost its connection. Reload the page to try again.")));
 }

@@ -17,8 +17,8 @@ public sealed class GradingServiceTests : IDisposable
         _world.SignInAs(_world.Alice);
         var paper = (await _world.Papers().GetOrCreateAsync(exam.SessionId, CancellationToken.None)).Value;
         var answers = CorrectAnswers(paper);
-        Assert.True((await _world.Grading().SubmitAsync(paper.Id, answers, CancellationToken.None)).Succeeded);
-        Assert.True((await _world.Grading().SubmitAsync(paper.Id, [], CancellationToken.None)).Succeeded);
+        Assert.True((await _world.Grading().SubmitAttemptAsync(paper.Id, answers, CancellationToken.None)).Succeeded);
+        Assert.True((await _world.Grading().SubmitAttemptAsync(paper.Id, [], CancellationToken.None)).Succeeded);
         _world.SignInAs(_world.Lecturer);
         var grades = (await _world.Grading().GetAsync(paper.Id, CancellationToken.None))!;
         Assert.Equal(24m, grades.Questions.Where(q => q.Type != QuestionType.Essay).Sum(q => q.Score));
@@ -41,7 +41,7 @@ public sealed class GradingServiceTests : IDisposable
         Assert.Empty(await _world.Results().ListPublishedForCurrentStudentAsync(CancellationToken.None));
         _world.SignInAs(_world.Bob);
         var bobsPaper = (await _world.Papers().GetOrCreateAsync(exam.SessionId, CancellationToken.None)).Value;
-        await _world.Grading().SubmitAsync(bobsPaper.Id, [], CancellationToken.None);
+        await _world.Grading().SubmitAttemptAsync(bobsPaper.Id, [], CancellationToken.None);
         _world.SignInAs(_world.Lecturer);
         Assert.True((await _world.Grading().FinalizeAsync(bobsPaper.Id, CancellationToken.None)).Succeeded);
         _world.SignInAs(_world.Officer);
@@ -51,21 +51,21 @@ public sealed class GradingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SubmitAsync_AnotherStudentPaper_IsRejected()
+    public async Task GradingMethods_Student_CannotReadOrRecordSubmission()
     {
         var paper = await CreatePaperAsync(QuestionType.Numeric);
+        await _world.Grading().SubmitAttemptAsync(paper.Id, [], CancellationToken.None);
         _world.SignInAs(_world.Bob);
-        Assert.False((await _world.Grading().SubmitAsync(paper.Id, [], CancellationToken.None)).Succeeded);
         Assert.Null(await _world.Grading().GetAsync(paper.Id, CancellationToken.None));
         Assert.False((await _world.Grading().FinalizeAsync(paper.Id, CancellationToken.None)).Succeeded);
-        Assert.Empty(await _world.Database.Context.GradingSubmissions.ToListAsync());
+        Assert.Empty(await _world.Database.Context.ResultEntries.ToListAsync());
     }
 
     [Fact]
     public async Task GradingMethods_OtherLecturer_CannotReadOrChangeSubmission()
     {
         var paper = await CreatePaperAsync(QuestionType.Essay);
-        await _world.Grading().SubmitAsync(paper.Id, CorrectAnswers(paper), CancellationToken.None);
+        await _world.Grading().SubmitAttemptAsync(paper.Id, CorrectAnswers(paper), CancellationToken.None);
         _world.SignInAs(_world.OtherLecturer);
         Assert.Null(await _world.Grading().GetAsync(paper.Id, CancellationToken.None));
         Assert.Empty((await _world.Grading().ListAsync(1, CancellationToken.None)).Items);
@@ -74,15 +74,15 @@ public sealed class GradingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SubmitAsync_ForeignOrDuplicateIds_IsRejected()
+    public async Task SubmitAttemptAsync_ForeignOrDuplicateIds_IsRejected()
     {
         var paper = await CreatePaperAsync(QuestionType.MultipleChoice);
         var question = paper.Sections.Single().Questions.Single();
         var answer = new PaperAnswerDto(question.Id, [question.Options[0].Id], null);
-        Assert.False((await _world.Grading().SubmitAsync(paper.Id, [answer, answer], CancellationToken.None)).Succeeded);
-        Assert.False((await _world.Grading().SubmitAsync(paper.Id, [answer with { QuestionId = Guid.NewGuid() }], CancellationToken.None)).Succeeded);
-        Assert.False((await _world.Grading().SubmitAsync(paper.Id, [answer with { OptionIds = [Guid.NewGuid()] }], CancellationToken.None)).Succeeded);
-        Assert.False((await _world.Grading().SubmitAsync(paper.Id, [answer with { OptionIds = [question.Options[0].Id, question.Options[0].Id] }], CancellationToken.None)).Succeeded);
+        Assert.False((await _world.Grading().SubmitAttemptAsync(paper.Id, [answer, answer], CancellationToken.None)).Succeeded);
+        Assert.False((await _world.Grading().SubmitAttemptAsync(paper.Id, [answer with { QuestionId = Guid.NewGuid() }], CancellationToken.None)).Succeeded);
+        Assert.False((await _world.Grading().SubmitAttemptAsync(paper.Id, [answer with { OptionIds = [Guid.NewGuid()] }], CancellationToken.None)).Succeeded);
+        Assert.False((await _world.Grading().SubmitAttemptAsync(paper.Id, [answer with { OptionIds = [question.Options[0].Id, question.Options[0].Id] }], CancellationToken.None)).Succeeded);
         Assert.Empty(await _world.Database.Context.GradingSubmissions.ToListAsync());
     }
 
@@ -90,7 +90,7 @@ public sealed class GradingServiceTests : IDisposable
     public async Task GradeEssayAsync_InvalidRubricScores_AreRejected()
     {
         var paper = await CreatePaperAsync(QuestionType.Essay);
-        await _world.Grading().SubmitAsync(paper.Id, CorrectAnswers(paper), CancellationToken.None);
+        await _world.Grading().SubmitAttemptAsync(paper.Id, CorrectAnswers(paper), CancellationToken.None);
         _world.SignInAs(_world.Lecturer);
         var questionId = paper.Sections.Single().Questions.Single().Id;
         Assert.False((await _world.Grading().GradeEssayAsync(paper.Id, questionId, [new(0, 3m), new(1, 0m)], null, CancellationToken.None)).Succeeded);
@@ -105,7 +105,7 @@ public sealed class GradingServiceTests : IDisposable
     public async Task FinalizeAsync_ResultsRejectsEnrollment_DoesNotMarkSubmissionRecorded()
     {
         var paper = await CreatePaperAsync(QuestionType.Numeric);
-        await _world.Grading().SubmitAsync(paper.Id, [], CancellationToken.None);
+        await _world.Grading().SubmitAttemptAsync(paper.Id, [], CancellationToken.None);
         var enrollment = _world.Programming.Enrollments.Single(e => e.StudentId == _world.Alice.Id);
         _world.Programming.Enrollments.Remove(enrollment);
         await _world.Database.Context.SaveChangesAsync();
@@ -142,7 +142,7 @@ public sealed class GradingServiceTests : IDisposable
     public async Task GradeEssayAsync_ZeroAndMaximumScores_AreAcceptedAndExtraPrecisionIsRejected()
     {
         var paper = await CreatePaperAsync(QuestionType.Essay);
-        await _world.Grading().SubmitAsync(paper.Id, CorrectAnswers(paper), CancellationToken.None);
+        await _world.Grading().SubmitAttemptAsync(paper.Id, CorrectAnswers(paper), CancellationToken.None);
         _world.SignInAs(_world.Lecturer);
         var questionId = paper.Sections.Single().Questions.Single().Id;
         Assert.True((await _world.Grading().GradeEssayAsync(paper.Id, questionId, [new(0, 0m), new(1, 0m)], null, CancellationToken.None)).Succeeded);

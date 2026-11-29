@@ -1,9 +1,12 @@
 using AucaExamPortal.Application.Attempts;
+using AucaExamPortal.Web.Hubs;
+using Microsoft.AspNetCore.SignalR;
 
 namespace AucaExamPortal.Web;
 
 internal sealed class ExpiredAttemptWorker(
     IServiceScopeFactory scopeFactory,
+    IHubContext<ExamMonitoringHub> hub,
     TimeProvider clock,
     ILogger<ExpiredAttemptWorker> logger) : BackgroundService
 {
@@ -27,6 +30,14 @@ internal sealed class ExpiredAttemptWorker(
         {
             using var scope = scopeFactory.CreateScope();
             var outcome = await scope.ServiceProvider.GetRequiredService<AttemptService>().SubmitExpiredAttemptsAsync(stoppingToken);
+            foreach (var submitted in outcome.Submitted)
+            {
+                // Both the invigilators' monitor and the student's open exam room learn the time is over.
+                var message = new { attemptId = submitted.AttemptId, reference = submitted.SubmissionReference, submittedAt = submitted.SubmittedAt };
+                await hub.Clients.Group(ExamMonitoringHub.SessionGroup(submitted.ExamSessionId)).SendAsync("StudentSubmitted", message, stoppingToken);
+                await hub.Clients.Group(ExamMonitoringHub.StudentGroup(submitted.AttemptId)).SendAsync("ForceSubmitted", message, stoppingToken);
+            }
+
             if (outcome.Failed > 0)
             {
                 logger.LogWarning("{Failed} expired attempts could not be submitted and will be retried", outcome.Failed);

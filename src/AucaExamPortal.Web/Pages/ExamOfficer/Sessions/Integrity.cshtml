@@ -1,0 +1,50 @@
+@page "{id:int}"
+@model IntegrityModel
+@{
+    ViewData["Title"] = "Integrity settings";
+}
+
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Details" asp-route-id="@Model.Session.Id">@Model.Session.CourseCode @Model.Session.Title</a></p>
+    <h1>Integrity settings</h1>
+    <p class="lead-text">Everything the exam room notices is recorded as a flag for the invigilator. Nothing fails or blocks a student automatically.</p>
+
+    @if (Model.Policy.IsLocked)
+    {
+        <dl class="facts">
+            <dt>Level</dt>
+            <dd>@IntegrityNames.Level(Model.Policy.PresetLevel)</dd>
+            <dt>Allowed network</dt>
+            <dd>@(Model.Policy.AllowedIpRange ?? "Any network")</dd>
+        </dl>
+        <p class="hint">The session has started, so these settings are locked and every student sits under the same rules.</p>
+    }
+    else
+    {
+        <form method="post" novalidate>
+            <partial name="_FormErrors" />
+
+            <fieldset class="field">
+                <legend>Level</legend>
+                @foreach (var level in IntegrityModel.Levels)
+                {
+                    <div class="field--check">
+                        <input type="radio" class="form-check-input" asp-for="Input.PresetLevel" value="@level" id="level-@level" />
+                        <label for="level-@level">@IntegrityNames.Level(level)</label>
+                    </div>
+                }
+            </fieldset>
+
+            <div class="field">
+                <label asp-for="Input.AllowedIpRange">Allowed network (optional)</label>
+                <input asp-for="Input.AllowedIpRange" class="form-control field--medium" aria-describedby="network-hint" />
+                <p id="network-hint" class="hint">For example 10.20.0.0/16 for the campus network. Students who connect from elsewhere are flagged once. Leave empty to allow any network. Applies to medium and high.</p>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save integrity settings</button>
+                <a asp-page="Details" asp-route-id="@Model.Session.Id" class="btn btn-link">Cancel</a>
+            </div>
+        </form>
+    }
+</div>

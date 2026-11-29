@@ -59,6 +59,13 @@ Students see nothing until the exam officer publishes the session's results. Aft
 * Every way an attempt ends (the student submits, the server deadline passes, an invigilator forces it) marks the attempt submitted and hands the saved answers to grading in one database transaction. If grading rejects them, nothing is saved and the server tries again on its next round.
 * Background submission and invigilator actions have no signed in student, so they use the internal `GradingService.SubmitAttemptAsync` and `AttemptService.ForceSubmitAsync` / `ExtendTimeAsync`. These are `internal` so pages cannot call them.
 * The Integrity feature never writes attempt rows. `ExamMonitoringService` checks the invigilator is assigned to the session, then calls `AttemptService`.
+* The invigilator monitor reads attempts through `AttemptService.ListForSessionAsync`, which works out each deadline (session length, extra time and invigilator minutes) in the same place the server timer does, so the monitor and the timer always agree.
+* `IntegrityService.RecordEventAsync` accepts only what a browser can see: tab switches, leaving full screen and copy or paste. Network mismatches are found by the server (`CheckNetworkAsync`, once per attempt) and warnings come from invigilators, so a student cannot forge either.
+
+## Helpers other features use (Scheduling)
+
+* `ScheduleService.IsAssignedInvigilatorAsync(sessionId, userId)` answers whether someone invigilates a session. Use it instead of reading session tables.
+* `ScheduleService.GetSessionNamesAsync(sessionIds)` returns labels such as "SENG 2111 Final exam" for lists, so pages never show bare session numbers.
 
 ## Emails
 

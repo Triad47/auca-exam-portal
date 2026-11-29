@@ -90,5 +90,20 @@ public sealed class ExamServiceTests : IDisposable
         Assert.Empty((await _world.Exams().GetAsync(examId, CancellationToken.None))!.Sections.Single().Rules);
     }
 
+    [Fact]
+    public async Task UnpublishAsync_BeforeSessionStarts_ReturnsExamToDraftAndAfterStartIsRejected()
+    {
+        var (examId, sessionId) = await _world.AddPublishedExamAsync(QuestionType.MultipleChoice);
+
+        Assert.True((await _world.Exams().UnpublishAsync(examId, CancellationToken.None)).Succeeded);
+        Assert.Null((await _world.Exams().GetAsync(examId, CancellationToken.None))!.PublishedAt);
+        Assert.True((await _world.Exams().PublishAsync(examId, CancellationToken.None)).Succeeded);
+
+        _world.Clock.Now = TestWorld.Today.AddHours(1);
+        Assert.False((await _world.Exams().UnpublishAsync(examId, CancellationToken.None)).Succeeded);
+        Assert.NotNull((await _world.Exams().GetAsync(examId, CancellationToken.None))!.PublishedAt);
+        Assert.Equal(sessionId, (await _world.Exams().GetAsync(examId, CancellationToken.None))!.ExamSessionId);
+    }
+
     public void Dispose() => _world.Dispose();
 }

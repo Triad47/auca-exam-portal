@@ -5,7 +5,6 @@ using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.QuestionBank;
 using AucaExamPortal.Application.Scheduling;
 using AucaExamPortal.Domain.Exams;
-using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.Application.Exams;
@@ -43,15 +42,6 @@ public sealed class ExamPaperService(
             return Result<ExamPaperDto>.Success(ToStudentDto(paper.Id, examSessionId, snapshot));
         }
         finally { CreationLock.Release(); }
-    }
-
-    internal async Task<PaperForGradingDto?> GetForSubmissionAsync(Guid paperId, CancellationToken cancellationToken)
-    {
-        if (!currentUser.IsInRole(Roles.Student)) { return null; }
-        var paper = await db.ExamPapers.AsNoTracking().Where(p => p.Id == paperId && p.StudentId == currentUser.UserId)
-            .Select(p => new { p.Id, p.ExamSessionId, p.CourseId, p.StudentId, p.SnapshotJson }).SingleOrDefaultAsync(cancellationToken);
-        if (paper is null || await scheduling.GetForCurrentStudentAsync(paper.ExamSessionId, cancellationToken) is null) { return null; }
-        return new PaperForGradingDto(paper.Id, paper.ExamSessionId, paper.CourseId, paper.StudentId, Read(paper.SnapshotJson));
     }
 
     // For the Attempts feature, which already checked that the attempt belongs to this student and enforces

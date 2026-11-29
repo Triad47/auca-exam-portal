@@ -11,6 +11,9 @@ public sealed class BuildModel(ExamService exams) : PageModel
 {
     public ExamDetailsDto Exam { get; private set; } = null!;
     public IReadOnlyList<ApprovedQuestionDto> Questions { get; private set; } = [];
+
+    // Questions not yet in the exam, for the Add question list.
+    public IReadOnlyList<ApprovedQuestionDto> AvailableQuestions { get; private set; } = [];
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
@@ -22,7 +25,8 @@ public sealed class BuildModel(ExamService exams) : PageModel
         var available = await exams.ListQuestionsAsync(id, cancellationToken);
         if (!available.Succeeded) { return NotFound(); }
         var chosen = exam.Sections.SelectMany(section => section.QuestionIds).ToHashSet();
-        Questions = available.Value.Where(question => !chosen.Contains(question.Id)).ToList();
+        Questions = available.Value;
+        AvailableQuestions = available.Value.Where(question => !chosen.Contains(question.Id)).ToList();
         return Page();
     }
 
@@ -42,6 +46,10 @@ public sealed class BuildModel(ExamService exams) : PageModel
     public async Task<IActionResult> OnPostPublishAsync(int id, CancellationToken cancellationToken) =>
         await RespondAsync(id, await exams.PublishAsync(id, cancellationToken), cancellationToken,
             "Exam published. Students receive their papers when the session starts.");
+
+    public async Task<IActionResult> OnPostUnpublishAsync(int id, CancellationToken cancellationToken) =>
+        await RespondAsync(id, await exams.UnpublishAsync(id, cancellationToken), cancellationToken,
+            "Exam moved back to draft. Publish it again before the session starts.");
 
     private async Task<IActionResult> RespondAsync(int id, Result saved, CancellationToken cancellationToken, string message = "Exam saved.")
     {

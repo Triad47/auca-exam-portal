@@ -12,7 +12,7 @@ else
         <thead><tr><th scope="col">Exam</th><th scope="col">Session</th><th scope="col">Status</th></tr></thead>
         <tbody>@foreach (var exam in Model.Exams.Items)
         {
-            <tr><td><a asp-page="Build" asp-route-id="@exam.Id">@exam.Title</a></td><td>@exam.ExamSessionId</td><td>@(exam.PublishedAt.HasValue ? "Published" : "Draft")</td></tr>
+            <tr><td><a asp-page="Build" asp-route-id="@exam.Id">@exam.Title</a></td><td>@exam.SessionName</td><td>@(exam.PublishedAt.HasValue ? "Published" : "Draft")</td></tr>
         }</tbody>
     </table></div><partial name="_Pager" model="Model.Pager" />
 }

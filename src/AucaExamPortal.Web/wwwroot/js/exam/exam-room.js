@@ -25,6 +25,9 @@ export function initExamRoom() {
     const attemptId = parseInt(container.dataset.attemptId || "0", 10);
     const sessionToken = container.dataset.sessionToken || "";
     let remainingSeconds = parseInt(container.dataset.remainingSeconds || "0", 10);
+    // Counting down from a fixed end time, not by subtracting one each tick, keeps the clock right
+    // when the browser slows timers in a background tab.
+    let endsAtMs = Date.now() + remainingSeconds * 1000;
 
     const timerElement = document.getElementById("exam-timer");
     const autosaveElement = document.getElementById("exam-autosave");
@@ -38,6 +41,7 @@ export function initExamRoom() {
 
     let isSubmitting = false;
     let isSessionEnded = false;
+    let expiryHandled = false;
     const saveTimers = new Map();
     const retryTimers = new Map();
     const pendingSaves = new Map();
@@ -58,6 +62,8 @@ export function initExamRoom() {
 
     connection.on("TimeExtended", ({ newRemainingSeconds }) => {
         remainingSeconds = newRemainingSeconds;
+        endsAtMs = Date.now() + newRemainingSeconds * 1000;
+        expiryHandled = false;
         updateTimerDisplay();
     });
 
@@ -113,12 +119,17 @@ export function initExamRoom() {
             return;
         }
 
-        remainingSeconds--;
+        remainingSeconds = Math.max(0, Math.round((endsAtMs - Date.now()) / 1000));
         updateTimerDisplay();
 
-        if (remainingSeconds <= 0) {
-            clearInterval(countdownInterval);
-            autoSubmitOnExpiry();
+        // Send any answer still waiting on the typing pause while the server still accepts it.
+        if (remainingSeconds <= 5 && remainingSeconds > 0) {
+            flushSaves();
+        }
+
+        if (remainingSeconds <= 0 && !expiryHandled) {
+            expiryHandled = true;
+            handleExpiry();
         }
     }, 1000);
 
@@ -129,11 +140,29 @@ export function initExamRoom() {
         return { optionIds, answerText: textInput ? textInput.value : null };
     }
 
-    async function sendSaveRequest(questionId, answer, retryCount = 0) {
+    const inFlight = new Map();
+
+    function sendSaveRequest(questionId, answer, retryCount = 0) {
         if (isSessionEnded || savingQuestions.has(questionId)) {
-            return;
+            return inFlight.get(questionId) || Promise.resolve();
         }
 
+        const request = performSave(questionId, answer, retryCount).finally(() => inFlight.delete(questionId));
+        inFlight.set(questionId, request);
+        return request;
+    }
+
+    // Sends every answer that is waiting on the typing pause and waits for all saves in progress.
+    async function flushSaves() {
+        saveTimers.forEach((timer, questionId) => {
+            clearTimeout(timer);
+            saveTimers.delete(questionId);
+            sendSaveRequest(questionId, pendingSaves.get(questionId));
+        });
+        await Promise.allSettled([...inFlight.values()]);
+    }
+
+    async function performSave(questionId, answer, retryCount) {
         savingQuestions.add(questionId);
         autosaveElement.textContent = "Saving…";
         autosaveElement.classList.remove("exam-autosave--error");
@@ -157,7 +186,7 @@ export function initExamRoom() {
             const data = await response.json();
 
             if (!response.ok || !data.success) {
-                const errorMessage = data && data.error ? data.error : "Save rejected by server.";
+                const errorMessage = data && data.error ? data.error : "";
 
                 if (errorMessage.includes("another device")) {
                     isSessionEnded = true;
@@ -166,8 +195,7 @@ export function initExamRoom() {
                 }
 
                 if (errorMessage.includes("expired")) {
-                    isSessionEnded = true;
-                    window.location.reload();
+                    handleExpiry();
                     return;
                 }
 
@@ -191,7 +219,7 @@ export function initExamRoom() {
     }
 
     function scheduleRetry(questionId, answer, retryCount) {
-        autosaveElement.textContent = "Not saved. Retrying...";
+        autosaveElement.textContent = "Not saved yet. Trying again…";
         autosaveElement.classList.add("exam-autosave--error");
 
         if (retryTimers.has(questionId)) {
@@ -278,6 +306,9 @@ export function initExamRoom() {
             submitButton.textContent = "Submitting…";
         }
 
+        // The server grades the answers it has saved, so the last few keystrokes must reach it first.
+        await flushSaves();
+
         try {
             const response = await fetch("?handler=Submit", {
                 method: "POST",
@@ -297,11 +328,7 @@ export function initExamRoom() {
             } else {
                 const errorMsg = data && data.error ? data.error : "Exam submission failed. Check your connection and try again.";
                 if (errorMsg.includes("time has expired")) {
-                    autosaveElement.textContent = "Time has ended. The server is recording your submission.";
-                    setTimeout(() => {
-                        isSubmitting = false;
-                        submitExam();
-                    }, retryDelays[0]);
+                    handleExpiry();
                     return;
                 }
 
@@ -329,10 +356,18 @@ export function initExamRoom() {
         }
     }
 
-    function autoSubmitOnExpiry() {
-        if (!isSubmitting) {
-            submitExam();
+    // When time runs out the server submits the saved answers itself within a few seconds and tells this
+    // page through the live connection. Reloading later covers a page that lost that connection.
+    function handleExpiry() {
+        isSessionEnded = true;
+        autosaveElement.textContent = "Time is up. The server is submitting your saved answers.";
+        if (submitButton) {
+            submitButton.disabled = true;
         }
+        answerInputs.forEach((input) => {
+            input.disabled = true;
+        });
+        setTimeout(() => window.location.reload(), 20000);
     }
 
     if (submitButton) {

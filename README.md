@@ -39,18 +39,18 @@ This is a class project. The scope is split into a **core** we commit to deliver
 * Extra time per student, applied automatically to their end time
 
 ### Integrity (configurable per exam)
-Each exam has its own **integrity policy** with **Low**, **Medium** and **High** presets. Every feature can be switched on or off:
+The exam officer sets each session's **integrity level** on the session page, under Integrity settings: **Low**, **Medium** or **High**.
 
-| Feature | What it does |
-| --- | --- |
-| Randomization | Shuffles questions and options |
-| Copy, paste and selection blocking | Disables copying, pasting and selecting text |
-| Tab switch tracking | Logs every time the student leaves the exam, with an optional limit |
-| Fullscreen enforcement | Requires fullscreen and logs exits |
-| Watermarking | Shows the student ID faintly across the screen |
-| IP restriction | Allows exams only from campus networks or approved labs |
+| Feature | Low | Medium | High |
+| --- | --- | --- | --- |
+| Questions and options shuffled for each student | Yes | Yes | Yes |
+| Student number watermark across the screen | Yes | Yes | Yes |
+| Copy, paste and right click blocked and flagged | | Yes | Yes |
+| Tab switches recorded, with a limit | | 5 | 3 |
+| Full screen required, exits flagged | | | Yes |
+| Connections from outside an allowed network flagged | | Optional | Optional |
 
-The policy locks once the exam starts and every change is recorded in the audit log. Integrity signals are flagged for **human review**. The system never punishes a student automatically.
+The settings lock once the session starts and every change is recorded in the audit log. Integrity signals are flagged for **human review** on the invigilator's live monitor, where each flag can be marked as reviewed with a note. The system never punishes a student automatically.
 
 ### Taking an Exam
 * Server controlled timer, autosave every few seconds, recovery after a lost connection

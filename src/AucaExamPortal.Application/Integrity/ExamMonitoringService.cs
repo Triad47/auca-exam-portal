@@ -1,10 +1,10 @@
 using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Auditing;
-using AucaExamPortal.Application.Users;
+using AucaExamPortal.Application.Scheduling;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Integrity;
-using AucaExamPortal.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.Application.Integrity;
@@ -19,7 +19,17 @@ public sealed record SessionMonitoringOverviewDto(
     int DurationMinutes,
     string RoomName,
     IReadOnlyList<StudentMonitoringDto> Students,
-    IReadOnlyList<IntegrityEventListItemDto> RecentFlags);
+    IReadOnlyList<MonitoringFlagDto> RecentFlags);
+
+public sealed record MonitoringFlagDto(
+    long Id,
+    int AttemptId,
+    string StudentName,
+    IntegrityEventType EventType,
+    DateTimeOffset Timestamp,
+    string Details,
+    bool Reviewed,
+    string? ReviewNotes);
 
 public sealed record StudentMonitoringDto(
     string StudentId,
@@ -69,222 +79,129 @@ public sealed record BroadcastAnnouncementRequest(
 public sealed class ExamMonitoringService(
     IAppDbContext db,
     ICurrentUser currentUser,
-    IUserDirectory userDirectory,
+    ScheduleService scheduling,
+    CourseService courses,
     AuditLog auditLog,
     AttemptService attempts,
     TimeProvider clock)
 {
-    public async Task<bool> IsInvigilatorAssignedAsync(
-        int examSessionId, string? invigilatorId, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(invigilatorId))
-        {
-            return false;
-        }
+    public const int MaxMessageLength = 250;
+    public const int MaxReasonLength = 500;
+    public const int MaxExtraMinutes = 120;
 
-        return await db.ExamSessions
-            .AsNoTracking()
-            .Where(s => s.Id == examSessionId)
-            .AnyAsync(s => s.Invigilators.Any(i => i.InvigilatorId == invigilatorId), cancellationToken);
-    }
+    private const string NotAssignedError = "You are not assigned to invigilate this exam session. Open a session from My sessions.";
 
     public async Task<Result<SessionMonitoringOverviewDto>> GetMonitoringOverviewAsync(
         int examSessionId, CancellationToken cancellationToken)
     {
-        var invigilatorId = currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(invigilatorId))
+        if (!await scheduling.IsAssignedInvigilatorAsync(examSessionId, currentUser.UserId, cancellationToken))
         {
-            return Result<SessionMonitoringOverviewDto>.Failure("You must be signed in to view session monitoring.");
+            return Result<SessionMonitoringOverviewDto>.Failure(NotAssignedError);
         }
 
-        var session = await db.ExamSessions
-            .AsNoTracking()
-            .Where(s => s.Id == examSessionId)
-            .Select(s => new
-            {
-                s.Id,
-                CourseCode = s.Course!.Code,
-                CourseTitle = s.Course.Title,
-                ExamTitle = s.Title,
-                s.StartsAt,
-                s.EndsAt,
-                s.DurationMinutes,
-                RoomName = s.Room!.Name,
-                IsAssigned = s.Invigilators.Any(i => i.InvigilatorId == invigilatorId),
-                EnrolledStudentIds = s.Course.Enrollments.Select(e => e.StudentId).ToList(),
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (session is null)
-        {
-            return Result<SessionMonitoringOverviewDto>.Failure("Exam session not found.");
-        }
-
-        if (!session.IsAssigned)
-        {
-            return Result<SessionMonitoringOverviewDto>.Failure("You are not assigned to invigilate this exam session.");
-        }
-
-        var userMap = await userDirectory.GetByIdsAsync(session.EnrolledStudentIds, cancellationToken);
-
-        var attempts = await db.Attempts
-            .AsNoTracking()
-            .Where(a => a.ExamSessionId == examSessionId)
-            .Select(a => new
-            {
-                a.Id,
-                a.StudentId,
-                a.Status,
-                a.StartedAt,
-                a.SubmittedAt,
-                a.ExtraMinutes,
-            })
-            .ToListAsync(cancellationToken);
-
-        var accommodations = await db.Accommodations
-            .AsNoTracking()
-            .Where(a => session.EnrolledStudentIds.Contains(a.StudentId))
-            .ToDictionaryAsync(a => a.StudentId, a => a.ExtraTimePercent, cancellationToken);
-
+        var session = (await scheduling.GetSessionAsync(examSessionId, cancellationToken))!;
+        var students = (await courses.GetDetailsAsync(session.CourseId, cancellationToken))?.Students ?? [];
+        var attemptsByStudent = (await attempts.ListForSessionAsync(examSessionId, cancellationToken))
+            .ToDictionary(a => a.StudentId);
         var flagCounts = await db.IntegrityEvents
             .AsNoTracking()
             .Where(e => e.ExamSessionId == examSessionId)
             .GroupBy(e => e.StudentId)
             .Select(group => new { StudentId = group.Key, Count = group.Count() })
             .ToDictionaryAsync(group => group.StudentId, group => group.Count, cancellationToken);
-
-        var recentFlags = await db.IntegrityEvents
+        var names = students.ToDictionary(s => s.Id, s => s.FullName);
+        var recentFlags = (await db.IntegrityEvents
             .AsNoTracking()
             .Where(e => e.ExamSessionId == examSessionId)
             .OrderByDescending(e => e.Timestamp)
             .Take(50)
-            .Select(e => new IntegrityEventListItemDto(
-                e.Id,
-                e.ExamSessionId,
-                e.StudentId,
-                e.AttemptId,
-                e.EventType,
-                e.Timestamp,
-                e.Details,
-                e.Reviewed,
-                e.ReviewedById,
-                e.ReviewedAt,
-                e.ReviewNotes))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken))
+            .Select(e => new MonitoringFlagDto(e.Id, e.AttemptId, names.GetValueOrDefault(e.StudentId, "Student no longer enrolled"),
+                e.EventType, e.Timestamp, e.Details, e.Reviewed, e.ReviewNotes))
+            .ToList();
 
         var now = clock.GetUtcNow();
-        var studentDtos = new List<StudentMonitoringDto>();
-
-        foreach (var studentId in session.EnrolledStudentIds)
+        var rows = students.Select(student =>
         {
-            userMap.TryGetValue(studentId, out var user);
-            var attempt = attempts.FirstOrDefault(a => a.StudentId == studentId);
-            var extraTimePercent = accommodations.GetValueOrDefault(studentId, 0);
-
-            DateTimeOffset? endsAt = null;
-            long? remainingSeconds = null;
-            bool isActive = false;
-
-            if (attempt is not null)
-            {
-                endsAt = session.StartsAt
-                    .AddMinutes(session.DurationMinutes * (100 + extraTimePercent) / 100.0)
-                    .AddMinutes(attempt.ExtraMinutes);
-
-                remainingSeconds = Math.Max(0, (long)(endsAt.Value - now).TotalSeconds);
-                isActive = attempt.Status == AttemptStatus.InProgress && remainingSeconds > 0;
-            }
-
-            var studentFlagCount = flagCounts.GetValueOrDefault(studentId);
-
-            studentDtos.Add(new StudentMonitoringDto(
-                studentId,
-                user?.StudentNumber,
-                user?.FullName ?? "Unknown Student",
-                attempt?.Id,
+            var attempt = attemptsByStudent.GetValueOrDefault(student.Id);
+            long? remaining = attempt is null ? null : Math.Max(0, (long)(attempt.EndsAt - now).TotalSeconds);
+            return new StudentMonitoringDto(
+                student.Id,
+                student.StudentNumber,
+                student.FullName,
+                attempt?.AttemptId,
                 attempt?.Status,
                 attempt?.StartedAt,
-                endsAt,
+                attempt?.EndsAt,
                 attempt?.ExtraMinutes ?? 0,
-                remainingSeconds,
-                isActive,
-                studentFlagCount,
-                attempt?.SubmittedAt));
-        }
+                remaining,
+                attempt?.Status == AttemptStatus.InProgress && remaining > 0,
+                flagCounts.GetValueOrDefault(student.Id),
+                attempt?.SubmittedAt);
+        }).OrderBy(s => s.FullName).ToList();
 
         return Result<SessionMonitoringOverviewDto>.Success(new SessionMonitoringOverviewDto(
             session.Id,
             session.CourseCode,
             session.CourseTitle,
-            session.ExamTitle,
+            session.Title,
             session.StartsAt,
             session.EndsAt,
             session.DurationMinutes,
             session.RoomName,
-            studentDtos.OrderBy(s => s.FullName).ToList(),
+            rows,
             recentFlags));
     }
 
     public async Task<Result> WarnStudentAsync(
         WarnStudentRequest request, CancellationToken cancellationToken)
     {
-        var invigilatorId = currentUser.UserId;
-        if (!await IsInvigilatorAssignedAsync(request.ExamSessionId, invigilatorId, cancellationToken))
+        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
         {
-            return Result.Failure("You are not assigned to invigilate this exam session.");
+            return Result.Failure(NotAssignedError);
         }
 
-        if (string.IsNullOrWhiteSpace(request.Message))
+        if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Trim().Length > MaxMessageLength)
         {
-            return Result.Failure("Enter a warning message to send to the student.");
+            return Result.Failure($"Enter a warning of {MaxMessageLength} characters or fewer.");
         }
 
-        var attempt = await db.Attempts
-            .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken);
-
-        if (attempt is null || attempt.ExamSessionId != request.ExamSessionId)
+        var attempt = (await attempts.ListForSessionAsync(request.ExamSessionId, cancellationToken))
+            .SingleOrDefault(a => a.AttemptId == request.AttemptId);
+        if (attempt is null || attempt.Status != AttemptStatus.InProgress)
         {
-            return Result.Failure("Exam attempt not found in this session.");
+            return Result.Failure("This student is not sitting the exam right now. Reload the monitor.");
         }
 
-        if (attempt.Status != AttemptStatus.InProgress)
-        {
-            return Result.Failure($"Cannot warn a student whose attempt is {attempt.Status}.");
-        }
-
-        var now = clock.GetUtcNow();
-        var warningEvent = new IntegrityEvent(
+        var message = request.Message.Trim();
+        db.IntegrityEvents.Add(new IntegrityEvent(
             request.ExamSessionId,
             attempt.StudentId,
-            attempt.Id,
+            attempt.AttemptId,
             IntegrityEventType.InvigilatorWarning,
-            now,
-            $"Invigilator warning: {request.Message.Trim()}");
-
-        db.IntegrityEvents.Add(warningEvent);
-        auditLog.Record("StudentWarned", nameof(Attempt), attempt.Id.ToString(), $"Warning from {invigilatorId}: {request.Message.Trim()}");
+            clock.GetUtcNow(),
+            message));
+        auditLog.Record("StudentWarned", "Attempt", attempt.AttemptId.ToString(), message);
         await db.SaveChangesAsync(cancellationToken);
-
         return Result.Success();
     }
 
     public async Task<Result<ExtendStudentTimeOutcomeDto>> ExtendStudentTimeAsync(
         ExtendStudentTimeRequest request, CancellationToken cancellationToken)
     {
-        var invigilatorId = currentUser.UserId;
-        if (!await IsInvigilatorAssignedAsync(request.ExamSessionId, invigilatorId, cancellationToken))
+        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
         {
-            return Result<ExtendStudentTimeOutcomeDto>.Failure("You are not assigned to invigilate this exam session.");
+            return Result<ExtendStudentTimeOutcomeDto>.Failure(NotAssignedError);
         }
 
-        if (request.ExtraMinutes <= 0)
+        if (request.ExtraMinutes is < 1 or > MaxExtraMinutes)
         {
-            return Result<ExtendStudentTimeOutcomeDto>.Failure("Extra time must be at least 1 minute.");
+            return Result<ExtendStudentTimeOutcomeDto>.Failure($"Enter between 1 and {MaxExtraMinutes} extra minutes.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Reason))
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > MaxReasonLength)
         {
-            return Result<ExtendStudentTimeOutcomeDto>.Failure("Enter a reason for the extra time extension.");
+            return Result<ExtendStudentTimeOutcomeDto>.Failure($"Enter a reason of {MaxReasonLength} characters or fewer.");
         }
 
         // Attempts owns the attempt rows, so the change goes through its service.
@@ -295,36 +212,31 @@ public sealed class ExamMonitoringService(
             return Result<ExtendStudentTimeOutcomeDto>.Failure(extended.Error!);
         }
 
-        var totalExtraMinutes = await db.Attempts
-            .Where(a => a.Id == request.AttemptId)
-            .Select(a => a.ExtraMinutes)
-            .SingleAsync(cancellationToken);
-        var remainingSeconds = Math.Max(0, (long)(extended.Value - clock.GetUtcNow()).TotalSeconds);
-
+        var attempt = (await attempts.ListForSessionAsync(request.ExamSessionId, cancellationToken))
+            .Single(a => a.AttemptId == request.AttemptId);
         return Result<ExtendStudentTimeOutcomeDto>.Success(new ExtendStudentTimeOutcomeDto(
             request.AttemptId,
-            totalExtraMinutes,
-            extended.Value,
-            remainingSeconds));
+            attempt.ExtraMinutes,
+            attempt.EndsAt,
+            Math.Max(0, (long)(attempt.EndsAt - clock.GetUtcNow()).TotalSeconds)));
     }
 
     public async Task<Result<ForceSubmitOutcomeDto>> ForceSubmitStudentAsync(
         ForceSubmitRequest request, CancellationToken cancellationToken)
     {
-        var invigilatorId = currentUser.UserId;
-        if (!await IsInvigilatorAssignedAsync(request.ExamSessionId, invigilatorId, cancellationToken))
+        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
         {
-            return Result<ForceSubmitOutcomeDto>.Failure("You are not assigned to invigilate this exam session.");
+            return Result<ForceSubmitOutcomeDto>.Failure(NotAssignedError);
         }
 
-        if (string.IsNullOrWhiteSpace(request.Reason))
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > MaxReasonLength)
         {
-            return Result<ForceSubmitOutcomeDto>.Failure("Enter a reason for force submitting the exam.");
+            return Result<ForceSubmitOutcomeDto>.Failure($"Enter a reason of {MaxReasonLength} characters or fewer.");
         }
 
         // Force submit goes through Attempts so the student's saved answers still reach grading.
         var submitted = await attempts.ForceSubmitAsync(
-            request.AttemptId, request.ExamSessionId, $"Force submitted by {invigilatorId}. Reason: {request.Reason.Trim()}", cancellationToken);
+            request.AttemptId, request.ExamSessionId, $"Force submitted by an invigilator. Reason: {request.Reason.Trim()}", cancellationToken);
         if (!submitted.Succeeded)
         {
             return Result<ForceSubmitOutcomeDto>.Failure(submitted.Error!);
@@ -339,20 +251,18 @@ public sealed class ExamMonitoringService(
     public async Task<Result> BroadcastAnnouncementAsync(
         BroadcastAnnouncementRequest request, CancellationToken cancellationToken)
     {
-        var invigilatorId = currentUser.UserId;
-        if (!await IsInvigilatorAssignedAsync(request.ExamSessionId, invigilatorId, cancellationToken))
+        if (!await scheduling.IsAssignedInvigilatorAsync(request.ExamSessionId, currentUser.UserId, cancellationToken))
         {
-            return Result.Failure("You are not assigned to invigilate this exam session.");
+            return Result.Failure(NotAssignedError);
         }
 
-        if (string.IsNullOrWhiteSpace(request.Message))
+        if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Trim().Length > MaxMessageLength)
         {
-            return Result.Failure("Enter announcement text to send to all students.");
+            return Result.Failure($"Enter an announcement of {MaxMessageLength} characters or fewer.");
         }
 
-        auditLog.Record("SessionAnnouncement", nameof(ExamSession), request.ExamSessionId.ToString(), request.Message.Trim());
+        auditLog.Record("SessionAnnouncement", "ExamSession", request.ExamSessionId.ToString(), request.Message.Trim());
         await db.SaveChangesAsync(cancellationToken);
-
         return Result.Success();
     }
 }

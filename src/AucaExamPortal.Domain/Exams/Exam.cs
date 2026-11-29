@@ -35,4 +35,12 @@ public sealed class Exam
         PublishedAt = publishedAt.ToUniversalTime();
         Touch();
     }
+
+    // Lets a lecturer fix a mistake before the session starts. Papers are only made once it starts, so none exist yet.
+    public void Unpublish()
+    {
+        PublishedContentJson = null;
+        PublishedAt = null;
+        Touch();
+    }
 }

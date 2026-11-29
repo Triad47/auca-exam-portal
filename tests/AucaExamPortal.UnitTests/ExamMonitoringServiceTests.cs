@@ -21,7 +21,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
         var result = await service.GetMonitoringOverviewAsync(1, CancellationToken.None);
 
         Assert.False(result.Succeeded);
-        Assert.Equal("You must be signed in to view session monitoring.", result.Error);
+        Assert.StartsWith("You are not assigned to invigilate this exam session.", result.Error);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
         var result = await service.GetMonitoringOverviewAsync(999, CancellationToken.None);
 
         Assert.False(result.Succeeded);
-        Assert.Equal("Exam session not found.", result.Error);
+        Assert.StartsWith("You are not assigned to invigilate this exam session.", result.Error);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
         var result = await service.GetMonitoringOverviewAsync(session.Id, CancellationToken.None);
 
         Assert.False(result.Succeeded);
-        Assert.Equal("You are not assigned to invigilate this exam session.", result.Error);
+        Assert.StartsWith("You are not assigned to invigilate this exam session.", result.Error);
     }
 
     [Fact]
@@ -235,5 +235,21 @@ public sealed class ExamMonitoringServiceTests : IDisposable
         Assert.Equal(AttemptStatus.InProgress, attempt.Status);
         Assert.Equal(0, attempt.ExtraMinutes);
         Assert.Equal(auditCount, await _world.Database.Context.AuditEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task ExtendStudentTime_TooManyMinutes_IsRejected()
+    {
+        var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.Clock.Now = session.StartsAt.AddMinutes(5);
+        _world.SignInAs(_world.Alice);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        _world.SignInAs(_world.InvigilatorOne);
+
+        var result = await _world.ExamMonitoring().ExtendStudentTimeAsync(
+            new ExtendStudentTimeRequest(session.Id, started.Value.AttemptId, 100000, "Power cut"), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
     }
 }

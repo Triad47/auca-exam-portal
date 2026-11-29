@@ -1,7 +1,9 @@
 using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Domain.Attempts;
+using AucaExamPortal.Domain.Integrity;
 using AucaExamPortal.Domain.Users;
+using AucaExamPortal.Web.Pages.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -62,20 +64,15 @@ public sealed class ExamMonitoringHub(
 
         await Clients.Group(StudentGroup(attemptId)).SendAsync("InvigilatorWarning", new
         {
-            message,
+            message = message.Trim(),
         });
 
-        await Clients.Group(SessionGroup(examSessionId)).SendAsync("StudentWarned", new
-        {
-            attemptId,
-            message,
-        });
         await Clients.Group(SessionGroup(examSessionId)).SendAsync("IntegrityFlag", new
         {
             attemptId,
             timestamp = clock.GetUtcNow(),
-            eventType = "InvigilatorWarning",
-            details = $"Invigilator warning: {message.Trim()}",
+            eventType = IntegrityNames.Event(IntegrityEventType.InvigilatorWarning),
+            details = message.Trim(),
         });
     }
 
