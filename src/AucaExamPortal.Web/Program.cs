@@ -4,6 +4,7 @@ using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Infrastructure;
 using AucaExamPortal.Infrastructure.Seeding;
 using AucaExamPortal.Web;
+using AucaExamPortal.Web.Hubs;
 using AucaExamPortal.Web.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -18,6 +19,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddHostedService<ExpiredAttemptWorker>();
 builder.Services.AddPortalRateLimits();
 
 builder.Services.ConfigureApplicationCookie(options =>
@@ -51,6 +53,8 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Error");
     options.Conventions.AllowAnonymousToFolder("/Verify");
 });
+
+builder.Services.AddSignalR();
 
 var app = builder.Build();
 
@@ -89,5 +93,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapRazorPages();
+app.MapHub<ExamMonitoringHub>("/hubs/exam-monitoring").RequireAuthorization();
 
 app.Run();

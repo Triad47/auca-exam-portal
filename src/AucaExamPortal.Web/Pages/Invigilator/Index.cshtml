@@ -36,6 +36,9 @@ else
                         <td class="code" data-label="Course">@session.CourseCode</td>
                         <td data-label="Exam">@session.Title</td>
                         <td data-label="Room">@session.RoomName</td>
+                        <td data-label="Monitor">
+                            <a asp-page="/Invigilator/Monitor" asp-route-id="@session.Id" class="btn btn-sm btn-outline-primary">Monitor session</a>
+                        </td>
                     </tr>
                 }
             </tbody>

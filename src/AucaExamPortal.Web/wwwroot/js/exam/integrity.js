@@ -1,0 +1,152 @@
+// Integrity tracking: copy/paste prevention, tab switch tracking, and fullscreen enforcement.
+// In accordance with university policy, all events are recorded solely as flags for human invigilator review.
+// No event automatically penalizes, blocks, or fails a student.
+
+export function initIntegrity() {
+    const container = document.querySelector(".exam-room");
+    if (!container) {
+        return;
+    }
+
+    const attemptId = parseInt(container.dataset.attemptId || "0", 10);
+    const examSessionId = parseInt(container.dataset.examSessionId || "0", 10);
+    const sessionToken = container.dataset.sessionToken || "";
+    const blockCopyPaste = container.dataset.blockCopyPaste === "True";
+    const trackTabSwitches = container.dataset.trackTabSwitches === "True";
+    const maxTabSwitches = container.dataset.maxTabSwitches ? parseInt(container.dataset.maxTabSwitches, 10) : null;
+    const enforceFullscreen = container.dataset.enforceFullscreen === "True";
+
+    const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+    const verificationToken = tokenInput ? tokenInput.value : "";
+
+    const noticeBanner = document.getElementById("exam-integrity-notice");
+
+    function showNotice(message) {
+        if (!noticeBanner) {
+            return;
+        }
+        noticeBanner.textContent = message;
+        noticeBanner.classList.remove("d-none");
+    }
+
+    async function sendIntegrityFlag(eventType, details) {
+        try {
+            const response = await fetch("?handler=RecordIntegrityEvent", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "RequestVerificationToken": verificationToken,
+                },
+                body: JSON.stringify({
+                    examSessionId: examSessionId,
+                    attemptId: attemptId,
+                    sessionToken: sessionToken,
+                    eventType: eventType,
+                    details: details,
+                }),
+            });
+            if (!response.ok) {
+                showNotice("An integrity flag could not be sent. Check your connection. Your exam is still in progress.");
+            }
+        } catch {
+            showNotice("An integrity flag could not be sent. Check your connection. Your exam is still in progress.");
+        }
+    }
+
+    // 1. Copy and paste blocking
+    if (blockCopyPaste) {
+        const preventCopyPaste = (event) => {
+            event.preventDefault();
+            const action = event.type;
+            showNotice("Copying and pasting is disabled for this exam. This action has been noted for invigilator review.");
+            sendIntegrityFlag(3, `${action} attempted on exam content`);
+        };
+
+        const preventContextMenu = (event) => {
+            event.preventDefault();
+            showNotice("Context menu is disabled for this exam. This action has been noted for invigilator review.");
+            sendIntegrityFlag(3, "Context menu attempted");
+        };
+
+        container.addEventListener("copy", preventCopyPaste);
+        container.addEventListener("cut", preventCopyPaste);
+        container.addEventListener("paste", preventCopyPaste);
+        container.addEventListener("contextmenu", preventContextMenu);
+    }
+
+    // 2. Tab switch tracking
+    if (trackTabSwitches) {
+        let switchCount = 0;
+        let hiddenAt = null;
+
+        const handleVisibilityChange = () => {
+            if (document.hidden) {
+                hiddenAt = Date.now();
+            } else if (hiddenAt !== null) {
+                const durationSeconds = Math.max(1, Math.round((Date.now() - hiddenAt) / 1000));
+                hiddenAt = null;
+                switchCount++;
+
+                let details = `Switched away from exam window for ${durationSeconds} seconds (switch #${switchCount})`;
+                if (maxTabSwitches !== null && switchCount > maxTabSwitches) {
+                    details += ` - exceeded limit of ${maxTabSwitches}`;
+                    showNotice(`You have switched away from the exam ${switchCount} times. This has been flagged for invigilator review.`);
+                } else {
+                    showNotice("Window switch recorded for invigilator review.");
+                }
+
+                sendIntegrityFlag(1, details);
+            }
+        };
+
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    // 3. Fullscreen enforcement
+    if (enforceFullscreen) {
+        const fullscreenBtn = document.getElementById("btn-enter-fullscreen");
+
+        const checkFullscreen = () => {
+            const isFullscreen = Boolean(
+                document.fullscreenElement ||
+                document.webkitFullscreenElement ||
+                document.mozFullScreenElement ||
+                document.msFullscreenElement
+            );
+
+            if (!isFullscreen) {
+                if (fullscreenBtn) {
+                    fullscreenBtn.classList.remove("d-none");
+                }
+                showNotice("This exam requires fullscreen mode. Please return to fullscreen.");
+                sendIntegrityFlag(2, "Student exited fullscreen mode");
+            } else if (fullscreenBtn) {
+                fullscreenBtn.classList.add("d-none");
+            }
+        };
+
+        const requestFullscreen = () => {
+            const root = document.documentElement;
+            if (root.requestFullscreen) {
+                root.requestFullscreen().catch(() => {});
+            } else if (root.webkitRequestFullscreen) {
+                root.webkitRequestFullscreen();
+            }
+        };
+
+        if (fullscreenBtn) {
+            fullscreenBtn.addEventListener("click", () => {
+                requestFullscreen();
+            });
+        }
+
+        document.addEventListener("fullscreenchange", checkFullscreen);
+        document.addEventListener("webkitfullscreenchange", checkFullscreen);
+    }
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initIntegrity);
+} else {
+    initIntegrity();
+}

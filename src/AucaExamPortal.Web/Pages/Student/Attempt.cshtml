@@ -1,0 +1,179 @@
+@page "{id:int}"
+@using AucaExamPortal.Application
+@using AucaExamPortal.Application.Exams
+@using AucaExamPortal.Domain.Attempts
+@model AucaExamPortal.Web.Pages.Student.AttemptModel
+@{
+    ViewData["Title"] = Model.Paper?.Title ?? "Exam room";
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="narrow">
+        <h1>Exam unavailable</h1>
+        <div class="alert alert-danger" role="alert">
+            <p>@Model.ErrorMessage</p>
+        </div>
+        <div class="form-actions">
+            <a asp-page="/Student/Index" class="btn btn-primary">Back to my exams</a>
+        </div>
+    </div>
+}
+else if (Model.Attempt?.Status == AttemptStatus.Submitted)
+{
+    <div class="exam-receipt">
+        <h1>Exam submission receipt</h1>
+        <p>Your exam has been submitted successfully.</p>
+
+        <p class="exam-receipt__code">@Model.Attempt.SubmissionReference</p>
+
+        <dl class="exam-receipt__meta">
+            <dt>Course and Exam</dt>
+            <dd>@(Model.Paper?.Title ?? $"Exam session #{Model.Attempt.ExamSessionId}")</dd>
+
+            <dt>Submitted at</dt>
+            <dd>@(Model.Attempt.SubmittedAt.HasValue ? KigaliTime.Format(Model.Attempt.SubmittedAt.Value) : "Recorded")</dd>
+
+            <dt>Status</dt>
+            <dd>Submitted for grading</dd>
+        </dl>
+
+        <p class="hint">Keep this reference code for your records. Marks will be published by the exam officer once grading is complete.</p>
+
+        <div class="form-actions">
+            <a asp-page="/Student/Index" class="btn btn-outline-primary">Back to my exams</a>
+        </div>
+    </div>
+}
+else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not null)
+{
+    <div class="exam-room"
+         data-attempt-id="@Model.Attempt.AttemptId"
+         data-exam-session-id="@Model.Attempt.ExamSessionId"
+         data-session-token="@Model.SessionToken"
+         data-remaining-seconds="@Model.RemainingSeconds"
+         data-block-copy-paste="@(Model.Policy?.BlockCopyPaste == true ? "True" : "False")"
+         data-track-tab-switches="@(Model.Policy?.TrackTabSwitches == true ? "True" : "False")"
+         data-max-tab-switches="@(Model.Policy?.MaxTabSwitchesAllowed)"
+         data-enforce-fullscreen="@(Model.Policy?.EnforceFullscreen == true ? "True" : "False")">
+
+        @Html.AntiForgeryToken()
+
+        @if (Model.Policy?.ShowWatermark == true && !string.IsNullOrWhiteSpace(Model.StudentNumber))
+        {
+            <div class="exam-watermark" aria-hidden="true">
+                <span>@Model.StudentNumber</span>
+            </div>
+        }
+
+        <header class="exam-header">
+            <div>
+                <h1 class="exam-header__title">@Model.Paper.Title</h1>
+            </div>
+            <div class="exam-header__status">
+                @if (Model.Policy?.EnforceFullscreen == true)
+                {
+                    <button type="button" id="btn-enter-fullscreen" class="btn btn-outline-primary d-none">Enter fullscreen</button>
+                }
+                <span id="exam-timer" class="exam-timer" role="timer" aria-live="polite">Time remaining: --:--</span>
+                <span id="exam-autosave" class="exam-autosave" role="status" aria-live="polite">Not saved yet</span>
+            </div>
+        </header>
+
+        <div id="exam-integrity-notice" class="alert alert-warning d-none" role="alert"></div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Paper.Instructions))
+        {
+            <div class="exam-instructions" aria-label="Exam instructions">
+                <p>@Model.Paper.Instructions</p>
+            </div>
+        }
+
+        <form id="exam-form">
+            @foreach (var question in Model.Paper.Questions)
+            {
+                var savedAnswer = Model.SavedAnswers.GetValueOrDefault(question.QuestionId);
+                <article class="exam-question" aria-labelledby="q-heading-@question.QuestionId">
+                    <div class="exam-question__header">
+                        <h2 id="q-heading-@question.QuestionId" class="exam-question__number">
+                            Question @question.QuestionNumber of @Model.Paper.Questions.Count
+                        </h2>
+                        <span class="exam-question__marks">@question.Marks marks</span>
+                    </div>
+
+                    <div class="exam-question__prompt">
+                        @question.Prompt
+                    </div>
+
+                    <div class="exam-question__answer">
+                        @if (question.Type == QuestionType.MultipleChoice)
+                        {
+                            <fieldset class="field">
+                                <legend class="visually-hidden">Choose one answer</legend>
+                                @foreach (var choice in question.Choices)
+                                {
+                                    var choiceId = $"choice_{question.QuestionId}_{choice.Key}";
+                                    var isChecked = string.Equals(savedAnswer, choice.Key, StringComparison.OrdinalIgnoreCase);
+                                    <div class="field--check">
+                                        <input type="radio"
+                                               id="@choiceId"
+                                               name="question_@question.QuestionId"
+                                               value="@choice.Key"
+                                               class="form-check-input exam-answer-field"
+                                               data-question-id="@question.QuestionId"
+                                               checked="@(isChecked ? "checked" : null)" />
+                                        <label for="@choiceId" class="form-check-label">
+                                            <strong>@choice.Key.</strong> @choice.Text
+                                        </label>
+                                    </div>
+                                }
+                            </fieldset>
+                        }
+                        else if (question.Type == QuestionType.ShortAnswer)
+                        {
+                            <div class="field">
+                                <label for="answer_@question.QuestionId">Your answer</label>
+                                <input type="text"
+                                       id="answer_@question.QuestionId"
+                                       class="form-control exam-answer-field"
+                                       data-question-id="@question.QuestionId"
+                                       value="@savedAnswer" />
+                            </div>
+                        }
+                        else if (question.Type == QuestionType.Essay)
+                        {
+                            <div class="field">
+                                <label for="answer_@question.QuestionId">Your answer</label>
+                                <textarea id="answer_@question.QuestionId"
+                                          class="form-control exam-answer-field"
+                                          data-question-id="@question.QuestionId"
+                                          rows="8">@savedAnswer</textarea>
+                            </div>
+                        }
+                        else if (question.Type == QuestionType.Code)
+                        {
+                            <div class="field">
+                                <label for="answer_@question.QuestionId">Your code answer</label>
+                                <textarea id="answer_@question.QuestionId"
+                                          class="form-control code-input exam-answer-field"
+                                          data-question-id="@question.QuestionId"
+                                          rows="8"
+                                          spellcheck="false">@savedAnswer</textarea>
+                            </div>
+                        }
+                    </div>
+                </article>
+            }
+
+            <div class="exam-actions">
+                <button type="button" id="btn-submit-exam" class="btn btn-primary">Submit exam</button>
+            </div>
+        </form>
+    </div>
+
+    @section Scripts {
+        <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+        <script type="module" src="~/js/exam/exam-room.js" asp-append-version="true"></script>
+        <script type="module" src="~/js/exam/integrity.js" asp-append-version="true"></script>
+    }
+}

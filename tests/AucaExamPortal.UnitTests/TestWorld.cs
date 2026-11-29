@@ -1,8 +1,10 @@
+using AucaExamPortal.Application.Attempts;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.QuestionBank;
 using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Grading;
+using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Domain.QuestionBank;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Results;
@@ -143,6 +145,15 @@ public sealed class TestWorld : IDisposable
 
     public TranscriptService Transcripts() =>
         new(Database.Context, CurrentUser, Users, Results(), AuditLog(), Clock);
+
+    public AttemptService Attempts() =>
+        new(Database.Context, CurrentUser, AuditLog(), new FakeExamPaperService(Database.Context), Clock);
+
+    public IntegrityService Integrity() =>
+        new(Database.Context, CurrentUser, AuditLog(), Clock);
+
+    public ExamMonitoringService ExamMonitoring() =>
+        new(Database.Context, CurrentUser, Users, AuditLog(), Clock);
 
     // Adds a session directly, bypassing the clash checks, so tests can set up the situation they need.
     public ExamSession AddSession(Course course, DateTimeOffset startsAt, int minutes, Room room, params ApplicationUser[] invigilators)
