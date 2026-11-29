@@ -71,6 +71,7 @@ public sealed class ExamMonitoringService(
     ICurrentUser currentUser,
     IUserDirectory userDirectory,
     AuditLog auditLog,
+    AttemptService attempts,
     TimeProvider clock)
 {
     public async Task<bool> IsInvigilatorAssignedAsync(
@@ -286,45 +287,24 @@ public sealed class ExamMonitoringService(
             return Result<ExtendStudentTimeOutcomeDto>.Failure("Enter a reason for the extra time extension.");
         }
 
-        var attempt = await db.Attempts
-            .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken);
-
-        if (attempt is null || attempt.ExamSessionId != request.ExamSessionId)
+        // Attempts owns the attempt rows, so the change goes through its service.
+        var extended = await attempts.ExtendTimeAsync(
+            request.AttemptId, request.ExamSessionId, request.ExtraMinutes, request.Reason, cancellationToken);
+        if (!extended.Succeeded)
         {
-            return Result<ExtendStudentTimeOutcomeDto>.Failure("Exam attempt not found in this session.");
+            return Result<ExtendStudentTimeOutcomeDto>.Failure(extended.Error!);
         }
 
-        if (attempt.Status != AttemptStatus.InProgress)
-        {
-            return Result<ExtendStudentTimeOutcomeDto>.Failure($"Cannot extend time on an attempt that is {attempt.Status}.");
-        }
-
-        var session = await db.ExamSessions
-            .AsNoTracking()
-            .Where(s => s.Id == request.ExamSessionId)
-            .Select(s => new { s.StartsAt, s.DurationMinutes })
+        var totalExtraMinutes = await db.Attempts
+            .Where(a => a.Id == request.AttemptId)
+            .Select(a => a.ExtraMinutes)
             .SingleAsync(cancellationToken);
-
-        var extraTimePercent = await db.Accommodations
-            .Where(a => a.StudentId == attempt.StudentId)
-            .Select(a => a.ExtraTimePercent)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        attempt.ExtendDuration(request.ExtraMinutes);
-        auditLog.Record("ExamTimeExtended", nameof(Attempt), attempt.Id.ToString(), $"Added {request.ExtraMinutes}m. Reason: {request.Reason.Trim()}");
-        await db.SaveChangesAsync(cancellationToken);
-
-        var newEndsAt = session.StartsAt
-            .AddMinutes(session.DurationMinutes * (100 + extraTimePercent) / 100.0)
-            .AddMinutes(attempt.ExtraMinutes);
-
-        var now = clock.GetUtcNow();
-        var remainingSeconds = Math.Max(0, (long)(newEndsAt - now).TotalSeconds);
+        var remainingSeconds = Math.Max(0, (long)(extended.Value - clock.GetUtcNow()).TotalSeconds);
 
         return Result<ExtendStudentTimeOutcomeDto>.Success(new ExtendStudentTimeOutcomeDto(
-            attempt.Id,
-            attempt.ExtraMinutes,
-            newEndsAt,
+            request.AttemptId,
+            totalExtraMinutes,
+            extended.Value,
             remainingSeconds));
     }
 
@@ -342,30 +322,18 @@ public sealed class ExamMonitoringService(
             return Result<ForceSubmitOutcomeDto>.Failure("Enter a reason for force submitting the exam.");
         }
 
-        var attempt = await db.Attempts
-            .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken);
-
-        if (attempt is null || attempt.ExamSessionId != request.ExamSessionId)
+        // Force submit goes through Attempts so the student's saved answers still reach grading.
+        var submitted = await attempts.ForceSubmitAsync(
+            request.AttemptId, request.ExamSessionId, $"Force submitted by {invigilatorId}. Reason: {request.Reason.Trim()}", cancellationToken);
+        if (!submitted.Succeeded)
         {
-            return Result<ForceSubmitOutcomeDto>.Failure("Exam attempt not found in this session.");
+            return Result<ForceSubmitOutcomeDto>.Failure(submitted.Error!);
         }
-
-        if (attempt.Status != AttemptStatus.InProgress)
-        {
-            return Result<ForceSubmitOutcomeDto>.Failure($"Cannot force submit an attempt that is {attempt.Status}.");
-        }
-
-        var now = clock.GetUtcNow();
-        var receipt = AttemptService.GenerateSubmissionReference(attempt.Id);
-        attempt.Submit(receipt, now);
-
-        auditLog.Record("ExamAttemptForceSubmitted", nameof(Attempt), attempt.Id.ToString(), $"Force submitted by {invigilatorId}. Reason: {request.Reason.Trim()} Reference: {receipt}");
-        await db.SaveChangesAsync(cancellationToken);
 
         return Result<ForceSubmitOutcomeDto>.Success(new ForceSubmitOutcomeDto(
-            attempt.Id,
-            receipt,
-            attempt.SubmittedAt!.Value));
+            submitted.Value.AttemptId,
+            submitted.Value.SubmissionReference,
+            submitted.Value.SubmittedAt));
     }
 
     public async Task<Result> BroadcastAnnouncementAsync(

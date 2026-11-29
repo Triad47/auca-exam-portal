@@ -5,13 +5,18 @@ namespace AucaExamPortal.UnitTests.Attempts;
 public sealed class AttemptTests
 {
     private static readonly DateTimeOffset StartTime = new(2026, 11, 18, 9, 0, 0, TimeSpan.FromHours(2));
+    private static readonly Guid PaperId = Guid.NewGuid();
+    private static readonly Guid QuestionId = Guid.NewGuid();
+    private static readonly Guid OptionA = Guid.NewGuid();
+    private static readonly Guid OptionB = Guid.NewGuid();
 
     [Fact]
     public void Constructor_ValidArguments_InitializesInProgressAttemptWithUtcTimes()
     {
-        var attempt = new Attempt(10, "student-1", "token-abc", StartTime, "192.168.1.10");
+        var attempt = new Attempt(10, "student-1", PaperId, "token-abc", StartTime, "192.168.1.10");
 
         Assert.Equal(10, attempt.ExamSessionId);
+        Assert.Equal(PaperId, attempt.PaperId);
         Assert.Equal("student-1", attempt.StudentId);
         Assert.Equal("token-abc", attempt.SessionToken);
         Assert.Equal(StartTime.ToUniversalTime(), attempt.StartedAt);
@@ -27,7 +32,7 @@ public sealed class AttemptTests
     [Fact]
     public void ReplaceSessionToken_ValidNewToken_UpdatesSessionTokenAndIp()
     {
-        var attempt = new Attempt(10, "student-1", "token-initial", StartTime);
+        var attempt = new Attempt(10, "student-1", PaperId, "token-initial", StartTime);
 
         attempt.ReplaceSessionToken("token-device-2", "192.168.1.20");
 
@@ -38,7 +43,7 @@ public sealed class AttemptTests
     [Fact]
     public void EndForNewSession_InProgressAttempt_ChangesStatusToEndedByNewSession()
     {
-        var attempt = new Attempt(10, "student-1", "token-initial", StartTime);
+        var attempt = new Attempt(10, "student-1", PaperId, "token-initial", StartTime);
 
         attempt.EndForNewSession();
 
@@ -48,35 +53,35 @@ public sealed class AttemptTests
     [Fact]
     public void RecordAnswer_NewQuestion_AddsAnswer()
     {
-        var attempt = new Attempt(10, "student-1", "token-initial", StartTime);
+        var attempt = new Attempt(10, "student-1", PaperId, "token-initial", StartTime);
         var saveTime = StartTime.AddMinutes(5);
 
-        var answer = attempt.RecordAnswer(101, "Selection A", saveTime);
+        var answer = attempt.RecordAnswer(QuestionId, [OptionA], null, saveTime);
 
         Assert.Single(attempt.Answers);
-        Assert.Equal(101, answer.QuestionId);
-        Assert.Equal("Selection A", answer.AnswerText);
+        Assert.Equal(QuestionId, answer.QuestionId);
+        Assert.Equal([OptionA], answer.OptionIds);
         Assert.Equal(saveTime.ToUniversalTime(), answer.LastSavedAt);
     }
 
     [Fact]
     public void RecordAnswer_ExistingQuestion_UpdatesAnswerIdempotently()
     {
-        var attempt = new Attempt(10, "student-1", "token-initial", StartTime);
-        attempt.RecordAnswer(101, "First draft", StartTime.AddMinutes(5));
+        var attempt = new Attempt(10, "student-1", PaperId, "token-initial", StartTime);
+        attempt.RecordAnswer(QuestionId, [OptionA], null, StartTime.AddMinutes(5));
 
-        var updated = attempt.RecordAnswer(101, "Final answer", StartTime.AddMinutes(10));
+        var updated = attempt.RecordAnswer(QuestionId, [OptionB], null, StartTime.AddMinutes(10));
+        var unchanged = attempt.RecordAnswer(QuestionId, [OptionB], null, StartTime.AddMinutes(12));
 
         Assert.Single(attempt.Answers);
-        Assert.Equal(101, updated.QuestionId);
-        Assert.Equal("Final answer", updated.AnswerText);
-        Assert.Equal(StartTime.AddMinutes(10).ToUniversalTime(), updated.LastSavedAt);
+        Assert.Equal([OptionB], updated.OptionIds);
+        Assert.Equal(StartTime.AddMinutes(10).ToUniversalTime(), unchanged.LastSavedAt);
     }
 
     [Fact]
     public void Submit_InProgressAttempt_SetsSubmittedStatusAndReference()
     {
-        var attempt = new Attempt(10, "student-1", "token-initial", StartTime);
+        var attempt = new Attempt(10, "student-1", PaperId, "token-initial", StartTime);
         var submitTime = StartTime.AddHours(2);
 
         attempt.Submit("AUCA-RECEIPT-12345", submitTime);
@@ -89,7 +94,7 @@ public sealed class AttemptTests
     [Fact]
     public void Submit_AlreadySubmittedAttempt_ThrowsInvalidOperationException()
     {
-        var attempt = new Attempt(10, "student-1", "token-initial", StartTime);
+        var attempt = new Attempt(10, "student-1", PaperId, "token-initial", StartTime);
         attempt.Submit("AUCA-RECEIPT-12345", StartTime.AddHours(2));
 
         Assert.Throws<InvalidOperationException>(() => attempt.Submit("AUCA-RECEIPT-67890", StartTime.AddHours(2)));
@@ -98,7 +103,7 @@ public sealed class AttemptTests
     [Fact]
     public void ExtendDuration_PositiveMinutes_IncreasesExtraMinutes()
     {
-        var attempt = new Attempt(10, "student-1", "token-initial", StartTime);
+        var attempt = new Attempt(10, "student-1", PaperId, "token-initial", StartTime);
 
         attempt.ExtendDuration(15);
         attempt.ExtendDuration(10);

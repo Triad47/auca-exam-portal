@@ -23,6 +23,21 @@ public sealed class GradingService(
     {
         var paper = await papers.GetForSubmissionAsync(paperId, cancellationToken);
         if (paper is null) { return Result.Failure("This paper is unavailable. Open your own scheduled exam."); }
+        return await SubmitPaperAsync(paper, answers, cancellationToken);
+    }
+
+    // Used by the Attempts feature for every submission: by the student, at the deadline, or forced by an invigilator.
+    // Attempts has already checked who owns the attempt and that it is still open.
+    internal async Task<Result> SubmitAttemptAsync(Guid paperId, IReadOnlyList<PaperAnswerDto> answers, CancellationToken cancellationToken)
+    {
+        var paper = await papers.GetForAttemptSubmissionAsync(paperId, cancellationToken);
+        if (paper is null) { return Result.Failure("The paper for this attempt no longer exists. Contact the exam office."); }
+        return await SubmitPaperAsync(paper, answers, cancellationToken);
+    }
+
+    private async Task<Result> SubmitPaperAsync(PaperForGradingDto paper, IReadOnlyList<PaperAnswerDto> answers, CancellationToken cancellationToken)
+    {
+        var paperId = paper.Id;
         await SubmissionLock.WaitAsync(cancellationToken);
         try
         {

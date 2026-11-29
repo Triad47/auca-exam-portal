@@ -22,7 +22,15 @@ internal sealed class EmailOutboxWorker(
         using var timer = new PeriodicTimer(PollInterval, clock);
         do
         {
-            await SendWaitingAsync(stoppingToken);
+            // An unhandled exception here would stop the whole website, so a failed round is logged and retried.
+            try
+            {
+                await SendWaitingAsync(stoppingToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogError(exception, "Sending queued emails failed. Retrying on the next round");
+            }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

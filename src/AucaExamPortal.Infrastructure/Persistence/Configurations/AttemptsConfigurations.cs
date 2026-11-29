@@ -1,4 +1,5 @@
 using AucaExamPortal.Domain.Attempts;
+using AucaExamPortal.Domain.Exams;
 using AucaExamPortal.Domain.Scheduling;
 using AucaExamPortal.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,7 @@ internal sealed class AttemptConfiguration : IEntityTypeConfiguration<Attempt>
 
         builder.HasOne<ExamSession>().WithMany().HasForeignKey(a => a.ExamSessionId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(a => a.StudentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ExamPaper>().WithOne().HasForeignKey<Attempt>(a => a.PaperId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(a => a.Answers).WithOne(ans => ans.Attempt).HasForeignKey(ans => ans.AttemptId).OnDelete(DeleteBehavior.Cascade);
     }
 }

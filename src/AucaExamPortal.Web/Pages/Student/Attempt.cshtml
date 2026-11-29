@@ -2,9 +2,12 @@
 @using AucaExamPortal.Application
 @using AucaExamPortal.Application.Exams
 @using AucaExamPortal.Domain.Attempts
+@using AucaExamPortal.Domain.QuestionBank
 @model AucaExamPortal.Web.Pages.Student.AttemptModel
 @{
-    ViewData["Title"] = Model.Paper?.Title ?? "Exam room";
+    ViewData["Title"] = Model.Attempt?.ExamTitle ?? "Exam room";
+    var questionNumber = 0;
+    var questionCount = Model.Paper?.Sections.Sum(section => section.Questions.Count) ?? 0;
 }
 
 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
@@ -29,7 +32,7 @@ else if (Model.Attempt?.Status == AttemptStatus.Submitted)
 
         <dl class="exam-receipt__meta">
             <dt>Course and Exam</dt>
-            <dd>@(Model.Paper?.Title ?? $"Exam session #{Model.Attempt.ExamSessionId}")</dd>
+            <dd>@Model.Attempt.ExamTitle</dd>
 
             <dt>Submitted at</dt>
             <dd>@(Model.Attempt.SubmittedAt.HasValue ? KigaliTime.Format(Model.Attempt.SubmittedAt.Value) : "Recorded")</dd>
@@ -68,7 +71,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
 
         <header class="exam-header">
             <div>
-                <h1 class="exam-header__title">@Model.Paper.Title</h1>
+                <h1 class="exam-header__title">@Model.Attempt.ExamTitle</h1>
             </div>
             <div class="exam-header__status">
                 @if (Model.Policy?.EnforceFullscreen == true)
@@ -82,87 +85,86 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
 
         <div id="exam-integrity-notice" class="alert alert-warning d-none" role="alert"></div>
 
-        @if (!string.IsNullOrWhiteSpace(Model.Paper.Instructions))
-        {
-            <div class="exam-instructions" aria-label="Exam instructions">
-                <p>@Model.Paper.Instructions</p>
-            </div>
-        }
-
         <form id="exam-form">
-            @foreach (var question in Model.Paper.Questions)
+            @foreach (var paperSection in Model.Paper.Sections)
             {
-                var savedAnswer = Model.SavedAnswers.GetValueOrDefault(question.QuestionId);
-                <article class="exam-question" aria-labelledby="q-heading-@question.QuestionId">
-                    <div class="exam-question__header">
-                        <h2 id="q-heading-@question.QuestionId" class="exam-question__number">
-                            Question @question.QuestionNumber of @Model.Paper.Questions.Count
-                        </h2>
-                        <span class="exam-question__marks">@question.Marks marks</span>
-                    </div>
+                @if (Model.Paper.Sections.Count > 1)
+                {
+                    <h2 class="exam-section-title">@paperSection.Title</h2>
+                }
 
-                    <div class="exam-question__prompt">
-                        @question.Prompt
-                    </div>
+                @foreach (var question in paperSection.Questions)
+                {
+                    questionNumber++;
+                    var saved = Model.SavedAnswers.GetValueOrDefault(question.Id);
+                    var savedText = saved?.AnswerText;
+                    var fieldId = $"answer_{question.Id:N}";
+                    <article class="exam-question" aria-labelledby="q-heading-@question.Id.ToString("N")" data-question-id="@question.Id" data-question-type="@question.Type">
+                        <div class="exam-question__header">
+                            <h3 id="q-heading-@question.Id.ToString("N")" class="exam-question__number">
+                                Question @questionNumber of @questionCount
+                            </h3>
+                            <span class="exam-question__marks">@question.Marks.ToString("0.##") marks</span>
+                        </div>
 
-                    <div class="exam-question__answer">
-                        @if (question.Type == QuestionType.MultipleChoice)
-                        {
-                            <fieldset class="field">
-                                <legend class="visually-hidden">Choose one answer</legend>
-                                @foreach (var choice in question.Choices)
-                                {
-                                    var choiceId = $"choice_{question.QuestionId}_{choice.Key}";
-                                    var isChecked = string.Equals(savedAnswer, choice.Key, StringComparison.OrdinalIgnoreCase);
-                                    <div class="field--check">
-                                        <input type="radio"
-                                               id="@choiceId"
-                                               name="question_@question.QuestionId"
-                                               value="@choice.Key"
-                                               class="form-check-input exam-answer-field"
-                                               data-question-id="@question.QuestionId"
-                                               checked="@(isChecked ? "checked" : null)" />
-                                        <label for="@choiceId" class="form-check-label">
-                                            <strong>@choice.Key.</strong> @choice.Text
-                                        </label>
+                        <div class="exam-question__prompt">@question.Text</div>
+
+                        <div class="exam-question__answer">
+                            @switch (question.Type)
+                            {
+                                case QuestionType.MultipleChoice:
+                                case QuestionType.MultipleResponse:
+                                    var inputType = question.Type == QuestionType.MultipleChoice ? "radio" : "checkbox";
+                                    <fieldset class="field">
+                                        <legend class="hint">@(question.Type == QuestionType.MultipleChoice ? "Choose one answer." : "Choose every correct answer.")</legend>
+                                        @foreach (var option in question.Options)
+                                        {
+                                            var optionId = $"option_{option.Id:N}";
+                                            <div class="field--check">
+                                                <input type="@inputType" id="@optionId" name="question_@question.Id.ToString("N")" value="@option.Id"
+                                                       class="form-check-input exam-answer-option"
+                                                       checked="@(saved?.OptionIds.Contains(option.Id) == true)" />
+                                                <label for="@optionId">@option.Text</label>
+                                            </div>
+                                        }
+                                    </fieldset>
+                                    break;
+                                case QuestionType.TrueFalse:
+                                    <fieldset class="field">
+                                        <legend class="hint">Choose True or False.</legend>
+                                        @foreach (var (value, label) in new[] { ("true", "True"), ("false", "False") })
+                                        {
+                                            var optionId = $"{fieldId}_{value}";
+                                            <div class="field--check">
+                                                <input type="radio" id="@optionId" name="question_@question.Id.ToString("N")" value="@value"
+                                                       class="form-check-input exam-answer-text" checked="@(savedText == value)" />
+                                                <label for="@optionId">@label</label>
+                                            </div>
+                                        }
+                                    </fieldset>
+                                    break;
+                                case QuestionType.Numeric:
+                                    <div class="field">
+                                        <label for="@fieldId">Your answer (a number)</label>
+                                        <input type="text" inputmode="decimal" id="@fieldId" class="form-control field--short exam-answer-text" value="@savedText" autocomplete="off" />
                                     </div>
-                                }
-                            </fieldset>
-                        }
-                        else if (question.Type == QuestionType.ShortAnswer)
-                        {
-                            <div class="field">
-                                <label for="answer_@question.QuestionId">Your answer</label>
-                                <input type="text"
-                                       id="answer_@question.QuestionId"
-                                       class="form-control exam-answer-field"
-                                       data-question-id="@question.QuestionId"
-                                       value="@savedAnswer" />
-                            </div>
-                        }
-                        else if (question.Type == QuestionType.Essay)
-                        {
-                            <div class="field">
-                                <label for="answer_@question.QuestionId">Your answer</label>
-                                <textarea id="answer_@question.QuestionId"
-                                          class="form-control exam-answer-field"
-                                          data-question-id="@question.QuestionId"
-                                          rows="8">@savedAnswer</textarea>
-                            </div>
-                        }
-                        else if (question.Type == QuestionType.Code)
-                        {
-                            <div class="field">
-                                <label for="answer_@question.QuestionId">Your code answer</label>
-                                <textarea id="answer_@question.QuestionId"
-                                          class="form-control code-input exam-answer-field"
-                                          data-question-id="@question.QuestionId"
-                                          rows="8"
-                                          spellcheck="false">@savedAnswer</textarea>
-                            </div>
-                        }
-                    </div>
-                </article>
+                                    break;
+                                case QuestionType.Essay:
+                                    <div class="field">
+                                        <label for="@fieldId">Your answer</label>
+                                        <textarea id="@fieldId" class="form-control exam-answer-text" rows="10">@savedText</textarea>
+                                    </div>
+                                    break;
+                                default:
+                                    <div class="field">
+                                        <label for="@fieldId">Your answer</label>
+                                        <input type="text" id="@fieldId" class="form-control exam-answer-text" value="@savedText" autocomplete="off" />
+                                    </div>
+                                    break;
+                            }
+                        </div>
+                    </article>
+                }
             }
 
             <div class="exam-actions">

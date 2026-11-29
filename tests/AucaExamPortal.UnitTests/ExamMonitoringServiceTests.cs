@@ -1,6 +1,7 @@
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Integrity;
+using AucaExamPortal.Domain.QuestionBank;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.UnitTests;
@@ -52,6 +53,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
     public async Task GetMonitoringOverview_WhenAssigned_ReturnsOverviewWithStudentsAndFlags()
     {
         var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = session.StartsAt.AddMinutes(10);
 
         // Alice starts attempt
@@ -97,6 +99,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
     public async Task WarnStudent_WhenAssigned_RecordsWarningAndAudit()
     {
         var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = session.StartsAt.AddMinutes(5);
 
         _world.SignInAs(_world.Alice);
@@ -123,6 +126,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
     public async Task ExtendStudentTime_WhenAssigned_ExtendsAttemptAndCalculatesNewDeadline()
     {
         var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = session.StartsAt.AddMinutes(15);
 
         _world.SignInAs(_world.Alice);
@@ -151,6 +155,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
     public async Task ForceSubmitStudent_WhenAssigned_SubmitsAttempt()
     {
         var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = session.StartsAt.AddMinutes(20);
 
         _world.SignInAs(_world.Alice);
@@ -197,6 +202,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
     public async Task StudentActions_WhenInvigilatorNotAssigned_AreRejectedWithoutChangingAttempt()
     {
         var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = session.StartsAt.AddMinutes(1);
 
         _world.SignInAs(_world.Alice);

@@ -121,7 +121,14 @@ export function initExamRoom() {
         }
     }, 1000);
 
-    async function sendSaveRequest(questionId, answerText, retryCount = 0) {
+    // One answer per question: the selected option IDs for choice questions, text for everything else.
+    function readAnswer(questionElement) {
+        const optionIds = [...questionElement.querySelectorAll(".exam-answer-option:checked")].map((input) => input.value);
+        const textInput = questionElement.querySelector(".exam-answer-text:checked, input.exam-answer-text:not([type=radio]), textarea.exam-answer-text");
+        return { optionIds, answerText: textInput ? textInput.value : null };
+    }
+
+    async function sendSaveRequest(questionId, answer, retryCount = 0) {
         if (isSessionEnded || savingQuestions.has(questionId)) {
             return;
         }
@@ -141,7 +148,8 @@ export function initExamRoom() {
                     attemptId: attemptId,
                     sessionToken: sessionToken,
                     questionId: questionId,
-                    answerText: answerText,
+                    optionIds: answer.optionIds,
+                    answerText: answer.answerText,
                 }),
             });
 
@@ -162,17 +170,17 @@ export function initExamRoom() {
                     return;
                 }
 
-                scheduleRetry(questionId, answerText, retryCount);
+                scheduleRetry(questionId, answer, retryCount);
                 return;
             }
 
-            if (pendingSaves.get(questionId) === answerText) {
+            if (pendingSaves.get(questionId) === answer) {
                 pendingSaves.delete(questionId);
                 autosaveElement.textContent = `Saved ${data.savedAt}`;
                 autosaveElement.classList.remove("exam-autosave--error");
             }
         } catch {
-            scheduleRetry(questionId, answerText, retryCount);
+            scheduleRetry(questionId, answer, retryCount);
         } finally {
             savingQuestions.delete(questionId);
             if (pendingSaves.has(questionId) && !retryTimers.has(questionId) && !isSessionEnded) {
@@ -181,7 +189,7 @@ export function initExamRoom() {
         }
     }
 
-    function scheduleRetry(questionId, answerText, retryCount) {
+    function scheduleRetry(questionId, answer, retryCount) {
         autosaveElement.textContent = "Not saved. Retrying...";
         autosaveElement.classList.add("exam-autosave--error");
 
@@ -193,19 +201,19 @@ export function initExamRoom() {
             retryTimers.delete(questionId);
             if (!isSessionEnded) {
                 // If a newer edit occurred, save the latest content.
-                const currentText = pendingSaves.has(questionId) ? pendingSaves.get(questionId) : answerText;
-                sendSaveRequest(questionId, currentText, retryCount + 1);
+                const latest = pendingSaves.has(questionId) ? pendingSaves.get(questionId) : answer;
+                sendSaveRequest(questionId, latest, retryCount + 1);
             }
         }, delay);
         retryTimers.set(questionId, timer);
     }
 
-    function queueAutosave(questionId, answerText, immediate = false) {
+    function queueAutosave(questionId, answer, immediate = false) {
         if (isSessionEnded) {
             return;
         }
 
-        pendingSaves.set(questionId, answerText);
+        pendingSaves.set(questionId, answer);
 
         if (retryTimers.has(questionId)) {
             clearTimeout(retryTimers.get(questionId));
@@ -217,31 +225,31 @@ export function initExamRoom() {
         }
 
         if (immediate) {
-            sendSaveRequest(questionId, answerText);
+            sendSaveRequest(questionId, answer);
         } else {
             const timer = setTimeout(() => {
-                sendSaveRequest(questionId, answerText);
+                sendSaveRequest(questionId, answer);
                 saveTimers.delete(questionId);
             }, 800);
             saveTimers.set(questionId, timer);
         }
     }
 
-    // Attach listeners: textareas and text inputs debounce on typing, radios save immediately.
-    const answerInputs = container.querySelectorAll(".exam-answer-field");
-    answerInputs.forEach((input) => {
-        const questionId = parseInt(input.dataset.questionId || "0", 10);
-        if (input.type === "radio") {
-            input.addEventListener("change", () => {
-                if (input.checked) {
-                    queueAutosave(questionId, input.value, true);
-                }
-            });
-        } else {
-            input.addEventListener("input", () => {
-                queueAutosave(questionId, input.value, false);
-            });
-        }
+    // Typing is debounced; picking an option saves at once.
+    const questionElements = container.querySelectorAll(".exam-question");
+    const answerInputs = container.querySelectorAll(".exam-answer-option, .exam-answer-text");
+    questionElements.forEach((questionElement) => {
+        const questionId = questionElement.dataset.questionId;
+        questionElement.addEventListener("change", (event) => {
+            if (event.target.type === "radio" || event.target.type === "checkbox") {
+                queueAutosave(questionId, readAnswer(questionElement), true);
+            }
+        });
+        questionElement.addEventListener("input", (event) => {
+            if (event.target.type !== "radio" && event.target.type !== "checkbox") {
+                queueAutosave(questionId, readAnswer(questionElement), false);
+            }
+        });
     });
 
     function showDeviceInvalidatedWarning() {

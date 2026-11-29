@@ -2,7 +2,9 @@ using System.Security.Cryptography;
 using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Exams;
+using AucaExamPortal.Application.Grading;
 using AucaExamPortal.Domain.Attempts;
+using AucaExamPortal.Domain.QuestionBank;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.Application.Attempts;
@@ -18,6 +20,7 @@ public sealed record StartAttemptOutcomeDto(
 public sealed record AttemptAccessDto(
     int AttemptId,
     int ExamSessionId,
+    string ExamTitle,
     string StudentId,
     AttemptStatus Status,
     DateTimeOffset StartsAt,
@@ -26,18 +29,20 @@ public sealed record AttemptAccessDto(
     bool IsActiveSession,
     string? SubmissionReference,
     DateTimeOffset? SubmittedAt,
+    ExamPaperDto? Paper,
     IReadOnlyList<SavedAnswerDto> Answers);
 
-public sealed record SavedAnswerDto(int QuestionId, string? AnswerText, DateTimeOffset LastSavedAt);
+public sealed record SavedAnswerDto(Guid QuestionId, IReadOnlyList<Guid> OptionIds, string? AnswerText, DateTimeOffset LastSavedAt);
 
 public sealed record SaveAnswerRequest(
     int AttemptId,
     string SessionToken,
-    int QuestionId,
+    Guid QuestionId,
+    IReadOnlyList<Guid> OptionIds,
     string? AnswerText);
 
 public sealed record SaveAnswerOutcomeDto(
-    int QuestionId,
+    Guid QuestionId,
     DateTimeOffset SavedAt);
 
 public sealed record SubmitAttemptRequest(
@@ -50,11 +55,14 @@ public sealed record SubmitAttemptOutcomeDto(
     string SubmissionReference,
     DateTimeOffset SubmittedAt);
 
+public sealed record ExpiredSubmissionOutcome(int Submitted, int Failed);
+
 public sealed class AttemptService(
     IAppDbContext db,
     ICurrentUser currentUser,
     AuditLog auditLog,
-    IExamPaperService paperService,
+    ExamPaperService papers,
+    GradingService grading,
     TimeProvider clock)
 {
     public async Task<Result<StartAttemptOutcomeDto>> StartOrResumeAttemptAsync(
@@ -92,11 +100,7 @@ public sealed class AttemptService(
                 "You are not enrolled in the course for this exam. Contact the registrar's office if this is an error.");
         }
 
-        var extraTimePercent = await db.Accommodations
-            .Where(a => a.StudentId == studentId)
-            .Select(a => a.ExtraTimePercent)
-            .SingleOrDefaultAsync(cancellationToken);
-
+        var extraTimePercent = await ExtraTimePercentAsync(studentId, cancellationToken);
         var scheduledEnd = session.StartsAt.AddMinutes(session.DurationMinutes * (100 + extraTimePercent) / 100.0);
 
         if (now < session.StartsAt)
@@ -163,7 +167,14 @@ public sealed class AttemptService(
                 "This exam session has ended. Submissions are no longer accepted.");
         }
 
-        attempt = new Attempt(examSessionId, studentId, newSessionToken, now, ipAddress);
+        // The Exams feature creates this student's own shuffled paper, or returns it if it already exists.
+        var paper = await papers.GetOrCreateAsync(examSessionId, cancellationToken);
+        if (!paper.Succeeded)
+        {
+            return Result<StartAttemptOutcomeDto>.Failure(paper.Error!);
+        }
+
+        attempt = new Attempt(examSessionId, studentId, paper.Value.Id, newSessionToken, now, ipAddress);
         db.Attempts.Add(attempt);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -193,40 +204,33 @@ public sealed class AttemptService(
             .Include(a => a.Answers)
             .SingleOrDefaultAsync(a => a.Id == attemptId, cancellationToken);
 
-        if (attempt is null)
+        if (attempt is null || attempt.StudentId != studentId)
         {
-            return Result<AttemptAccessDto>.Failure("The requested exam attempt was not found.");
-        }
-
-        if (attempt.StudentId != studentId)
-        {
-            return Result<AttemptAccessDto>.Failure("You can only access your own exam attempts.");
+            return Result<AttemptAccessDto>.Failure("This exam attempt is not available. Open your exam from My exams.");
         }
 
         var session = await db.ExamSessions
             .AsNoTracking()
             .Where(s => s.Id == attempt.ExamSessionId)
-            .Select(s => new { s.StartsAt, s.DurationMinutes })
+            .Select(s => new { s.StartsAt, s.DurationMinutes, Title = s.Course!.Code + " " + s.Title })
             .SingleAsync(cancellationToken);
 
-        var extraTimePercent = await db.Accommodations
-            .Where(a => a.StudentId == studentId)
-            .Select(a => a.ExtraTimePercent)
-            .SingleOrDefaultAsync(cancellationToken);
-
+        var extraTimePercent = await ExtraTimePercentAsync(studentId, cancellationToken);
         var endsAt = session.StartsAt.AddMinutes(session.DurationMinutes * (100 + extraTimePercent) / 100.0)
             .AddMinutes(attempt.ExtraMinutes);
 
         var isActiveSession = attempt.Status == AttemptStatus.InProgress
             && string.Equals(attempt.SessionToken, sessionToken, StringComparison.Ordinal);
 
+        var paper = await papers.GetSavedPaperAsync(attempt.PaperId, studentId, cancellationToken);
         var answers = attempt.Answers
-            .Select(ans => new SavedAnswerDto(ans.QuestionId, ans.AnswerText, ans.LastSavedAt))
+            .Select(answer => new SavedAnswerDto(answer.QuestionId, answer.OptionIds, answer.AnswerText, answer.LastSavedAt))
             .ToList();
 
         return Result<AttemptAccessDto>.Success(new AttemptAccessDto(
             attempt.Id,
             attempt.ExamSessionId,
+            session.Title,
             attempt.StudentId,
             attempt.Status,
             session.StartsAt,
@@ -235,6 +239,7 @@ public sealed class AttemptService(
             isActiveSession,
             attempt.SubmissionReference,
             attempt.SubmittedAt,
+            paper,
             answers));
     }
 
@@ -251,12 +256,7 @@ public sealed class AttemptService(
             .Include(a => a.Answers)
             .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken);
 
-        if (attempt is null)
-        {
-            return Result<SaveAnswerOutcomeDto>.Failure("Exam attempt not found.");
-        }
-
-        if (attempt.StudentId != studentId)
+        if (attempt is null || attempt.StudentId != studentId)
         {
             return Result<SaveAnswerOutcomeDto>.Failure("You can only save answers to your own exam attempt.");
         }
@@ -271,25 +271,25 @@ public sealed class AttemptService(
             return Result<SaveAnswerOutcomeDto>.Failure("This session was ended because the exam was opened on another device.");
         }
 
-        var deadline = await GetDeadlineAsync(attempt, cancellationToken);
         var now = clock.GetUtcNow();
-        if (now >= deadline)
+        if (now >= await GetDeadlineAsync(attempt, cancellationToken))
         {
             return Result<SaveAnswerOutcomeDto>.Failure("Your exam time has expired. The server is submitting your attempt automatically.");
         }
 
-        var paper = await paperService.GetPaperForSessionAsync(attempt.ExamSessionId, cancellationToken);
-        if (paper is null || paper.ExamSessionId != attempt.ExamSessionId)
+        var paper = await papers.GetSavedPaperAsync(attempt.PaperId, studentId, cancellationToken);
+        var question = paper?.Sections.SelectMany(s => s.Questions).SingleOrDefault(q => q.Id == request.QuestionId);
+        if (question is null)
         {
-            return Result<SaveAnswerOutcomeDto>.Failure("The exam paper for this session is unavailable. Contact the invigilator.");
+            return Result<SaveAnswerOutcomeDto>.Failure("This question is not part of your exam paper. Reload the page.");
         }
 
-        if (!paper.Questions.Any(question => question.QuestionId == request.QuestionId))
+        if (FindAnswerProblem(question, request.OptionIds, request.AnswerText) is { } problem)
         {
-            return Result<SaveAnswerOutcomeDto>.Failure("This question is not part of the exam paper for this session.");
+            return Result<SaveAnswerOutcomeDto>.Failure(problem);
         }
 
-        var answer = attempt.RecordAnswer(request.QuestionId, request.AnswerText, now);
+        var answer = attempt.RecordAnswer(request.QuestionId, request.OptionIds, request.AnswerText, now);
         await db.SaveChangesAsync(cancellationToken);
 
         return Result<SaveAnswerOutcomeDto>.Success(new SaveAnswerOutcomeDto(answer.QuestionId, answer.LastSavedAt));
@@ -305,14 +305,10 @@ public sealed class AttemptService(
         }
 
         var attempt = await db.Attempts
+            .Include(a => a.Answers)
             .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken);
 
-        if (attempt is null)
-        {
-            return Result<SubmitAttemptOutcomeDto>.Failure("Exam attempt not found.");
-        }
-
-        if (attempt.StudentId != studentId)
+        if (attempt is null || attempt.StudentId != studentId)
         {
             return Result<SubmitAttemptOutcomeDto>.Failure("You can only submit your own exam attempt.");
         }
@@ -334,26 +330,60 @@ public sealed class AttemptService(
         }
 
         var now = clock.GetUtcNow();
-        var deadline = await GetDeadlineAsync(attempt, cancellationToken);
-        if (now >= deadline)
+        if (now >= await GetDeadlineAsync(attempt, cancellationToken))
         {
             return Result<SubmitAttemptOutcomeDto>.Failure("Your exam time has expired. The server is submitting your attempt automatically.");
         }
 
-        var receipt = GenerateSubmissionReference(attempt.Id);
-        attempt.Submit(receipt, now);
-
-        auditLog.Record("ExamAttemptSubmitted", nameof(Attempt), attempt.Id.ToString(), $"Reference {receipt}");
-        await db.SaveChangesAsync(cancellationToken);
-
-        return Result<SubmitAttemptOutcomeDto>.Success(
-            new SubmitAttemptOutcomeDto(attempt.Id, attempt.ExamSessionId, receipt, attempt.SubmittedAt!.Value));
+        return await CompleteAsync(attempt, now, "ExamAttemptSubmitted", "Submitted by the student.", cancellationToken);
     }
 
-    public async Task<int> SubmitExpiredAttemptsAsync(CancellationToken cancellationToken)
+    // Called by an invigilator's force submit. The caller has already checked the invigilator is assigned to the session.
+    internal async Task<Result<SubmitAttemptOutcomeDto>> ForceSubmitAsync(
+        int attemptId, int examSessionId, string details, CancellationToken cancellationToken)
+    {
+        var attempt = await db.Attempts
+            .Include(a => a.Answers)
+            .SingleOrDefaultAsync(a => a.Id == attemptId && a.ExamSessionId == examSessionId, cancellationToken);
+
+        if (attempt is null)
+        {
+            return Result<SubmitAttemptOutcomeDto>.Failure("Exam attempt not found in this session.");
+        }
+
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            return Result<SubmitAttemptOutcomeDto>.Failure($"Cannot force submit an attempt that is {attempt.Status}.");
+        }
+
+        return await CompleteAsync(attempt, clock.GetUtcNow(), "ExamAttemptForceSubmitted", details, cancellationToken);
+    }
+
+    // Called by an invigilator. The caller has already checked the invigilator is assigned to the session.
+    internal async Task<Result<DateTimeOffset>> ExtendTimeAsync(
+        int attemptId, int examSessionId, int minutes, string reason, CancellationToken cancellationToken)
+    {
+        var attempt = await db.Attempts.SingleOrDefaultAsync(a => a.Id == attemptId && a.ExamSessionId == examSessionId, cancellationToken);
+        if (attempt is null)
+        {
+            return Result<DateTimeOffset>.Failure("Exam attempt not found in this session.");
+        }
+
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            return Result<DateTimeOffset>.Failure($"Cannot extend time on an attempt that is {attempt.Status}.");
+        }
+
+        attempt.ExtendDuration(minutes);
+        auditLog.Record("ExamTimeExtended", nameof(Attempt), attempt.Id.ToString(), $"Added {minutes} minutes. Reason: {reason.Trim()}");
+        await db.SaveChangesAsync(cancellationToken);
+        return Result<DateTimeOffset>.Success(await GetDeadlineAsync(attempt, cancellationToken));
+    }
+
+    public async Task<ExpiredSubmissionOutcome> SubmitExpiredAttemptsAsync(CancellationToken cancellationToken)
     {
         var activeAttempts = await (
-            from attempt in db.Attempts
+            from attempt in db.Attempts.Include(a => a.Answers)
             join session in db.ExamSessions on attempt.ExamSessionId equals session.Id
             where attempt.Status == AttemptStatus.InProgress
             select new { Attempt = attempt, Session = session })
@@ -361,7 +391,7 @@ public sealed class AttemptService(
 
         if (activeAttempts.Count == 0)
         {
-            return 0;
+            return new ExpiredSubmissionOutcome(0, 0);
         }
 
         var studentIds = activeAttempts.Select(entry => entry.Attempt.StudentId).Distinct().ToList();
@@ -370,7 +400,8 @@ public sealed class AttemptService(
             .ToDictionaryAsync(accommodation => accommodation.StudentId, accommodation => accommodation.ExtraTimePercent, cancellationToken);
 
         var now = clock.GetUtcNow();
-        var submittedCount = 0;
+        var submitted = 0;
+        var failed = 0;
         foreach (var entry in activeAttempts)
         {
             var deadline = entry.Session.EndsAtFor(extraTimeByStudent.GetValueOrDefault(entry.Attempt.StudentId))
@@ -380,41 +411,98 @@ public sealed class AttemptService(
                 continue;
             }
 
-            var receipt = GenerateSubmissionReference(entry.Attempt.Id);
-            entry.Attempt.Submit(receipt, deadline);
-            auditLog.Record(
-                "ExamAttemptAutoSubmitted",
-                nameof(Attempt),
-                entry.Attempt.Id.ToString(),
-                $"Deadline {deadline:u}. Reference {receipt}");
-            submittedCount++;
+            var completed = await CompleteAsync(
+                entry.Attempt, deadline, "ExamAttemptAutoSubmitted", $"Time ran out at {deadline:u}.", cancellationToken);
+            if (completed.Succeeded)
+            {
+                submitted++;
+            }
+            else
+            {
+                failed++;
+            }
         }
 
-        if (submittedCount > 0)
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
-        return submittedCount;
-    }
-
-    private async Task<DateTimeOffset> GetDeadlineAsync(Attempt attempt, CancellationToken cancellationToken)
-    {
-        var session = await db.ExamSessions
-            .AsNoTracking()
-            .SingleAsync(session => session.Id == attempt.ExamSessionId, cancellationToken);
-        var extraTimePercent = await db.Accommodations
-            .Where(accommodation => accommodation.StudentId == attempt.StudentId)
-            .Select(accommodation => accommodation.ExtraTimePercent)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        return session.EndsAtFor(extraTimePercent).AddMinutes(attempt.ExtraMinutes);
+        return new ExpiredSubmissionOutcome(submitted, failed);
     }
 
     public static string GenerateSubmissionReference(int attemptId)
     {
         var randomSuffix = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToUpperInvariant();
         return $"AUCA-{attemptId:D4}-{randomSuffix}";
+    }
+
+    // Every way an attempt ends goes through here, so the answers always reach grading. The attempt and its
+    // grading submission are saved together: if grading refuses, nothing is saved and the attempt stays open.
+    private async Task<Result<SubmitAttemptOutcomeDto>> CompleteAsync(
+        Attempt attempt, DateTimeOffset submittedAt, string auditAction, string details, CancellationToken cancellationToken)
+    {
+        var receipt = GenerateSubmissionReference(attempt.Id);
+        var answers = attempt.Answers
+            .Select(answer => new PaperAnswerDto(answer.QuestionId, answer.OptionIds, answer.AnswerText))
+            .ToList();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        attempt.Submit(receipt, submittedAt);
+        auditLog.Record(auditAction, nameof(Attempt), attempt.Id.ToString(), $"{details} Reference {receipt}");
+        await db.SaveChangesAsync(cancellationToken);
+
+        var graded = await grading.SubmitAttemptAsync(attempt.PaperId, answers, cancellationToken);
+        if (!graded.Succeeded)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return Result<SubmitAttemptOutcomeDto>.Failure(graded.Error!);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return Result<SubmitAttemptOutcomeDto>.Success(
+            new SubmitAttemptOutcomeDto(attempt.Id, attempt.ExamSessionId, receipt, attempt.SubmittedAt!.Value));
+    }
+
+    private static string? FindAnswerProblem(PaperQuestionDto question, IReadOnlyList<Guid> optionIds, string? answerText)
+    {
+        if (answerText?.Length > Question.MaxTextLength)
+        {
+            return "Your answer is too long. Keep it to 10000 characters or fewer.";
+        }
+
+        var usesOptions = question.Type is QuestionType.MultipleChoice or QuestionType.MultipleResponse;
+        if (!usesOptions && optionIds.Count > 0)
+        {
+            return "This question takes a written answer, not a choice. Reload the page.";
+        }
+
+        if (optionIds.Distinct().Count() != optionIds.Count || optionIds.Any(id => question.Options.All(o => o.Id != id)))
+        {
+            return "Choose only options shown for this question. Reload the page.";
+        }
+
+        if (question.Type == QuestionType.MultipleChoice && optionIds.Count > 1)
+        {
+            return "Choose one option for this question.";
+        }
+
+        if (question.Type == QuestionType.TrueFalse && answerText is not (null or "" or "true" or "false"))
+        {
+            return "Choose True or False for this question.";
+        }
+
+        return null;
+    }
+
+    private Task<int> ExtraTimePercentAsync(string studentId, CancellationToken cancellationToken) =>
+        db.Accommodations
+            .Where(accommodation => accommodation.StudentId == studentId)
+            .Select(accommodation => accommodation.ExtraTimePercent)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    private async Task<DateTimeOffset> GetDeadlineAsync(Attempt attempt, CancellationToken cancellationToken)
+    {
+        var session = await db.ExamSessions
+            .AsNoTracking()
+            .SingleAsync(session => session.Id == attempt.ExamSessionId, cancellationToken);
+
+        return session.EndsAtFor(await ExtraTimePercentAsync(attempt.StudentId, cancellationToken)).AddMinutes(attempt.ExtraMinutes);
     }
 
     private static string GenerateSessionToken() =>

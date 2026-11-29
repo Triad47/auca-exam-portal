@@ -1,5 +1,6 @@
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Domain.Integrity;
+using AucaExamPortal.Domain.QuestionBank;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.UnitTests.Integrity;
@@ -66,6 +67,7 @@ public sealed class IntegrityServiceTests : IDisposable
     public async Task RecordEventAsync_ValidStudentAttempt_RecordsIntegrityFlag()
     {
         var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = NineAm.AddMinutes(10);
         _world.SignInAs(_world.Alice);
 
@@ -94,6 +96,7 @@ public sealed class IntegrityServiceTests : IDisposable
     public async Task RecordEventAsync_DifferentStudent_FailsUnauthorized()
     {
         var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = NineAm.AddMinutes(10);
         _world.SignInAs(_world.Alice);
 
@@ -117,6 +120,7 @@ public sealed class IntegrityServiceTests : IDisposable
     public async Task RecordEventAsync_InvalidSessionToken_FailsSessionTokenInvalid()
     {
         var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = NineAm.AddMinutes(10);
         _world.SignInAs(_world.Alice);
 
@@ -139,6 +143,7 @@ public sealed class IntegrityServiceTests : IDisposable
     public async Task ReviewEventAsync_InvigilatorReviews_MarksReviewed()
     {
         var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
         _world.Clock.Now = NineAm.AddMinutes(10);
         _world.SignInAs(_world.Alice);
 

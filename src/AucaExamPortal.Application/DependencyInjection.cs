@@ -5,7 +5,6 @@ using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.QuestionBank;
-using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.Grading;
 using AucaExamPortal.Application.Results;
 using AucaExamPortal.Application.Scheduling;
@@ -34,7 +33,6 @@ public static class DependencyInjection
         services.AddScoped<AppealService>();
         services.AddScoped<TranscriptService>();
         services.AddScoped<AttemptService>();
-        services.AddScoped<IExamPaperService, FakeExamPaperService>();
         services.AddScoped<IntegrityService>();
         services.AddScoped<ExamMonitoringService>();
         return services;

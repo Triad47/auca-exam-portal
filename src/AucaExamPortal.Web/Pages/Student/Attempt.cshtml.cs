@@ -14,7 +14,6 @@ namespace AucaExamPortal.Web.Pages.Student;
 
 public sealed class AttemptModel(
     AttemptService attemptService,
-    IExamPaperService paperService,
     IntegrityService integrityService,
     IUserDirectory userDirectory,
     TimeProvider clock,
@@ -32,7 +31,7 @@ public sealed class AttemptModel(
 
     public long RemainingSeconds { get; private set; }
 
-    public IReadOnlyDictionary<int, string?> SavedAnswers { get; private set; } = new Dictionary<int, string?>();
+    public IReadOnlyDictionary<Guid, SavedAnswerDto> SavedAnswers { get; private set; } = new Dictionary<Guid, SavedAnswerDto>();
 
     public string? ErrorMessage { get; private set; }
 
@@ -62,7 +61,6 @@ public sealed class AttemptModel(
         // When submitted, display the official submission receipt.
         if (Attempt.Status == AttemptStatus.Submitted)
         {
-            Paper = await paperService.GetPaperForSessionAsync(Attempt.ExamSessionId, cancellationToken);
             return Page();
         }
 
@@ -73,27 +71,17 @@ public sealed class AttemptModel(
             return Page();
         }
 
-        var paper = await paperService.GetPaperForSessionAsync(Attempt.ExamSessionId, cancellationToken);
-        if (paper is null)
+        // Each student's paper is already shuffled once by the Exams feature, and keeps that order on every reload.
+        if (Attempt.Paper is null)
         {
             ErrorMessage = "The exam paper for this session could not be found. Contact the invigilator.";
             return Page();
         }
 
-        if (Policy?.RandomizeQuestions == true)
-        {
-            // Deterministic shuffle based on AttemptId so order is stable across page reloads for the same sitting.
-            var rng = new Random(Attempt.AttemptId);
-            paper = paper with
-            {
-                Questions = [.. paper.Questions.OrderBy(_ => rng.Next())]
-            };
-        }
-
-        Paper = paper;
+        Paper = Attempt.Paper;
         var now = clock.GetUtcNow();
         RemainingSeconds = Math.Max(0, (long)(Attempt.EndsAt - now).TotalSeconds);
-        SavedAnswers = Attempt.Answers.ToDictionary(a => a.QuestionId, a => a.AnswerText);
+        SavedAnswers = Attempt.Answers.ToDictionary(a => a.QuestionId);
 
         if (Policy?.RequireIpMatch == true && !string.IsNullOrWhiteSpace(Policy.AllowedIpRange))
         {
@@ -123,7 +111,7 @@ public sealed class AttemptModel(
         }
 
         var saveResult = await attemptService.SaveAnswerAsync(
-            new SaveAnswerRequest(input.AttemptId, input.SessionToken, input.QuestionId, input.AnswerText),
+            new SaveAnswerRequest(input.AttemptId, input.SessionToken, input.QuestionId, input.OptionIds, input.AnswerText),
             cancellationToken);
 
         if (!saveResult.Succeeded)
@@ -214,7 +202,9 @@ public sealed class AttemptModel(
 
         public string SessionToken { get; set; } = string.Empty;
 
-        public int QuestionId { get; set; }
+        public Guid QuestionId { get; set; }
+
+        public List<Guid> OptionIds { get; set; } = [];
 
         public string? AnswerText { get; set; }
     }

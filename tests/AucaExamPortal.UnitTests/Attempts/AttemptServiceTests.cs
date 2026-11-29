@@ -1,5 +1,7 @@
 using AucaExamPortal.Application.Attempts;
+using AucaExamPortal.Domain.Academic;
 using AucaExamPortal.Domain.Attempts;
+using AucaExamPortal.Domain.QuestionBank;
 using AucaExamPortal.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +18,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_EnrolledStudentDuringSession_CreatesInProgressAttempt()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(15);
 
         var outcome = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
@@ -36,7 +38,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_NotEnrolledStudent_ReturnsFailure()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(15);
         _world.SignInAs(_world.Carol); // Carol is only enrolled in Databases, not Programming.
 
@@ -49,7 +51,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_BeforeSessionStart_ReturnsFailure()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(-10);
 
         var outcome = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
@@ -61,7 +63,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_AfterSessionEndWithoutAccommodation_ReturnsFailure()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(121);
 
         var outcome = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
@@ -73,7 +75,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_AfterStandardEndButWithinAccommodation_Succeeds()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Database.Context.Accommodations.Add(new Accommodation(_world.Alice.Id, 50, "Extra time"));
         _world.Database.Context.SaveChanges();
 
@@ -89,7 +91,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_AlreadySubmitted_ReturnsFailure()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
 
         var firstStart = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
@@ -106,7 +108,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_SecondDeviceStarts_ReplacesSessionTokenAndInvalidatesFirstDevice()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
 
         var deviceOne = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
@@ -129,8 +131,8 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task StartOrResumeAttemptAsync_StartingNewExam_EndsAnyOtherActiveAttemptForStudent()
     {
-        var sessionOne = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
-        var sessionTwo = _world.AddSession(_world.Databases, NineAm, 120, _world.SmallRoom);
+        var sessionOne = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
+        var sessionTwo = await SessionWithPaperAsync(_world.Databases, 120, _world.SmallRoom);
         _world.Clock.Now = NineAm.AddMinutes(5);
 
         var startOne = await _world.Attempts().StartOrResumeAttemptAsync(sessionOne.Id, "10.0.0.1", CancellationToken.None);
@@ -149,7 +151,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task GetAttemptForStudentAsync_AnotherStudentAccessesAttempt_ReturnsFailure()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var outcome = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
@@ -158,7 +160,7 @@ public sealed class AttemptServiceTests : IDisposable
             outcome.Value.AttemptId, outcome.Value.SessionToken, CancellationToken.None);
 
         Assert.False(unauthorizedAccess.Succeeded);
-        Assert.Contains("only access your own exam attempts", unauthorizedAccess.Error);
+        Assert.Contains("not available", unauthorizedAccess.Error);
     }
 
     [Fact]
@@ -167,17 +169,18 @@ public sealed class AttemptServiceTests : IDisposable
         var result = await _world.Attempts().GetAttemptForStudentAsync(99999, "token-xyz", CancellationToken.None);
 
         Assert.False(result.Succeeded);
-        Assert.Contains("was not found", result.Error);
+        Assert.Contains("not available", result.Error);
     }
 
     [Fact]
     public async Task SaveAnswerAsync_ValidActiveSession_SavesAnswerIdempotently()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
-        var request = new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 1, "Option B");
+        var (questionId, optionId) = await FirstQuestionAsync(started.Value);
+        var request = new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, questionId, [optionId], null);
         var saved1 = await _world.Attempts().SaveAnswerAsync(request, CancellationToken.None);
         _world.Clock.Now = NineAm.AddMinutes(11);
         var saved2 = await _world.Attempts().SaveAnswerAsync(request, CancellationToken.None);
@@ -187,24 +190,24 @@ public sealed class AttemptServiceTests : IDisposable
         Assert.Equal(saved1.Value.SavedAt, saved2.Value.SavedAt);
 
         var answerInDb = await _world.Database.CreateContext().AttemptAnswers
-            .SingleAsync(a => a.AttemptId == started.Value.AttemptId && a.QuestionId == 1);
-        Assert.Equal("Option B", answerInDb.AnswerText);
+            .SingleAsync(a => a.AttemptId == started.Value.AttemptId && a.QuestionId == questionId);
+        Assert.Equal([optionId], answerInDb.OptionIds);
         Assert.Equal(saved1.Value.SavedAt, answerInDb.LastSavedAt);
     }
 
     [Fact]
     public async Task SaveAnswerAsync_QuestionNotOnPaper_ReturnsFailureWithoutSaving()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
         var result = await _world.Attempts().SaveAnswerAsync(
-            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 999, "Unexpected answer"),
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, Guid.NewGuid(), [], "Unexpected answer"),
             CancellationToken.None);
 
         Assert.False(result.Succeeded);
-        Assert.Contains("not part of the exam paper", result.Error);
+        Assert.Contains("not part of your exam paper", result.Error);
         Assert.Empty(await _world.Database.CreateContext().AttemptAnswers
             .Where(answer => answer.AttemptId == started.Value.AttemptId)
             .ToListAsync());
@@ -213,20 +216,21 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SaveAnswerAsync_DifferentSessionToken_FailsWithSessionEndedMessage()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var deviceOne = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
         var deviceTwo = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.2", CancellationToken.None);
 
+        var (questionId, optionId) = await FirstQuestionAsync(deviceTwo.Value);
         var oldDeviceSave = await _world.Attempts().SaveAnswerAsync(
-            new SaveAnswerRequest(deviceOne.Value.AttemptId, deviceOne.Value.SessionToken, 1, "Option A"),
+            new SaveAnswerRequest(deviceOne.Value.AttemptId, deviceOne.Value.SessionToken, questionId, [optionId], null),
             CancellationToken.None);
 
         Assert.False(oldDeviceSave.Succeeded);
         Assert.Contains("opened on another device", oldDeviceSave.Error);
 
         var newDeviceSave = await _world.Attempts().SaveAnswerAsync(
-            new SaveAnswerRequest(deviceTwo.Value.AttemptId, deviceTwo.Value.SessionToken, 1, "Option A"),
+            new SaveAnswerRequest(deviceTwo.Value.AttemptId, deviceTwo.Value.SessionToken, questionId, [optionId], null),
             CancellationToken.None);
 
         Assert.True(newDeviceSave.Succeeded, newDeviceSave.Error);
@@ -235,15 +239,17 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SaveAnswerAsync_AfterDeadline_RejectsSaveUntilBackgroundSubmission()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        var (questionId, optionId) = await FirstQuestionAsync(started.Value);
 
         // Move clock beyond 120 minutes.
         _world.Clock.Now = NineAm.AddMinutes(125);
 
         var expiredSave = await _world.Attempts().SaveAnswerAsync(
-            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 1, "Late answer"),
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, questionId, [optionId], null),
             CancellationToken.None);
 
         Assert.False(expiredSave.Succeeded);
@@ -251,7 +257,7 @@ public sealed class AttemptServiceTests : IDisposable
 
         var attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
         Assert.Equal(AttemptStatus.InProgress, attemptInDb.Status);
-        Assert.Equal(1, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+        Assert.Equal(1, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
 
         attemptInDb = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, attemptInDb.Status);
@@ -261,13 +267,14 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SaveAnswerAsync_DifferentStudent_FailsOwnership()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
+        var (questionId, optionId) = await FirstQuestionAsync(started.Value);
         _world.SignInAs(_world.Bob);
         var unauthorizedSave = await _world.Attempts().SaveAnswerAsync(
-            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, 1, "Option A"),
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, questionId, [optionId], null),
             CancellationToken.None);
 
         Assert.False(unauthorizedSave.Succeeded);
@@ -277,7 +284,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SubmitAttemptAsync_ValidActiveSession_SubmitsAndReturnsReference()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
@@ -298,7 +305,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SubmitAttemptAsync_AfterDeadline_RejectsSubmissionForBackgroundProcessing()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 60, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 60, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(1);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
         _world.Clock.Now = NineAm.AddMinutes(60);
@@ -316,7 +323,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SubmitExpiredAttemptsAsync_UsesAccommodationAndInvigilatorExtensions()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 60, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 60, _world.HallA);
         _world.Database.Context.Accommodations.Add(new Accommodation(_world.Alice.Id, 50, "Extra time"));
         _world.Database.Context.SaveChanges();
 
@@ -330,7 +337,7 @@ public sealed class AttemptServiceTests : IDisposable
         await _world.Database.Context.SaveChangesAsync();
 
         _world.Clock.Now = NineAm.AddMinutes(60);
-        Assert.Equal(1, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+        Assert.Equal(1, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
 
         var bobAttempt = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == bobStart.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, bobAttempt.Status);
@@ -339,9 +346,9 @@ public sealed class AttemptServiceTests : IDisposable
             (await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == aliceStart.Value.AttemptId)).Status);
 
         _world.Clock.Now = NineAm.AddMinutes(99);
-        Assert.Equal(0, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+        Assert.Equal(0, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
         _world.Clock.Now = NineAm.AddMinutes(100);
-        Assert.Equal(1, await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None));
+        Assert.Equal(1, (await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None)).Submitted);
 
         var expiredAlice = await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == aliceStart.Value.AttemptId);
         Assert.Equal(AttemptStatus.Submitted, expiredAlice.Status);
@@ -352,7 +359,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SubmitAttemptAsync_AlreadySubmitted_ReturnsExistingReceipt()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
@@ -371,7 +378,7 @@ public sealed class AttemptServiceTests : IDisposable
     [Fact]
     public async Task SubmitAttemptAsync_DifferentStudent_FailsOwnership()
     {
-        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA);
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Clock.Now = NineAm.AddMinutes(10);
         var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
@@ -382,6 +389,61 @@ public sealed class AttemptServiceTests : IDisposable
 
         Assert.False(unauthorizedSubmit.Succeeded);
         Assert.Contains("only submit your own exam attempt", unauthorizedSubmit.Error);
+    }
+
+    [Fact]
+    public async Task SaveAnswerAsync_TwoOptionsOnSingleChoiceQuestion_ReturnsFailure()
+    {
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        var attempt = await _world.Attempts().GetAttemptForStudentAsync(
+            started.Value.AttemptId, started.Value.SessionToken, CancellationToken.None);
+        var question = attempt.Value.Paper!.Sections.Single().Questions.Single();
+
+        var result = await _world.Attempts().SaveAnswerAsync(
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, question.Id,
+                question.Options.Select(option => option.Id).ToList(), null),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task SubmitAttemptAsync_AnsweredPaper_HandsSubmissionToGrading()
+    {
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        var (questionId, optionId) = await FirstQuestionAsync(started.Value);
+        await _world.Attempts().SaveAnswerAsync(
+            new SaveAnswerRequest(started.Value.AttemptId, started.Value.SessionToken, questionId, [optionId], null),
+            CancellationToken.None);
+
+        var submitted = await _world.Attempts().SubmitAttemptAsync(
+            new SubmitAttemptRequest(started.Value.AttemptId, started.Value.SessionToken),
+            CancellationToken.None);
+
+        Assert.True(submitted.Succeeded, submitted.Error);
+        using var verification = _world.Database.CreateContext();
+        Assert.True(await verification.GradingSubmissions.AnyAsync());
+    }
+
+    private async Task<ExamSession> SessionWithPaperAsync(Course course, int minutes, Room room)
+    {
+        var session = _world.AddSession(course, NineAm, minutes, room);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.SignInAs(_world.Alice);
+        return session;
+    }
+
+    // Reads the paper the student was given, as the exam room page would, and picks the correct option.
+    private async Task<(Guid QuestionId, Guid OptionId)> FirstQuestionAsync(StartAttemptOutcomeDto started)
+    {
+        var attempt = await _world.Attempts().GetAttemptForStudentAsync(
+            started.AttemptId, started.SessionToken, CancellationToken.None);
+        var question = attempt.Value.Paper!.Sections.Single().Questions.Single();
+        return (question.Id, question.Options.Single(option => option.Text == "Atomicity").Id);
     }
 
     public void Dispose() => _world.Dispose();

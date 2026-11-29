@@ -114,16 +114,23 @@ public sealed class TestWorld : IDisposable
 
     public async Task<(int ExamId, int SessionId)> AddPublishedExamAsync(params QuestionType[] types)
     {
-        Programming.AssignLecturer(Lecturer.Id);
+        var session = AddSession(Programming, Clock.GetUtcNow().AddHours(1), 60, HallA);
+        return (await PublishExamAsync(session, types), session.Id);
+    }
+
+    // Builds and publishes an exam for a session that has not started yet. Leaves the lecturer signed in.
+    public async Task<int> PublishExamAsync(ExamSession session, params QuestionType[] types)
+    {
+        var course = Database.Context.Courses.Single(c => c.Id == session.CourseId);
+        course.AssignLecturer(Lecturer.Id);
         await Database.Context.SaveChangesAsync();
         SignInAs(Lecturer);
-        var session = AddSession(Programming, Clock.GetUtcNow().AddHours(1), 60, HallA);
         var examId = (await Exams().CreateAsync(session.Id, "Final paper", CancellationToken.None)).Value;
         await Exams().AddSectionAsync(examId, "Section A", CancellationToken.None);
         var sectionId = (await Exams().GetAsync(examId, CancellationToken.None))!.Sections.Single().Id;
         foreach (var type in types)
         {
-            var request = QuestionBank.QuestionBankServiceTests.Request(Programming.Id, type);
+            var request = QuestionBank.QuestionBankServiceTests.Request(course.Id, type);
             var questionId = (await Questions().CreateAsync(request, CancellationToken.None)).Value;
             await Questions().SubmitAsync(questionId, CancellationToken.None);
             SignInAs(Moderator);
@@ -134,7 +141,7 @@ public sealed class TestWorld : IDisposable
 
         var published = await Exams().PublishAsync(examId, CancellationToken.None);
         if (!published.Succeeded) { throw new InvalidOperationException(published.Error); }
-        return (examId, session.Id);
+        return examId;
     }
 
     public ResultService Results() =>
@@ -147,13 +154,13 @@ public sealed class TestWorld : IDisposable
         new(Database.Context, CurrentUser, Users, Results(), AuditLog(), Clock);
 
     public AttemptService Attempts() =>
-        new(Database.Context, CurrentUser, AuditLog(), new FakeExamPaperService(Database.Context), Clock);
+        new(Database.Context, CurrentUser, AuditLog(), Papers(), Grading(), Clock);
 
     public IntegrityService Integrity() =>
         new(Database.Context, CurrentUser, AuditLog(), Clock);
 
     public ExamMonitoringService ExamMonitoring() =>
-        new(Database.Context, CurrentUser, Users, AuditLog(), Clock);
+        new(Database.Context, CurrentUser, Users, AuditLog(), Attempts(), Clock);
 
     // Adds a session directly, bypassing the clash checks, so tests can set up the situation they need.
     public ExamSession AddSession(Course course, DateTimeOffset startsAt, int minutes, Room room, params ApplicationUser[] invigilators)

@@ -12,14 +12,19 @@ public sealed class Attempt
         SessionToken = string.Empty;
     }
 
-    public Attempt(int examSessionId, string studentId, string sessionToken, DateTimeOffset startedAt, string? ipAddress = null)
+    public Attempt(int examSessionId, string studentId, Guid paperId, string sessionToken, DateTimeOffset startedAt, string? ipAddress = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(examSessionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(studentId);
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
+        if (paperId == Guid.Empty)
+        {
+            throw new ArgumentException("An attempt needs the student's exam paper.", nameof(paperId));
+        }
 
         ExamSessionId = examSessionId;
         StudentId = studentId;
+        PaperId = paperId;
         SessionToken = sessionToken.Trim();
         StartedAt = startedAt.ToUniversalTime();
         Status = AttemptStatus.InProgress;
@@ -31,6 +36,9 @@ public sealed class Attempt
     public int ExamSessionId { get; private set; }
 
     public string StudentId { get; private set; }
+
+    // The student's own paper from the Exams feature. Answers refer to its question and option IDs.
+    public Guid PaperId { get; private set; }
 
     public AttemptStatus Status { get; private set; }
 
@@ -88,7 +96,7 @@ public sealed class Attempt
         }
     }
 
-    public AttemptAnswer RecordAnswer(int questionId, string? answerText, DateTimeOffset savedAt)
+    public AttemptAnswer RecordAnswer(Guid questionId, IReadOnlyList<Guid> optionIds, string? answerText, DateTimeOffset savedAt)
     {
         if (Status != AttemptStatus.InProgress)
         {
@@ -98,16 +106,16 @@ public sealed class Attempt
         var existing = Answers.FirstOrDefault(a => a.QuestionId == questionId);
         if (existing is not null)
         {
-            if (string.Equals(existing.AnswerText, answerText, StringComparison.Ordinal))
+            if (existing.Matches(optionIds, answerText))
             {
                 return existing;
             }
 
-            existing.UpdateAnswer(answerText, savedAt);
+            existing.UpdateAnswer(optionIds, answerText, savedAt);
             return existing;
         }
 
-        var answer = new AttemptAnswer(Id, questionId, answerText, savedAt);
+        var answer = new AttemptAnswer(Id, questionId, optionIds, answerText, savedAt);
         Answers.Add(answer);
         return answer;
     }

@@ -54,6 +54,25 @@ public sealed class ExamPaperService(
         return new PaperForGradingDto(paper.Id, paper.ExamSessionId, paper.CourseId, paper.StudentId, Read(paper.SnapshotJson));
     }
 
+    // For the Attempts feature, which already checked that the attempt belongs to this student and enforces
+    // the deadline itself, including time an invigilator added. That is why there is no session window check here.
+    internal async Task<ExamPaperDto?> GetSavedPaperAsync(Guid paperId, string studentId, CancellationToken cancellationToken)
+    {
+        var paper = await db.ExamPapers.AsNoTracking()
+            .Where(p => p.Id == paperId && p.StudentId == studentId)
+            .Select(p => new { p.Id, p.ExamSessionId, p.SnapshotJson })
+            .SingleOrDefaultAsync(cancellationToken);
+        return paper is null ? null : ToStudentDto(paper.Id, paper.ExamSessionId, Read(paper.SnapshotJson));
+    }
+
+    // For submissions made without the student signed in: the timer worker at the deadline, or an invigilator's force submit.
+    internal async Task<PaperForGradingDto?> GetForAttemptSubmissionAsync(Guid paperId, CancellationToken cancellationToken)
+    {
+        var paper = await db.ExamPapers.AsNoTracking().Where(p => p.Id == paperId)
+            .Select(p => new { p.Id, p.ExamSessionId, p.CourseId, p.StudentId, p.SnapshotJson }).SingleOrDefaultAsync(cancellationToken);
+        return paper is null ? null : new PaperForGradingDto(paper.Id, paper.ExamSessionId, paper.CourseId, paper.StudentId, Read(paper.SnapshotJson));
+    }
+
     internal async Task<PaperForGradingDto?> GetForGradingAsync(Guid paperId, CancellationToken cancellationToken)
     {
         var paper = await db.ExamPapers.AsNoTracking().Where(p => p.Id == paperId)
