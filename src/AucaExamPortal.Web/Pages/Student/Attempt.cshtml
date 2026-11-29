@@ -50,6 +50,10 @@ else if (Model.Attempt?.Status == AttemptStatus.Submitted)
 }
 else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not null)
 {
+    Layout = "_ExamLayout";
+    var totalMarks = Model.Paper.Sections.Sum(section => section.Questions.Sum(q => q.Marks));
+    var answeredCount = Model.SavedAnswers.Values.Count(a => a.OptionIds.Count > 0 || !string.IsNullOrWhiteSpace(a.AnswerText));
+    string MarksText(decimal m) => m == 1 ? "1 mark" : $"{m:0.##} marks";
     <div class="exam-room"
          data-attempt-id="@Model.Attempt.AttemptId"
          data-exam-session-id="@Model.Attempt.ExamSessionId"
@@ -69,23 +73,45 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
             </div>
         }
 
-        <header class="exam-header">
-            <div>
-                <h1 class="exam-header__title">@Model.Attempt.ExamTitle</h1>
+        <header class="exam-bar" id="exam-bar">
+            <div class="exam-bar__inner">
+                <div class="exam-bar__time">
+                    <span id="exam-timer" class="exam-timer" role="timer" aria-live="off">@(Model.RemainingSeconds / 60) min left</span>
+                    <span class="exam-bar__meta">
+                        <span>Ends <span id="exam-ends">@KigaliTime.FormatTime(Model.Attempt.EndsAt)</span>.</span>
+                        <span id="exam-autosave" class="exam-autosave" role="status" aria-live="polite">@(Model.SavedAnswers.Count == 0 ? "Not saved yet" : $"Saved {KigaliTime.FormatTime(Model.SavedAnswers.Values.Max(a => a.LastSavedAt))}")</span>
+                    </span>
+                </div>
+                <div class="exam-bar__actions">
+                    @if (Model.Policy?.EnforceFullscreen == true)
+                    {
+                        <button type="button" id="btn-enter-fullscreen" class="btn btn-outline-primary d-none">Enter full screen</button>
+                    }
+                    <button type="button" id="btn-question-list" class="btn btn-outline-primary" aria-expanded="false" aria-controls="exam-qlist">
+                        <span id="exam-answered">@answeredCount of @questionCount answered</span>
+                    </button>
+                </div>
             </div>
-            <div class="exam-header__status">
-                @if (Model.Policy?.EnforceFullscreen == true)
-                {
-                    <button type="button" id="btn-enter-fullscreen" class="btn btn-outline-primary d-none">Enter full screen</button>
-                }
-                <span id="exam-timer" class="exam-timer" role="timer" aria-live="off">Time remaining: --:--</span>
-                <span id="exam-autosave" class="exam-autosave" role="status" aria-live="polite">@(Model.SavedAnswers.Count == 0 ? "Not saved yet" : $"Saved {AucaExamPortal.Application.KigaliTime.FormatTime(Model.SavedAnswers.Values.Max(a => a.LastSavedAt))}")</span>
+            <nav id="exam-qlist" class="exam-qlist" aria-label="Questions" hidden>
+                <ol>
+                    @for (var n = 1; n <= questionCount; n++)
+                    {
+                        <li><a href="#question-@n" data-question-number="@n">@n<span class="visually-hidden"> not answered</span></a></li>
+                    }
+                </ol>
+                <p class="exam-qlist__key">Filled squares are answered. Select a number to go to that question.</p>
+            </nav>
+            <div id="exam-integrity-notice" class="exam-notice d-none" role="alert">
+                <p id="exam-integrity-notice-text"></p>
+                <button type="button" id="btn-hide-notice" class="btn btn-link">Hide message</button>
             </div>
+            <span id="exam-announcer" class="visually-hidden" aria-live="assertive"></span>
         </header>
 
-        <div id="exam-integrity-notice" class="alert alert-warning d-none" role="alert"></div>
+        <form id="exam-form" class="exam-paper">
+            <h1 id="exam-paper" class="exam-paper__title" tabindex="-1">@Model.Attempt.ExamTitle</h1>
+            <p class="exam-paper__meta">@questionCount @(questionCount == 1 ? "question" : "questions"), @MarksText(totalMarks). Answers save as you go.</p>
 
-        <form id="exam-form">
             @foreach (var paperSection in Model.Paper.Sections)
             {
                 @if (Model.Paper.Sections.Count > 1)
@@ -99,12 +125,12 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                     var saved = Model.SavedAnswers.GetValueOrDefault(question.Id);
                     var savedText = saved?.AnswerText;
                     var fieldId = $"answer_{question.Id:N}";
-                    <article class="exam-question" aria-labelledby="q-heading-@question.Id.ToString("N")" data-question-id="@question.Id" data-question-type="@question.Type">
+                    <article class="exam-question" id="question-@questionNumber" tabindex="-1" aria-labelledby="q-heading-@question.Id.ToString("N")" data-question-id="@question.Id" data-question-number="@questionNumber" data-question-type="@question.Type">
                         <div class="exam-question__header">
                             <h3 id="q-heading-@question.Id.ToString("N")" class="exam-question__number">
                                 Question @questionNumber of @questionCount
                             </h3>
-                            <span class="exam-question__marks">@question.Marks.ToString("0.##") marks</span>
+                            <span class="exam-question__marks">@MarksText(question.Marks)</span>
                         </div>
 
                         <div class="exam-question__prompt">@question.Text</div>
@@ -115,32 +141,34 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                                 case QuestionType.MultipleChoice:
                                 case QuestionType.MultipleResponse:
                                     var inputType = question.Type == QuestionType.MultipleChoice ? "radio" : "checkbox";
-                                    <fieldset class="field">
+                                    <fieldset>
                                         <legend class="hint">@(question.Type == QuestionType.MultipleChoice ? "Choose one answer." : "Choose every correct answer.")</legend>
-                                        @foreach (var option in question.Options)
-                                        {
-                                            var optionId = $"option_{option.Id:N}";
-                                            <div class="field--check">
-                                                <input type="@inputType" id="@optionId" name="question_@question.Id.ToString("N")" value="@option.Id"
-                                                       class="form-check-input exam-answer-option"
-                                                       checked="@(saved?.OptionIds.Contains(option.Id) == true)" />
-                                                <label for="@optionId">@option.Text</label>
-                                            </div>
-                                        }
+                                        <div class="exam-options">
+                                            @foreach (var option in question.Options)
+                                            {
+                                                <label class="exam-option">
+                                                    <input type="@inputType" name="question_@question.Id.ToString("N")" value="@option.Id"
+                                                           class="form-check-input exam-answer-option"
+                                                           checked="@(saved?.OptionIds.Contains(option.Id) == true)" />
+                                                    <span>@option.Text</span>
+                                                </label>
+                                            }
+                                        </div>
                                     </fieldset>
                                     break;
                                 case QuestionType.TrueFalse:
-                                    <fieldset class="field">
-                                        <legend class="hint">Choose True or False.</legend>
-                                        @foreach (var (value, label) in new[] { ("true", "True"), ("false", "False") })
-                                        {
-                                            var optionId = $"{fieldId}_{value}";
-                                            <div class="field--check">
-                                                <input type="radio" id="@optionId" name="question_@question.Id.ToString("N")" value="@value"
-                                                       class="form-check-input exam-answer-text" checked="@(savedText == value)" />
-                                                <label for="@optionId">@label</label>
-                                            </div>
-                                        }
+                                    <fieldset>
+                                        <legend class="hint">Choose true or false.</legend>
+                                        <div class="exam-options">
+                                            @foreach (var (value, label) in new[] { ("true", "True"), ("false", "False") })
+                                            {
+                                                <label class="exam-option">
+                                                    <input type="radio" name="question_@question.Id.ToString("N")" value="@value"
+                                                           class="form-check-input exam-answer-text" checked="@(savedText == value)" />
+                                                    <span>@label</span>
+                                                </label>
+                                            }
+                                        </div>
                                     </fieldset>
                                     break;
                                 case QuestionType.Numeric:
@@ -168,10 +196,25 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
             }
 
             <div class="exam-actions">
-                <p id="exam-submit-error" class="alert alert-danger d-none" role="alert"></p>
-                <button type="button" id="btn-submit-exam" class="btn btn-primary">Submit exam</button>
+                <button type="button" id="btn-review-exam" class="btn btn-primary btn-lg">Review and submit</button>
+                <p>You can still change answers on the next step.</p>
             </div>
         </form>
+
+        <dialog id="exam-review" class="exam-dialog" aria-labelledby="exam-review-heading">
+            <h2 id="exam-review-heading">Submit your exam?</h2>
+            <p id="exam-review-summary"></p>
+            <div id="exam-review-missing-block">
+                <p>Not answered yet:</p>
+                <ul id="exam-review-missing" class="exam-dialog__missing"></ul>
+            </div>
+            <p class="hint">After you submit, you cannot change any answer.</p>
+            <p id="exam-submit-error" class="form-error d-none" role="alert"></p>
+            <div class="form-actions">
+                <button type="button" id="btn-submit-exam" class="btn btn-primary">Submit exam</button>
+                <button type="button" id="btn-keep-working" class="btn btn-outline-primary">Keep working</button>
+            </div>
+        </dialog>
     </div>
 
     @section Scripts {

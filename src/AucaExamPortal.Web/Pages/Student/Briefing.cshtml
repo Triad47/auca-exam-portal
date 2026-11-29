@@ -1,0 +1,111 @@
+@page "{sessionId:int}"
+@model AucaExamPortal.Web.Pages.Student.BriefingModel
+@using AucaExamPortal.Domain.Attempts
+@{
+    var b = Model.Briefing!;
+    var policy = Model.Policy;
+    ViewData["Title"] = $"{b.CourseCode} {b.Title}";
+    var scheduledMinutes = (int)Math.Round((b.EndsAt - b.StartsAt).TotalMinutes);
+    var started = b.AttemptStatus is AttemptStatus.InProgress or AttemptStatus.EndedByNewSession;
+    var submitted = b.AttemptStatus == AttemptStatus.Submitted;
+    string Marks(decimal m) => m == 1 ? "1 mark" : $"{m:0.##} marks";
+    var marksText = b.MinMarks == b.MaxMarks ? Marks(b.MaxMarks) : $"{b.MinMarks:0.##} to {Marks(b.MaxMarks)}";
+}
+
+<p class="breadcrumb-link"><a asp-page="Index">My exams</a></p>
+
+<div class="briefing">
+    <h1>@b.Title</h1>
+    <p class="home-date"><span class="code">@b.CourseCode</span>, @KigaliTime.FormatDay(b.StartsAt), @b.RoomName</p>
+
+    <dl class="briefing__facts">
+        <div>
+            <dt>Time</dt>
+            <dd>@scheduledMinutes minutes</dd>
+            <dd class="hint">@KigaliTime.FormatTime(b.StartsAt) to @KigaliTime.FormatTime(b.EndsAt)@(b.ExtraTimePercent > 0 ? $", with your {b.ExtraTimePercent}% extra time" : "")</dd>
+        </div>
+        @if (b.IsPublished)
+        {
+            <div>
+                <dt>Questions</dt>
+                <dd>@b.QuestionCount</dd>
+            </div>
+            <div>
+                <dt>Marks</dt>
+                <dd>@marksText</dd>
+            </div>
+        }
+    </dl>
+
+    <section class="briefing__start" aria-labelledby="start-heading">
+        <h2 id="start-heading" class="visually-hidden">Start</h2>
+        @if (submitted)
+        {
+            <p class="briefing__lead">You have submitted this exam. Your marks appear under My results once the exam office publishes them.</p>
+            <a class="btn btn-outline-primary" asp-page="Results">View my results</a>
+        }
+        else if (!b.IsPublished)
+        {
+            <p class="briefing__lead">The exam paper is not ready yet. Tell the invigilator, who will contact your lecturer.</p>
+        }
+        else if (Model.Now < b.StartsAt)
+        {
+            <p class="briefing__lead">This exam opens at @KigaliTime.FormatTime(b.StartsAt). Read the rules below while you wait.</p>
+        }
+        else if (!Model.IsOpen)
+        {
+            <p class="briefing__lead">This exam closed at @KigaliTime.FormatTime(b.EndsAt).</p>
+        }
+        else
+        {
+            <p class="briefing__lead">
+                @if (started)
+                {
+                    @:You have started this exam and your saved answers are waiting.
+                }
+                <b>@Model.MinutesLeft @(Model.MinutesLeft == 1 ? "minute" : "minutes") left.</b>
+                The exam ends at @KigaliTime.FormatTime(b.EndsAt) whatever time you start, and the clock keeps running if you leave the page.
+            </p>
+            <form method="post" asp-page="/Student/Index" asp-page-handler="StartExam" asp-route-sessionId="@b.SessionId">
+                <button type="submit" class="btn btn-primary btn-lg">@(started ? "Return to exam" : "Start exam")</button>
+            </form>
+        }
+    </section>
+
+    <section class="section" aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Rules for this exam</h2>
+        <ul class="briefing__rules">
+            <li>Your answers save as you go. If the connection drops or the page closes, come back here and continue where you stopped.</li>
+            <li>When time runs out, your saved answers are submitted for you.</li>
+            <li>Use one device. Opening the exam on a second device ends it on the first.</li>
+            @if (policy?.RandomizeQuestions == true)
+            {
+                <li>Questions and answer options are in a different order for each student.</li>
+            }
+            @if (policy?.ShowWatermark == true)
+            {
+                <li>Your student number appears faintly behind the questions.</li>
+            }
+            @if (policy?.BlockCopyPaste == true)
+            {
+                <li>Copy, paste and the right click menu are turned off. Trying them is recorded.</li>
+            }
+            @if (policy?.TrackTabSwitches == true)
+            {
+                <li>Leaving the exam page is recorded, including switching to another tab or app or opening a message on your phone.@(policy.MaxTabSwitchesAllowed is { } max ? $" More than {max} times is flagged." : "")</li>
+            }
+            @if (policy?.EnforceFullscreen == true)
+            {
+                <li>The exam runs in full screen. Leaving full screen is recorded.</li>
+            }
+            @if (policy?.RequireIpMatch == true)
+            {
+                <li>Connect through the campus network. Connections from outside it are recorded.</li>
+            }
+        </ul>
+        @if (policy is { } p && (p.BlockCopyPaste || p.TrackTabSwitches || p.EnforceFullscreen || p.RequireIpMatch))
+        {
+            <p class="hint">Anything recorded goes to the invigilator to review. Nothing changes your marks automatically.</p>
+        }
+    </section>
+</div>

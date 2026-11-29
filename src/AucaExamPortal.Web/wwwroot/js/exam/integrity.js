@@ -20,16 +20,19 @@ export function initIntegrity() {
     const verificationToken = tokenInput ? tokenInput.value : "";
 
     const noticeBanner = document.getElementById("exam-integrity-notice");
+    const noticeText = document.getElementById("exam-integrity-notice-text");
 
     // Must match IntegrityEventType on the server.
     const EventType = { TabSwitched: 1, FullscreenExited: 2, CopyPasteAttempted: 3 };
 
     function showNotice(message) {
-        if (!noticeBanner) {
+        if (!noticeBanner || !noticeText) {
             return;
         }
-        noticeBanner.textContent = message;
-        noticeBanner.classList.remove("d-none");
+        noticeText.textContent = message;
+        noticeBanner.classList.remove("exam-notice--danger", "d-none");
+        // The exam room script listens for resize to keep the sticky bar height current.
+        window.dispatchEvent(new Event("resize"));
     }
 
     async function sendIntegrityFlag(eventType, details) {

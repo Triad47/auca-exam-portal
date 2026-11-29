@@ -25,7 +25,7 @@ public sealed class HomeServiceTests : IDisposable
 
         var home = await _world.Home().GetAsync(CancellationToken.None);
 
-        Assert.Equal("Enter exam room", home!.NextStep.ActionText);
+        Assert.Equal("Open exam", home!.NextStep.ActionText);
         Assert.Equal(new HomeLink(HomeDestination.ExamRoom, sessionId.ToString()), home.NextStep.Link);
         Assert.Equal("Exam open now", Assert.Single(home.Tasks).Title);
     }

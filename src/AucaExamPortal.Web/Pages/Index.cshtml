@@ -38,16 +38,7 @@
     <p class="next-step__text">@home.NextStep.Sentence</p>
     @if (home.NextStep.Link is { } nextLink && home.NextStep.ActionText is { } actionText)
     {
-        if (nextLink.Destination == HomeDestination.ExamRoom)
-        {
-            <form method="post" asp-page="/Student/Index" asp-page-handler="StartExam" asp-route-sessionId="@nextLink.Id" class="next-step__action">
-                <button type="submit" class="btn btn-primary">@actionText</button>
-            </form>
-        }
-        else
-        {
-            <a class="btn btn-primary next-step__action" href="@Href(nextLink)">@actionText</a>
-        }
+        <a class="btn btn-primary next-step__action" href="@Href(nextLink)">@actionText</a>
     }
 </section>
 
@@ -63,18 +54,8 @@
             <ul class="task-list">
                 @foreach (var task in home.Tasks)
                 {
-                    var isExamRoom = task.Link.Destination == HomeDestination.ExamRoom;
                     <li>
-                        @if (isExamRoom)
-                        {
-                            @:<form method="post" action="@Url.Page("/Student/Index", "StartExam", new { sessionId = task.Link.Id })">
-                            @Html.AntiForgeryToken()
-                            @:<button type="submit" class="task task--button">
-                        }
-                        else
-                        {
-                            @:<a class="task" href="@Href(task.Link)">
-                        }
+                        <a class="task" href="@Href(task.Link)">
                             <span class="task__count">@task.Count</span>
                             <span class="task__body">
                                 <span class="task__title">@task.Title</span>
@@ -90,14 +71,7 @@
                                     <span class="status-pill @HomeLinks.ToneClass(task.Tone)">@task.Status</span>
                                 }
                             </span>
-                        @if (isExamRoom)
-                        {
-                            @:</button></form>
-                        }
-                        else
-                        {
-                            @:</a>
-                        }
+                        </a>
                     </li>
                 }
             </ul>

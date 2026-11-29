@@ -1,20 +1,21 @@
 // Exam room logic: server-controlled countdown timer, debounced idempotent autosave with retry,
-// and submission with receipt display.
+// the answered count and question list, and the review step before submission.
 
-function formatTime(totalSeconds) {
-    if (totalSeconds < 0) {
-        totalSeconds = 0;
+// Minutes are calmer to read than a ticking clock, so seconds appear only in the last ten minutes.
+function describeTime(totalSeconds) {
+    const seconds = Math.max(0, totalSeconds);
+    if (seconds === 0) {
+        return "Time is up";
     }
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-    const pad = (n) => String(n).padStart(2, "0");
-
-    if (hours > 0) {
-        return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+    if (seconds > 600) {
+        const minutes = Math.ceil(seconds / 60);
+        const hours = Math.floor(minutes / 60);
+        return hours > 0 ? `${hours} h ${minutes % 60} min left` : `${minutes} min left`;
     }
-    return `${pad(minutes)}:${pad(seconds)}`;
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} left`;
 }
+
+const kigaliTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Kigali" });
 
 export function initExamRoom() {
     const container = document.querySelector(".exam-room");
@@ -30,10 +31,20 @@ export function initExamRoom() {
     let endsAtMs = Date.now() + remainingSeconds * 1000;
 
     const timerElement = document.getElementById("exam-timer");
+    const endsElement = document.getElementById("exam-ends");
+    const announcer = document.getElementById("exam-announcer");
     const autosaveElement = document.getElementById("exam-autosave");
     const submitButton = document.getElementById("btn-submit-exam");
+    const reviewButton = document.getElementById("btn-review-exam");
+    const reviewDialog = document.getElementById("exam-review");
     const submitError = document.getElementById("exam-submit-error");
     const examForm = document.getElementById("exam-form");
+    const bar = document.getElementById("exam-bar");
+    const questionListButton = document.getElementById("btn-question-list");
+    const questionList = document.getElementById("exam-qlist");
+    const answeredLabel = document.getElementById("exam-answered");
+    const notice = document.getElementById("exam-integrity-notice");
+    const noticeText = document.getElementById("exam-integrity-notice-text");
     const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
     const verificationToken = tokenInput ? tokenInput.value : "";
 
@@ -64,7 +75,12 @@ export function initExamRoom() {
         remainingSeconds = newRemainingSeconds;
         endsAtMs = Date.now() + newRemainingSeconds * 1000;
         expiryHandled = false;
+        const endsAt = kigaliTime.format(new Date(endsAtMs));
+        if (endsElement) {
+            endsElement.textContent = endsAt;
+        }
         updateTimerDisplay();
+        showLiveNotice(`The invigilator added time. The exam now ends at ${endsAt}.`);
     });
 
     connection.on("ForceSubmitted", () => {
@@ -82,15 +98,34 @@ export function initExamRoom() {
         .then(joinAttempt)
         .catch(() => showLiveNotice("Live invigilator messages are unavailable. Your answers still save automatically."));
 
-    function showLiveNotice(message) {
-        const notice = document.getElementById("exam-integrity-notice");
-        if (!notice) {
+    // Messages sit inside the sticky bar, so a student scrolled deep into the paper still sees them.
+    function showLiveNotice(message, danger = false) {
+        if (!notice || !noticeText) {
             return;
         }
 
-        notice.textContent = message;
+        noticeText.textContent = message;
+        notice.classList.toggle("exam-notice--danger", danger);
         notice.classList.remove("d-none");
+        updateBarHeight();
     }
+
+    document.getElementById("btn-hide-notice")?.addEventListener("click", () => {
+        notice?.classList.add("d-none");
+        updateBarHeight();
+    });
+
+    // Questions reached from the list must land below the sticky bar, whose height changes with messages.
+    function updateBarHeight() {
+        if (bar) {
+            document.documentElement.style.setProperty("--exam-bar-height", `${bar.offsetHeight}px`);
+        }
+    }
+
+    updateBarHeight();
+    window.addEventListener("resize", updateBarHeight);
+
+    const announcedAt = new Set();
 
     // Server-controlled timer: counts down second by second and flags warning/danger states.
     function updateTimerDisplay() {
@@ -98,7 +133,15 @@ export function initExamRoom() {
             return;
         }
 
-        timerElement.textContent = `Time remaining: ${formatTime(remainingSeconds)}`;
+        timerElement.textContent = describeTime(remainingSeconds);
+
+        // Screen reader users hear the time only at these points, not every second.
+        for (const mark of [600, 300, 120, 60]) {
+            if (remainingSeconds <= mark && remainingSeconds > mark - 5 && !announcedAt.has(mark) && announcer) {
+                announcedAt.add(mark);
+                announcer.textContent = `${mark / 60} ${mark === 60 ? "minute" : "minutes"} left.`;
+            }
+        }
 
         if (remainingSeconds <= 120) {
             timerElement.classList.add("exam-timer--danger");
@@ -281,18 +324,123 @@ export function initExamRoom() {
         });
     });
 
-    function showDeviceInvalidatedWarning() {
-        const alertBox = document.createElement("div");
-        alertBox.className = "alert alert-danger";
-        alertBox.setAttribute("role", "alert");
-        alertBox.textContent = "This session was ended because the exam was opened on another device. Changes on this device are no longer saved.";
-        container.prepend(alertBox);
-        if (submitButton) {
-            submitButton.disabled = true;
+    function isAnswered(questionElement) {
+        const answer = readAnswer(questionElement);
+        return answer.optionIds.length > 0 || (answer.answerText !== null && answer.answerText.trim() !== "");
+    }
+
+    function unansweredQuestions() {
+        return [...questionElements].filter((questionElement) => !isAnswered(questionElement));
+    }
+
+    function updateAnsweredCount() {
+        const total = questionElements.length;
+        let answered = 0;
+        questionElements.forEach((questionElement) => {
+            const done = isAnswered(questionElement);
+            if (done) {
+                answered++;
+            }
+            const link = questionList?.querySelector(`a[data-question-number="${questionElement.dataset.questionNumber}"]`);
+            if (link) {
+                link.classList.toggle("is-answered", done);
+                link.querySelector(".visually-hidden").textContent = done ? " answered" : " not answered";
+            }
+        });
+        if (answeredLabel) {
+            answeredLabel.textContent = `${answered} of ${total} answered`;
         }
+    }
+
+    examForm?.addEventListener("input", updateAnsweredCount);
+    examForm?.addEventListener("change", updateAnsweredCount);
+    updateAnsweredCount();
+
+    function goToQuestion(number) {
+        const target = document.getElementById(`question-${number}`);
+        if (!target) {
+            return;
+        }
+        // Bootstrap turns on smooth scrolling, but the exam room allows no animation.
+        target.scrollIntoView({ block: "start", behavior: "instant" });
+        target.focus({ preventScroll: true });
+    }
+
+    function setQuestionListOpen(open) {
+        if (!questionList || !questionListButton) {
+            return;
+        }
+        questionList.hidden = !open;
+        questionListButton.setAttribute("aria-expanded", String(open));
+        updateBarHeight();
+    }
+
+    questionListButton?.addEventListener("click", () => setQuestionListOpen(questionList.hidden));
+    questionList?.addEventListener("click", (event) => {
+        const link = event.target.closest("a[data-question-number]");
+        if (!link) {
+            return;
+        }
+        event.preventDefault();
+        setQuestionListOpen(false);
+        goToQuestion(link.dataset.questionNumber);
+    });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && questionList && !questionList.hidden) {
+            setQuestionListOpen(false);
+            questionListButton.focus();
+        }
+    });
+
+    // The review step replaces the browser's own confirm box. It names unanswered questions and lets the student go back to them.
+    function openReview() {
+        if (!reviewDialog || isSessionEnded) {
+            return;
+        }
+        const missing = unansweredQuestions();
+        const total = questionElements.length;
+        document.getElementById("exam-review-summary").textContent =
+            `You answered ${total - missing.length} of ${total} questions. ${describeTime(remainingSeconds)}.`;
+        const missingList = document.getElementById("exam-review-missing");
+        missingList.replaceChildren(...missing.map((questionElement) => {
+            const item = document.createElement("li");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "btn btn-outline-primary";
+            button.textContent = `Question ${questionElement.dataset.questionNumber}`;
+            button.addEventListener("click", () => {
+                // Closing a dialog hands focus back to the button that opened it, so the jump waits until that is done.
+                reviewDialog.addEventListener("close", () => setTimeout(() => goToQuestion(questionElement.dataset.questionNumber)), { once: true });
+                reviewDialog.close();
+            });
+            item.append(button);
+            return item;
+        }));
+        document.getElementById("exam-review-missing-block").hidden = missing.length === 0;
+        submitError?.classList.add("d-none");
+        reviewDialog.showModal();
+    }
+
+    reviewButton?.addEventListener("click", openReview);
+    document.getElementById("btn-keep-working")?.addEventListener("click", () => reviewDialog?.close());
+
+    function disableExam() {
+        if (reviewDialog?.open) {
+            reviewDialog.close();
+        }
+        [submitButton, reviewButton].forEach((button) => {
+            if (button) {
+                button.disabled = true;
+            }
+        });
         answerInputs.forEach((input) => {
             input.disabled = true;
         });
+    }
+
+    function showDeviceInvalidatedWarning() {
+        showLiveNotice("This exam was opened on another device, so it has ended here. Changes on this device are no longer saved.", true);
+        disableExam();
     }
 
     async function submitExam() {
@@ -360,24 +508,13 @@ export function initExamRoom() {
     // page through the live connection. Reloading later covers a page that lost that connection.
     function handleExpiry() {
         isSessionEnded = true;
-        autosaveElement.textContent = "Time is up. The server is submitting your saved answers.";
-        if (submitButton) {
-            submitButton.disabled = true;
-        }
-        answerInputs.forEach((input) => {
-            input.disabled = true;
-        });
+        autosaveElement.textContent = "Time is up";
+        showLiveNotice("Time is up. Your saved answers are being submitted, and your receipt will appear here shortly.");
+        disableExam();
         setTimeout(() => window.location.reload(), 20000);
     }
 
-    if (submitButton) {
-        submitButton.addEventListener("click", () => {
-            const confirmed = window.confirm("Are you sure you want to submit your exam? You cannot change your answers after submitting.");
-            if (confirmed) {
-                submitExam();
-            }
-        });
-    }
+    submitButton?.addEventListener("click", submitExam);
 }
 
 // Auto-run if loaded as a module in the browser.

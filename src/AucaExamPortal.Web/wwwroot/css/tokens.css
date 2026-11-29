@@ -44,6 +44,9 @@
     --color-surface: #fbfcfd;
     --color-border: #d6dce5;
     --color-border-strong: #b4bdca;
+    /* Borders that outline a control a person must find and use: at least 3:1 against page and surface. */
+    --color-border-control: #76808f;
+    --color-backdrop: rgb(15 43 74 / 55%);
 
     /* Status. Text colors pass 4.5:1 on their subtle backgrounds. */
     --color-success: #1b6b40;
@@ -58,6 +61,7 @@
     --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
     --text-sm: 0.9375rem;
     --text-base: 1.0625rem;
+    --text-md: 1.125rem;
     --text-lg: 1.25rem;
     --text-xl: 1.625rem;
     --text-2xl: 2rem;
@@ -80,7 +84,8 @@
     --border-width-accent: 3px;
     --underline-thickness: 2px;
     --underline-offset: 6px;
-    --focus-ring: 0 0 0 3px rgb(0 92 187 / 40%);
+    /* A light gap then a solid ring, so focus shows at 5:1 on any background. */
+    --focus-ring: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-primary);
 
     /* Motion */
     --duration-fast: 120ms;

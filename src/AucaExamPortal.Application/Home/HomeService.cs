@@ -317,7 +317,7 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
             ? started.Contains(open[0].Id)
                 ? new HomeNextStep($"You have started {open[0].Name}. Your saved answers are waiting. It closes at {KigaliTime.FormatTime(open[0].EndsAtWith(extra))}.",
                     "Return to exam room", new HomeLink(HomeDestination.ExamRoom, open[0].Id.ToString(CultureInfo.InvariantCulture)))
-                : new HomeNextStep($"{open[0].Name} is open now. It closes at {KigaliTime.FormatTime(open[0].EndsAtWith(extra))}.", "Enter exam room",
+                : new HomeNextStep($"{open[0].Name} is open now. It closes at {KigaliTime.FormatTime(open[0].EndsAtWith(extra))}.", "Open exam",
                 new HomeLink(HomeDestination.ExamRoom, open[0].Id.ToString(CultureInfo.InvariantCulture)))
             : upcoming.Count > 0
                 ? new HomeNextStep($"Your next exam is {upcoming[0].Name} on {Day(upcoming[0].StartsAt)} at {KigaliTime.FormatTime(upcoming[0].StartsAt)} in {upcoming[0].Room}.", null, null)

@@ -21,6 +21,7 @@ public static class HomeLinks
         HomeDestination.ScheduleExam => ("/ExamOfficer/Sessions/Create", null),
         HomeDestination.LiveMonitor => ("/Invigilator/Monitor", new { id = link.Id }),
         HomeDestination.InvigilatorSessions => ("/Invigilator/Index", null),
+        HomeDestination.ExamRoom => ("/Student/Briefing", new { sessionId = link.Id }),
         HomeDestination.MyExams => ("/Student/Index", null),
         HomeDestination.MyResults => ("/Student/Results", null),
         HomeDestination.CourseDetails => ("/Admin/Courses/Details", new { id = link.Id }),

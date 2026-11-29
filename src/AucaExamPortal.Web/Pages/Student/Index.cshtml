@@ -43,12 +43,11 @@
                             <td data-label="Action">
                                 @if (isOpen)
                                 {
-                                    <form method="post" asp-page-handler="StartExam" asp-route-sessionId="@exam.Id">
-                                        <button type="submit" class="btn btn-primary btn-sm">Enter exam room</button>
-                                    </form>
+                                    <a class="btn btn-primary" asp-page="Briefing" asp-route-sessionId="@exam.Id">Open exam</a>
                                 }
                                 else
                                 {
+                                    <a asp-page="Briefing" asp-route-sessionId="@exam.Id">Read the rules</a>
                                     <span class="hint">Opens at @KigaliTime.FormatTime(exam.StartsAt)</span>
                                 }
                             </td>

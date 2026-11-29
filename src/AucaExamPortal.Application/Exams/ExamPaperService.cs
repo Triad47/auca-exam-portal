@@ -44,6 +44,35 @@ public sealed class ExamPaperService(
         finally { CreationLock.Release(); }
     }
 
+    public async Task<ExamBriefingDto?> GetBriefingAsync(int examSessionId, CancellationToken cancellationToken)
+    {
+        var session = await scheduling.GetForCurrentStudentAsync(examSessionId, cancellationToken);
+        if (session is null) { return null; }
+
+        var attempt = await db.Attempts.AsNoTracking()
+            .Where(a => a.ExamSessionId == examSessionId && a.StudentId == currentUser.UserId)
+            .Select(a => new { a.Status, a.ExtraMinutes }).SingleOrDefaultAsync(cancellationToken);
+        var json = await db.Exams.AsNoTracking().Where(e => e.ExamSessionId == examSessionId && e.PublishedAt != null)
+            .Select(e => e.PublishedContentJson).SingleOrDefaultAsync(cancellationToken);
+
+        var count = 0;
+        decimal minMarks = 0, maxMarks = 0;
+        if (json is not null)
+        {
+            foreach (var section in JsonSerializer.Deserialize<PublishedExamContent>(json)!.Sections)
+            {
+                count += section.FixedQuestions.Count + section.Pools.Sum(p => p.Count);
+                var fixedMarks = section.FixedQuestions.Sum(q => q.Content.Marks);
+                minMarks += fixedMarks + section.Pools.Sum(p => p.Questions.Select(q => q.Content.Marks).Order().Take(p.Count).Sum());
+                maxMarks += fixedMarks + section.Pools.Sum(p => p.Questions.Select(q => q.Content.Marks).OrderDescending().Take(p.Count).Sum());
+            }
+        }
+
+        return new ExamBriefingDto(session.Id, session.CourseCode, session.Title, session.RoomName, session.StartsAt,
+            session.EndsAt.AddMinutes(attempt?.ExtraMinutes ?? 0), session.ExtraTimePercent, json is not null,
+            count, minMarks, maxMarks, attempt?.Status);
+    }
+
     // For the Attempts feature, which already checked that the attempt belongs to this student and enforces
     // the deadline itself, including time an invigilator added. That is why there is no session window check here.
     internal async Task<ExamPaperDto?> GetSavedPaperAsync(Guid paperId, string studentId, CancellationToken cancellationToken)

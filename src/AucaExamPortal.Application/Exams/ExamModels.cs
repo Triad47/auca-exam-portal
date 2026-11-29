@@ -1,4 +1,5 @@
 using AucaExamPortal.Application.QuestionBank;
+using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.QuestionBank;
 
 namespace AucaExamPortal.Application.Exams;
@@ -11,6 +12,12 @@ public sealed record ExamDetailsDto(int Id, int ExamSessionId, int CourseId, str
 public sealed record PublishedQuestionPool(int Count, IReadOnlyList<ApprovedQuestionDto> Questions);
 public sealed record PublishedSection(string Title, IReadOnlyList<ApprovedQuestionDto> FixedQuestions, IReadOnlyList<PublishedQuestionPool> Pools);
 public sealed record PublishedExamContent(IReadOnlyList<PublishedSection> Sections);
+
+// What a student sees before the clock starts: length, number of questions, marks, and whether they already began.
+// Pools draw questions at random, so total marks can vary between papers when pooled questions carry different marks.
+public sealed record ExamBriefingDto(
+    int SessionId, string CourseCode, string Title, string RoomName, DateTimeOffset StartsAt, DateTimeOffset EndsAt,
+    int ExtraTimePercent, bool IsPublished, int QuestionCount, decimal MinMarks, decimal MaxMarks, AttemptStatus? AttemptStatus);
 
 public sealed record ExamPaperDto(Guid Id, int ExamSessionId, IReadOnlyList<PaperSectionDto> Sections);
 public sealed record PaperSectionDto(string Title, IReadOnlyList<PaperQuestionDto> Questions);

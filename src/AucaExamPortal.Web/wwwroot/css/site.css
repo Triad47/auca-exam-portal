@@ -53,7 +53,7 @@
 
 .form-control,
 .form-select {
-    border-color: var(--color-border-strong);
+    border-color: var(--color-border-control);
     background-color: var(--color-surface);
 }
 
@@ -62,6 +62,10 @@
 .form-check-input:focus {
     border-color: var(--color-primary);
     box-shadow: var(--focus-ring);
+}
+
+.form-check-input {
+    border-color: var(--color-border-control);
 }
 
 .form-check-input:checked {
@@ -1074,19 +1078,15 @@ a.timeline__title:hover {
     }
 }
 
-/* Exam room styles */
+/* Exam room. The site header is gone here (see _ExamLayout), so the exam bar is the only chrome.
+   No animation anywhere in the exam room except the autosave text (CONTRIBUTING, section 7). */
 .exam-room {
-    max-width: var(--content-width);
-    margin: 0 auto;
     position: relative;
 }
 
 .exam-watermark {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
+    inset: 0;
     pointer-events: none;
     user-select: none;
     z-index: 0;
@@ -1097,7 +1097,6 @@ a.timeline__title:hover {
 }
 
 .exam-watermark span {
-    font-family: var(--font-mono);
     font-size: var(--text-2xl);
     font-weight: 700;
     color: var(--color-border-strong);
@@ -1106,53 +1105,54 @@ a.timeline__title:hover {
     white-space: nowrap;
 }
 
-.exam-header {
+.exam-bar {
     position: sticky;
     top: 0;
     z-index: 10;
-    background-color: var(--color-surface);
+    background: var(--color-surface);
     border-bottom: var(--border-width) solid var(--color-border);
-    padding: var(--space-3) var(--space-4);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    margin-bottom: var(--space-5);
 }
 
-.exam-header__title {
-    font-size: var(--text-base);
-    font-weight: 700;
-    margin: 0;
+.exam-bar__inner {
+    max-width: var(--measure);
+    margin: 0 auto;
+    padding: var(--space-2) var(--space-4);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
 }
 
-.exam-header__status {
+.exam-bar__time {
     display: flex;
-    align-items: center;
-    gap: var(--space-5);
-    flex-wrap: wrap;
+    flex-direction: column;
+    line-height: var(--leading-tight);
 }
 
 .exam-timer {
-    font-family: var(--font-mono);
     font-size: var(--text-lg);
-    font-weight: 600;
+    font-weight: 700;
     color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
 }
 
 .exam-timer--warning {
     color: var(--color-warning);
-    font-weight: 700;
 }
 
 .exam-timer--danger {
     color: var(--color-danger);
-    font-weight: 700;
+}
+
+.exam-bar__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-ink-muted);
 }
 
 .exam-autosave {
-    font-size: var(--text-sm);
     color: var(--color-ink-muted);
 }
 
@@ -1161,22 +1161,114 @@ a.timeline__title:hover {
     font-weight: 600;
 }
 
-.exam-instructions {
-    background-color: var(--color-surface);
-    border: var(--border-width) solid var(--color-border);
-    border-left: var(--border-width-accent) solid var(--color-primary);
-    padding: var(--space-4);
+.exam-bar__actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.exam-bar .btn {
+    min-height: 2.75rem;
+}
+
+.exam-qlist {
+    max-width: var(--measure);
+    margin: 0 auto;
+    padding: 0 var(--space-4) var(--space-3);
+}
+
+.exam-qlist ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    list-style: none;
+}
+
+.exam-qlist a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    border: var(--border-width) solid var(--color-border-control);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-weight: 600;
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.exam-qlist a.is-answered {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-surface);
+}
+
+.exam-qlist__key {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-ink-muted);
+}
+
+.exam-notice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: var(--measure);
+    margin: 0 auto;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-warning-subtle);
+    color: var(--color-ink);
+}
+
+.exam-notice--danger {
+    background: var(--color-danger-subtle);
+}
+
+.exam-notice p {
+    margin: 0;
+    flex: 1;
+    font-weight: 600;
+}
+
+.exam-paper {
+    position: relative;
+    z-index: 1;
+    max-width: var(--measure);
+    margin: 0 auto;
+    padding: var(--space-5) var(--space-4) var(--space-7);
+}
+
+.exam-paper__title {
+    font-size: var(--text-xl);
+    margin-bottom: var(--space-1);
+}
+
+.exam-paper__meta {
+    color: var(--color-ink-muted);
     margin-bottom: var(--space-6);
 }
 
-.exam-instructions p {
-    margin: 0;
+.exam-section-title {
+    font-size: var(--text-lg);
+    margin: var(--space-6) 0 var(--space-4);
+    padding-bottom: var(--space-2);
+    border-bottom: var(--border-width) solid var(--color-border-strong);
 }
 
 .exam-question {
     padding-bottom: var(--space-6);
     margin-bottom: var(--space-6);
     border-bottom: var(--border-width) solid var(--color-border);
+    scroll-margin-top: calc(var(--exam-bar-height, 4rem) + var(--space-4));
+}
+
+.exam-question:focus {
+    outline: none;
 }
 
 .exam-question:last-of-type {
@@ -1188,6 +1280,7 @@ a.timeline__title:hover {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: var(--space-3);
     margin-bottom: var(--space-2);
 }
 
@@ -1195,11 +1288,13 @@ a.timeline__title:hover {
     font-size: var(--text-base);
     font-weight: 700;
     color: var(--color-primary);
+    margin: 0;
 }
 
 .exam-question__marks {
     font-size: var(--text-sm);
     color: var(--color-ink-muted);
+    white-space: nowrap;
 }
 
 .exam-question__prompt {
@@ -1207,24 +1302,151 @@ a.timeline__title:hover {
     line-height: var(--leading-normal);
     color: var(--color-ink);
     margin-bottom: var(--space-4);
+    white-space: pre-line;
 }
 
-.exam-question__answer {
-    margin-top: var(--space-3);
+.exam-question__answer .form-control {
+    font-size: var(--text-md);
 }
 
-.exam-question__answer .field--check + .field--check {
-    margin-top: var(--space-2);
+/* Each answer is one large row: the whole row is the tap target, and the chosen row is tinted and outlined. */
+.exam-options {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.exam-option {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-height: 3rem;
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+    cursor: pointer;
+}
+
+.exam-option:hover {
+    border-color: var(--color-primary);
+}
+
+.exam-option:has(input:checked) {
+    border-color: var(--color-primary);
+    background: var(--color-primary-subtle);
+    box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.exam-option:has(input:focus-visible) {
+    box-shadow: var(--focus-ring);
+}
+
+.exam-option .form-check-input {
+    flex: none;
+    width: 1.375rem;
+    height: 1.375rem;
+    margin: 0.1rem 0 0;
+}
+
+.exam-option .form-check-input:focus {
+    box-shadow: none;
+}
+
+.exam-option:has(input:disabled) {
+    cursor: default;
+    opacity: 0.7;
 }
 
 .exam-actions {
     display: flex;
-    justify-content: flex-end;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
     padding-top: var(--space-5);
     border-top: var(--border-width) solid var(--color-border);
     margin-top: var(--space-6);
+}
+
+.exam-actions p {
+    margin: 0;
+    color: var(--color-ink-muted);
+}
+
+.exam-dialog {
+    width: min(100% - 2rem, var(--narrow-width));
+    padding: var(--space-5);
+    border: var(--border-width) solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-ink);
+}
+
+.exam-dialog::backdrop {
+    background: var(--color-backdrop);
+}
+
+.exam-dialog h2 {
+    font-size: var(--text-lg);
+}
+
+.exam-dialog__missing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 var(--space-4);
+    padding: 0;
+    list-style: none;
+}
+
+/* The briefing page before the exam starts. */
+.briefing {
+    max-width: var(--measure);
+}
+
+.briefing__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-7);
+    margin: var(--space-5) 0;
+    padding: var(--space-4) 0;
+    border-top: var(--border-width) solid var(--color-border);
+    border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.briefing__facts dt {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-ink-muted);
+}
+
+.briefing__facts dd {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.briefing__facts dd.hint {
+    font-size: var(--text-sm);
+    font-weight: 400;
+}
+
+.briefing__start {
+    margin-bottom: var(--space-6);
+}
+
+.briefing__lead {
+    font-size: var(--text-md);
+}
+
+.briefing__rules {
+    padding-left: var(--space-5);
+}
+
+.briefing__rules li + li {
+    margin-top: var(--space-2);
 }
 
 .exam-receipt {
