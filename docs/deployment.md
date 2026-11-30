@@ -1,11 +1,11 @@
 # Deploying the AUCA Exam Portal
 
-The portal runs as one container next to one PostgreSQL database. This matches [decision 1](decisions/0001-modular-monolith.md): one app, one server.
+The portal runs as one container next to one SQL Server database. This matches [decision 1](decisions/0001-modular-monolith.md): one app, one server.
 
 ## What you need
 
 * A Linux server with Docker, or any host that can run a container
-* PostgreSQL 16, either the one in `docker-compose.yml` or a managed database
+* SQL Server 2019 or newer, either the one in `docker-compose.yml` or a managed database such as Azure SQL
 * A domain name and a reverse proxy that handles HTTPS (Caddy or Nginx)
 * An SMTP account for sending emails (optional, see below)
 
@@ -23,7 +23,7 @@ Pass settings as environment variables. A double underscore stands for a section
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `ConnectionStrings__Default` | Yes | PostgreSQL connection string |
+| `ConnectionStrings__Default` | Yes | SQL Server connection string, for example `Server=db.example.ac.rw;Database=auca_exam_portal;User Id=portal;Password=...;Encrypt=True` |
 | `Bootstrap__AdminEmail` | First start only | Email of the first administrator |
 | `Bootstrap__AdminPassword` | First start only | Password of the first administrator. Remove it once the account exists |
 | `Email__Host` | No | SMTP server. Leave empty to write emails to the log instead of sending them |
@@ -50,8 +50,11 @@ exams.example.ac.rw {
 Results are protected against tampering, not against loss. Back up the database every day:
 
 ```bash
-docker exec auca-exam-portal-db pg_dump -U postgres auca_exam_portal > backup-$(date +%F).sql
+docker exec auca-exam-portal-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C \
+  -Q "BACKUP DATABASE auca_exam_portal TO DISK = N'/var/opt/mssql/backup-$(date +%F).bak'"
 ```
+
+The backup file stays inside the `sqlserver-data` volume; copy it off the server with `docker cp`. On a SQL Server you manage with SSMS, right click the database, then **Tasks**, then **Back Up**, or schedule a maintenance plan.
 
 After restoring a backup, open **Record check** as the exam officer to confirm the results chain is intact.
 

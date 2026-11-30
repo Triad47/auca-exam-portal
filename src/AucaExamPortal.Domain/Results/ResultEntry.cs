@@ -38,7 +38,7 @@ public sealed class ResultEntry
         Score = decimal.Round(score, 2);
         MaxScore = decimal.Round(maxScore, 2);
 
-        // PostgreSQL keeps microseconds and .NET keeps ticks. Storing whole milliseconds keeps the hash identical after a round trip.
+        // Databases and the SQLite test store differ in how finely they keep time. Storing whole milliseconds keeps the hash identical after a round trip.
         RecordedAt = new DateTimeOffset(recordedAt.UtcTicks - (recordedAt.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
         RecordedById = recordedById;
         Reason = reason.Trim();

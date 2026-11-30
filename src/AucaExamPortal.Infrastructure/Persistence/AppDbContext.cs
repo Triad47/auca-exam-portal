@@ -69,7 +69,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // The unit tests use SQLite, which cannot compare or sort DateTimeOffset values. Storing them as
-        // numbers there keeps the same queries working. PostgreSQL is unaffected.
+        // numbers there keeps the same queries working. SQL Server is unaffected.
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
         {
             configurationBuilder.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();

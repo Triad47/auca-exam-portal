@@ -36,7 +36,7 @@ Results are append only and chained by hash, so any mark changed outside the por
 
 ## Capabilities and Constraints
 
-* ASP.NET Core 8 Razor Pages, Bootstrap 5, vanilla JavaScript ES modules, PostgreSQL, SignalR.
+* ASP.NET Core 8 Razor Pages, Bootstrap 5, vanilla JavaScript ES modules, SQL Server, SignalR.
 * Team rules in CONTRIBUTING.md are binding: architecture, design system, banned visual patterns, interface writing rules, exam room rules, accessibility.
 * No new packages without approval.
 

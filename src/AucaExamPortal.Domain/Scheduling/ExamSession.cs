@@ -20,7 +20,7 @@ public sealed class ExamSession
 
         CourseId = courseId;
         Title = title.Trim();
-        // PostgreSQL stores only UTC moments, so every time is normalised here once.
+        // Times are compared across users in different offsets, so every time is normalised to UTC here once.
         StartsAt = startsAt.ToUniversalTime();
         DurationMinutes = durationMinutes;
         EndsAt = StartsAt.AddMinutes(durationMinutes);

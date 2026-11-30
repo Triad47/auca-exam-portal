@@ -64,7 +64,7 @@ Open **https://localhost:5001** and sign in with any of them.
 4. **Exam officer:** sign in as `officer@auca.ac.rw`, open **Appeals** and decide one, or open a session's **Results**.
 5. **Administrator:** sign in as `admin@auca.ac.rw` and open **Settings** and **Users**.
 
-To start again with fresh demo data, delete the `auca_exam_portal` database (or run `docker compose down -v` if you use Docker) and start the portal. See the README for details.
+To start again with fresh demo data, delete the `auca_exam_portal` database in SSMS (or run `dotnet ef database drop --force -p src/AucaExamPortal.Infrastructure -s src/AucaExamPortal.Web`) and start the portal. See the README for details.
 
 ## Real accounts (on the university's server)
 

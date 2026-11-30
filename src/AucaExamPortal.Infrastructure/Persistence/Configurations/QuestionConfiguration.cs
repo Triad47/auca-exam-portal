@@ -13,6 +13,9 @@ public sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.Property(q => q.Text).HasMaxLength(Question.MaxTextLength);
         builder.Property(q => q.Topic).HasMaxLength(Question.MaxTopicLength);
         builder.Property(q => q.Marks).HasPrecision(12, 2);
+        // Numeric answers and tolerances need more than two decimals, for example 3.14159 within 0.001.
+        builder.Property(q => q.NumericAnswer).HasPrecision(18, 6);
+        builder.Property(q => q.NumericTolerance).HasPrecision(18, 6);
         builder.Property(q => q.ReturnComment).HasMaxLength(2000);
         builder.Property(q => q.MarkingGuidance).HasMaxLength(Question.MaxTextLength);
         builder.Property(q => q.Status).IsConcurrencyToken();

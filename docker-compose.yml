@@ -1,29 +1,27 @@
 services:
-  postgres:
-    image: postgres:16
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: auca-exam-portal-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: auca_exam_portal
+      ACCEPT_EULA: "Y"
+      # Development only. SQL Server rejects passwords without upper case, lower case, a digit and a symbol.
+      MSSQL_SA_PASSWORD: "AucaDev@2026"
     ports:
-      - "5432:5432"
+      - "1433:1433"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - sqlserver-data:/var/opt/mssql
 
-  # Only starts with: docker compose --profile app up -d
-  # For day to day development, run the app from Visual Studio instead.
   web:
     profiles: ["app"]
     build: .
     depends_on:
-      - postgres
+      - sqlserver
     environment:
-      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=auca_exam_portal;Username=postgres;Password=postgres"
+      ConnectionStrings__Default: "Server=sqlserver,1433;Database=auca_exam_portal;User Id=sa;Password=AucaDev@2026;TrustServerCertificate=True"
       Bootstrap__AdminEmail: "admin@auca.ac.rw"
       Bootstrap__AdminPassword: "ChangeMe@2026"
     ports:
       - "8080:8080"
 
 volumes:
-  postgres-data:
+  sqlserver-data:

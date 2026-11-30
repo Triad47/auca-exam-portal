@@ -16,6 +16,7 @@ This is a class project. The scope is split into a **core** we commit to deliver
 * [Getting Started](#getting-started)
 * [Configuration](#configuration)
 * [Default Accounts](#default-accounts)
+* [Demo Walkthrough](#demo-walkthrough)
 * [Running Tests](#running-tests)
 * [Contributing](#contributing)
 * [Roadmap](#roadmap)
@@ -78,7 +79,7 @@ The administrator chooses the default level and the campus network range under S
 | Layer | Technology |
 | --- | --- |
 | Web | ASP.NET Core 8 Razor Pages, Bootstrap 5, vanilla JavaScript |
-| Data | PostgreSQL 16, Entity Framework Core 8 |
+| Data | SQL Server (LocalDB in development), Entity Framework Core 8 |
 | Auth | ASP.NET Core Identity (cookie authentication and roles) |
 | Realtime | SignalR |
 | Background work | .NET hosted services (`BackgroundService`) for the email outbox |
@@ -98,6 +99,8 @@ Web  ──►  Application  ──►  Domain
 ```
 
 Inside each project, code is grouped by feature (`Academic`, `QuestionBank`, `Exams`, `Attempts`, `Integrity`, `Grading`, `Results`), and each feature has one owner. A feature talks to another feature only through its public service. The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#3-architecture-rules).
+
+**[Architecture and data flow](docs/architecture.md)** shows the server, what happens when someone selects a button, the live exam room, and the path of an exam from question to transcript, with diagrams.
 
 ## User Roles
 
@@ -134,11 +137,11 @@ auca-exam-portal/
 │   └── AucaExamPortal.Infrastructure/   # DbContext, migrations, Identity, seeding
 ├── tests/
 │   └── AucaExamPortal.UnitTests/
-├── docs/                                # Decisions, deployment, how features connect
+├── docs/                                # Architecture, decisions, deployment, how features connect
 ├── Dockerfile                           # Production container
 ├── Directory.Build.props                # Shared build settings (warnings are errors)
 ├── Directory.Packages.props             # Every package version in one place
-├── docker-compose.yml                   # PostgreSQL for local development
+├── docker-compose.yml                   # SQL Server in a container, for computers without LocalDB
 ├── CONTRIBUTING.md                      # Team rules. Read before writing code
 └── README.md
 ```
@@ -151,9 +154,11 @@ These steps run the portal on your own computer. They are written for Windows an
 
 * [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). Visual Studio 2022 with the "ASP.NET and web development" workload already includes it.
 * [Git](https://git-scm.com/downloads)
-* PostgreSQL 16 or newer, in one of two ways (pick one):
-  * **Option A, Docker:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/). The project starts the database for you.
-  * **Option B, no Docker:** install [PostgreSQL for Windows](https://www.postgresql.org/download/windows/) (16 or newer). During setup, set the `postgres` user's password to `postgres` and keep port `5432`. Untick Stack Builder at the end.
+* SQL Server, in one of three ways (pick one):
+  * **Option A, LocalDB (recommended):** it comes with Visual Studio 2022 (the "ASP.NET and web development" workload). Without Visual Studio, run the [SQL Server Express installer](https://www.microsoft.com/sql-server/sql-server-downloads), choose **Download Media**, then **LocalDB**, and run the downloaded `SqlLocalDB.msi`. Nothing to configure: the portal connects to `(localdb)\MSSQLLocalDB` by default.
+  * **Option B, SQL Server Express or Developer:** install it from the same page and keep the default instance name `SQLEXPRESS`.
+  * **Option C, Docker:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/). The project starts SQL Server for you. Use this on macOS and Linux.
+* [SQL Server Management Studio (SSMS)](https://learn.microsoft.com/sql/ssms/download-sql-server-management-studio-ssms) to look inside the database (optional).
 * An editor: Visual Studio 2022, VS Code or JetBrains Rider.
 
 Check .NET is installed with `dotnet --version`. It should print 8.0 or higher.
@@ -168,15 +173,23 @@ cd auca-exam-portal
 
 ### 2. Start the database
 
-* **Option A, Docker:** open Docker Desktop, wait until it says it is running, then run:
+* **Option A, LocalDB:** nothing to do. LocalDB starts by itself when the portal connects.
+* **Option B, SQL Server Express:** tell the portal where it is, once, from the project folder:
+
+  ```powershell
+  dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost\SQLEXPRESS;Database=auca_exam_portal;Trusted_Connection=True;TrustServerCertificate=True" --project src/AucaExamPortal.Web
+  ```
+
+* **Option C, Docker:** open Docker Desktop, wait until it says it is running, then run these once:
 
   ```powershell
   docker compose up -d
+  dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=auca_exam_portal;User Id=sa;Password=AucaDev@2026;TrustServerCertificate=True" --project src/AucaExamPortal.Web
   ```
 
-* **Option B, no Docker:** PostgreSQL already runs as a Windows service after installing. There is nothing to do.
-
 You do not create the database yourself. The app creates `auca_exam_portal` and its tables the first time it starts.
+
+**Looking inside with SSMS:** connect to `(localdb)\MSSQLLocalDB` with Windows Authentication (Option A), `localhost\SQLEXPRESS` (Option B), or `localhost,1433` with SQL Server Authentication, user `sa`, password `AucaDev@2026` (Option C). Tick **Trust server certificate** if SSMS asks. Then open **Databases**, **auca_exam_portal**, **Tables**.
 
 ### 3. Trust the local HTTPS certificate (once per computer)
 
@@ -219,10 +232,11 @@ The demo data usually has a **Practice test** open (see [Accounts and sign-in](d
 
 | Problem | Fix |
 | --- | --- |
-| `Failed to connect to 127.0.0.1:5432` | The database is not running. Start Docker Desktop and run `docker compose up -d`, or start the `postgresql-x64-16` service in Windows Services. |
-| `password authentication failed for user "postgres"` | Your PostgreSQL password is not `postgres`. Set yours without editing any file: `cd src/AucaExamPortal.Web` then `dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=auca_exam_portal;Username=postgres;Password=YOUR_PASSWORD"` |
-| Port 5432 is already in use when starting Docker | PostgreSQL is already installed on your computer. Use Option B and skip Docker. |
-| Errors about missing tables or columns after pulling new code | Your database is older than the code. Start clean: with Docker run `docker compose down -v` then `docker compose up -d`. Without Docker, delete the `auca_exam_portal` database in pgAdmin. Then run the app again. |
+| `A network-related or instance-specific error occurred` | The portal cannot reach SQL Server. Run `sqllocaldb info`: it should list `MSSQLLocalDB`. If the command is missing, install LocalDB (Option A), or use Option B or C and set the connection string as shown in step 2. With Docker, start Docker Desktop and run `docker compose up -d`. |
+| `Login failed for user 'sa'` | The password in your connection string does not match `docker-compose.yml`. Set it again with the `dotnet user-secrets set` command in step 2. |
+| Port 1433 is already in use when starting Docker | SQL Server is already installed on your computer. Use Option A or B and skip Docker. |
+| Errors about missing tables or columns after pulling new code | Your database is older than the code. Start clean: delete `auca_exam_portal` in SSMS, or run `dotnet tool restore` then `dotnet ef database drop --force -p src/AucaExamPortal.Infrastructure -s src/AucaExamPortal.Web`. Then run the app again. |
+| You had the portal running on PostgreSQL before | Nothing carries over. The portal creates a new SQL Server database with fresh demo data on its first start. |
 | `Filename too long` when cloning | Windows limits path length. Run `git config --global core.longpaths true`, or clone into a short folder such as `C:\dev`. |
 | `Failed to bind to address https://127.0.0.1:5001` or port 5000 already in use | Another program uses that port. Pick free ports: `dotnet run --project src/AucaExamPortal.Web --urls "https://localhost:5101;http://localhost:5100"` and open https://localhost:5101. |
 | The font looks different with no internet | The interface font loads from Google Fonts. Offline, the portal uses the system font and works normally. |
@@ -231,16 +245,17 @@ The demo data usually has a **Practice test** open (see [Accounts and sign-in](d
 
 ## Configuration
 
-Settings live in `src/AucaExamPortal.Web/appsettings.json`. The development connection string matches both `docker-compose.yml` and a local PostgreSQL install with the password `postgres`, so nothing else is needed to get started. Keep real secrets out of Git by using **User Secrets**:
+Settings live in `src/AucaExamPortal.Web/appsettings.json`. The development connection string points at LocalDB, so nothing else is needed to get started on Windows. To use another SQL Server, set the connection string with **User Secrets**, which keeps it out of Git:
 
 ```bash
-cd src/AucaExamPortal.Web
-dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=auca_exam_portal;Username=postgres;Password=postgres"
+dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=auca_exam_portal;User Id=sa;Password=AucaDev@2026;TrustServerCertificate=True" --project src/AucaExamPortal.Web
 ```
+
+To go back to LocalDB, run `dotnet user-secrets remove "ConnectionStrings:Default" --project src/AucaExamPortal.Web`.
 
 | Key | Purpose |
 | --- | --- |
-| `ConnectionStrings:Default` | PostgreSQL connection |
+| `ConnectionStrings:Default` | SQL Server connection |
 | `Email:*` | SMTP settings. Leave `Email:Host` empty to write emails to the log |
 | `Bootstrap:*` | First administrator account outside Development |
 
@@ -258,6 +273,125 @@ The database is seeded with these accounts in **Development** only. The full lis
 | Moderator | moderator@auca.ac.rw | Moderator@123 |
 | Invigilator | invigilator@auca.ac.rw | Invig@123 |
 | Student | student@auca.ac.rw | Student@123 |
+
+## Demo Walkthrough
+
+A live demo of about 15 minutes that follows one exam from question to transcript. Each act says who to sign in as, what to select, and what to tell the audience.
+
+### Before you present
+
+1. Start the portal (step 4 of [Getting Started](#4-run-the-app)) and open https://localhost:5001.
+2. Open a **private window** next to it (Ctrl+Shift+N in Edge or Chrome). You need two windows to show the student and the invigilator at the same time.
+3. Sign in as a student and check the home page says **Practice test is open now**, then sign out.
+4. Zoom the browser to 125% (Ctrl and +) so the room can read it.
+
+The practice test stays open for two hours after the portal creates it. If it has closed, stop the portal, run the command below, and start the portal again. It rebuilds the demo data with a new practice test, open straight away.
+
+```powershell
+dotnet ef database drop --force -p src/AucaExamPortal.Infrastructure -s src/AucaExamPortal.Web
+```
+
+### Opening (1 minute)
+
+> The AUCA Exam Portal runs a university exam from start to finish: writing questions, checking them, scheduling, sitting the exam online, live supervision, marking, results, appeals and transcripts. Every step belongs to a different role, so no single person controls an exam. That is what keeps it fair.
+
+**Write questions** → **Approve** → **Schedule** → **Publish exam** → **Sit and supervise** → **Mark** → **Publish results** → **Appeal** → **Transcript**
+
+### Act 1. The administrator sets things up (1.5 minutes)
+
+Sign in as `admin@auca.ac.rw` / `Admin@123`.
+
+1. Show the home page: what needs attention, for example **INSY 2312** has no lecturer yet.
+2. Open **Users** and type a name in the search box.
+3. Open **Audit log**: every important action records who, when and what changed.
+4. Sign out.
+
+> The administrator manages people, courses and settings, but cannot write questions, mark or publish results. Everything they do is in the audit log.
+
+### Act 2. The lecturer writes, the moderator approves (2 minutes)
+
+1. Sign in as `lecturer@auca.ac.rw` / `Lecturer@123`. Open a course's questions and show the question types (multiple choice, true or false, numeric, short answer, essay with a rubric) and their status. Sign out.
+2. Sign in as `moderator@auca.ac.rw` / `Moderator@123`. Open **Questions to review**, open one, choose **Approve question** and select **Record decision**. Sign out.
+
+> Only approved questions can go into an exam, and nobody can approve their own question. When an exam is published its questions are frozen, so later edits cannot change a paper students have already seen.
+
+### Act 3. The student sits the exam, the invigilator watches live (4 minutes)
+
+This is the centre of the demo. Put the two windows side by side.
+
+* **Window 1 (student):** `s25130@auca.ac.rw` / `Student@123`
+* **Window 2, private (invigilator):** `invigilator@auca.ac.rw` / `Invig@123`
+
+1. Invigilator: open **Live sessions**, then **Monitor session** for the SENG 3215 Practice test.
+2. Student: select **Open exam**, show the briefing, select **Start exam**. The student turns to *In progress* on the monitor straight away.
+3. Student: answer two or three questions. Point at *Saved* in the top bar after each one.
+4. Student: switch to another tab and back, or try to paste text. The flag appears on the monitor under *Recent integrity flags*.
+5. Invigilator: select **Send warning** for that student. The message arrives in the student's top bar.
+6. Student: refresh the page (F5). The answers are still there.
+7. Student: select **Review and submit**, then **Submit exam**. Show the receipt and its reference code. The monitor shows *Submitted*.
+8. Sign out of both windows.
+
+> Answers save as the student types, so a power cut or lost connection loses nothing. The server keeps the time, not the browser: if time runs out, the saved answers are submitted even if the laptop is closed. Leaving the page, pasting or opening developer tools is recorded and sent to the invigilator live. These flags are signals for a person to judge. They never change a mark by themselves.
+
+### Act 4. The lecturer marks (2 minutes)
+
+Sign in as `lecturer@auca.ac.rw` / `Lecturer@123`.
+
+1. Open **Grading**. Objective questions are already marked.
+2. On **Quiz 2**, select **Grade next essay**, fill in the rubric scores and select **Save and grade next**.
+3. Back on **Grading**, record the finished totals.
+4. Sign out.
+
+> The computer marks multiple choice, true or false, numeric and short answers the moment the student submits. Lecturers only mark essays, against a rubric. Every mark is entered by a named staff member.
+
+### Act 5. The exam office judges conduct, publishes and decides appeals (3 minutes)
+
+Sign in as `officer@auca.ac.rw` / `Officer@123`.
+
+1. Open **Integrity reports**, then the Practice test. Find the student from act 3: their flags, the invigilator's note and attendance. Choose **Warning given**, write a reason and select **Save decision**.
+2. Open a past session's **Results**. Show why some students have no mark yet, then select **Publish N results** if the button is there.
+3. Open **Appeals**, open one, uphold it with a corrected mark and select **Send decision**.
+4. Open **Record check**. It confirms the results record is intact.
+5. Type a student's name, for example `Aline`, in the search box at the top.
+6. Sign out.
+
+> Marks are never edited or deleted. A corrected mark is a new entry with its reason, and the old one stays. Each entry is sealed with a fingerprint of the entry before it, so if anyone changed a mark directly in the database, Record check would show exactly where. Conduct decisions are separate from marks: lecturers never see flags.
+
+### Act 6. The student gets results and a transcript anyone can check (1.5 minutes)
+
+Sign in as `student@auca.ac.rw` / `Student@123`.
+
+1. Open **My results**: mark, percentage and grade. Point at **Appeal this result**.
+2. Open **Transcripts**, select **Create new transcript**, download the PDF and show the QR code and verification code.
+3. In the private window, without signing in, open https://localhost:5001/Verify and enter the code. It shows *Genuine*.
+
+> An employer or another university can check a transcript without an account, by scanning the QR code or typing the code. A forged transcript has no matching code.
+
+### Closing (1 minute)
+
+> It is one ASP.NET Core 8 application with Razor Pages and a SQL Server database. The live monitor uses SignalR. Two background workers submit exams when time is up and send emails. The code is in four layers, Web, Application, Domain and Infrastructure, with each feature owned by one team member, and it has 263 automated tests.
+
+The diagrams are in [Architecture and data flow](docs/architecture.md).
+
+### Questions you may get
+
+| Question | Answer |
+| --- | --- |
+| Can a student cheat with a second device or a phone? | No website can see another device. The portal records what it can see in the browser, and the invigilator still watches the room. Flags go to a person, never straight to a penalty. |
+| What if the internet drops during the exam? | Each answer is saved as it changes. The student signs in again and continues; the server's clock decides the end time. |
+| Can an administrator change a mark? | No. Only lecturers record marks, and only the exam office corrects them through an appeal. A change made directly in the database is caught by Record check. |
+| Who decides if a student cheated? | The exam office, after reading the integrity report. A referral goes to the university's disciplinary committee outside the portal. |
+| What about students with extra time? | The exam officer sets it per student. Their end time already includes it everywhere it is shown. |
+
+### If something goes wrong on stage
+
+| What you see | Do this |
+| --- | --- |
+| No **Open exam** button for the student | The practice test closed, or that student already submitted it. Sign in as another student, `s25131` to `s25140`, with the same password. |
+| The flag does not appear on the monitor | Refresh the invigilator's window. Flags are also listed in the exam office's **Integrity reports**. |
+| The browser warns the connection is not private | Select **Advanced**, then continue. It is the local development certificate. |
+| The page does not load at all | The portal stopped. Start it again with F5 or `dotnet run`. It takes about ten seconds. |
+| A student is locked out | Five wrong passwords lock an account for 10 minutes. Use a different student account. |
 
 ## Running Tests
 
