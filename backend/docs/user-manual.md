@@ -225,6 +225,16 @@ Lecturers write questions, build exam papers and mark essays, for the courses as
 
 A returned question shows the moderator's comment. Edit it and submit it again. Editing an approved question sends it back to draft.
 
+### Import many questions at once
+
+1. In the question bank, select **Import questions**, then **Download template**.
+2. Open the template in Excel, Google Sheets or LibreOffice. Write one question per row below the heading row. The template has one example of each type; rows whose type starts with # are ignored, so delete the examples or remove their # to use them. Separate several options, accepted answers or rubric criteria with `|`. For choice questions, **Correct** is the option number (1 is the first). Rubric criteria are written as `description = marks`.
+3. Save as **CSV UTF-8** and upload it on the same page with **Import questions**.
+4. Every row is checked with the same rules as the Add question form. If any row has a problem, nothing is imported and the page lists each row to fix, for example *Row 7: the difficulty must be Easy, Medium or Hard*. Fix them and upload the file again.
+5. The questions arrive as drafts. Tick them in the question bank and select **Submit selected for review**.
+
+Up to 500 questions per file. Files saved by Excel in French, with `;` between cells and decimal commas, work too.
+
 ### Build and publish the exam paper
 
 The exam office must have scheduled the session first.

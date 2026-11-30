@@ -5,12 +5,15 @@
 <p class="breadcrumb-link"><a asp-page="/Lecturer/Index">My courses</a></p>
 <div class="page-header">
     <h1>Question bank</h1>
-    <a asp-page="Create" asp-route-courseId="@RouteData.Values["courseId"]" class="btn btn-primary">Add question</a>
+    <div class="page-header__actions">
+        <a asp-page="Import" asp-route-courseId="@RouteData.Values["courseId"]" class="btn btn-outline-primary">Import questions</a>
+        <a asp-page="Create" asp-route-courseId="@RouteData.Values["courseId"]" class="btn btn-primary">Add question</a>
+    </div>
 </div>
 <partial name="_FormErrors" />
 @if (Model.Questions.TotalCount == 0)
 {
-    <div class="empty-state"><p>No questions yet. Add your first question to this course.</p></div>
+    <div class="empty-state"><p>No questions yet. Add your first question to this course, or import many at once from a spreadsheet.</p></div>
 }
 else
 {

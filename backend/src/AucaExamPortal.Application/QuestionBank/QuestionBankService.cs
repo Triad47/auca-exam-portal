@@ -57,6 +57,53 @@ public sealed class QuestionBankService(
         return Result<int>.Success(question.Id);
     }
 
+    // All or nothing: every row is checked with the same rules as the form first, so a file with one mistake adds
+    // nothing and the lecturer fixes the listed rows and uploads it again, without creating duplicates.
+    public async Task<QuestionImportOutcome> ImportAsync(int courseId, string csv, CancellationToken cancellationToken)
+    {
+        if (!await courses.CanTeachAsync(courseId, cancellationToken))
+        {
+            return new QuestionImportOutcome(0, [AccessError]);
+        }
+
+        var (rows, problems) = QuestionImport.Parse(courseId, csv);
+        var allProblems = problems.Concat(rows
+            .Select(row => QuestionValidation.FindProblem(row.Question) is { } problem ? $"Row {row.Row}: {problem}" : null)
+            .OfType<string>())
+            .OrderBy(problem => problem.StartsWith("Row ", StringComparison.Ordinal) && int.TryParse(problem[4..problem.IndexOf(':')], out var row) ? row : 0)
+            .ToList();
+        if (allProblems.Count > 0)
+        {
+            return new QuestionImportOutcome(0, allProblems);
+        }
+
+        if (rows.Count == 0)
+        {
+            return new QuestionImportOutcome(0, ["The file has no questions. Add one question per row below the heading row, without # at the start of the type."]);
+        }
+
+        var now = clock.GetUtcNow();
+        var created = rows.Select(row =>
+        {
+            var request = row.Question;
+            var question = new Question(courseId, request.Text, request.Type, request.Topic, request.Difficulty, request.Marks, currentUser.UserId!, now);
+            ApplyAnswers(question, request);
+            return question;
+        }).ToList();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        db.Questions.AddRange(created);
+        await db.SaveChangesAsync(cancellationToken);
+        foreach (var question in created)
+        {
+            auditLog.Record("QuestionImported", nameof(Question), question.Id.ToString(), $"Course {courseId}, from a file of {created.Count}");
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new QuestionImportOutcome(created.Count, []);
+    }
+
     public async Task<Result> UpdateAsync(int questionId, SaveQuestionRequest request, CancellationToken cancellationToken)
     {
         var question = await db.Questions.Include(q => q.Options).Include(q => q.AcceptedAnswers).Include(q => q.Rubric)

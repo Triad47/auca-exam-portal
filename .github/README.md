@@ -32,6 +32,7 @@ This is a class project. The scope is split into a **core** we commit to deliver
 * Question types: multiple choice, multiple response, true or false, fill in the blank, numeric (with tolerance), short answer and essay
 * Tagging by course, topic, difficulty and marks
 * Moderator approval before a question can be used
+* Import many questions at once from a spreadsheet (CSV), with a downloadable template and a row by row check before anything is saved
 
 ### Exams
 * Exam builder with sections, duration and random selection rules

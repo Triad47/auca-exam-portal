@@ -1,0 +1,56 @@
+@page "{courseId:int}"
+@model AucaExamPortal.Web.Pages.Lecturer.Questions.ImportModel
+@using AucaExamPortal.Application.QuestionBank
+@{ ViewData["Title"] = "Import questions"; }
+<div class="narrow">
+    <p class="breadcrumb-link"><a asp-page="Index" asp-route-courseId="@Model.Course!.Id">Question bank</a></p>
+    <h1>Import questions</h1>
+    <p class="lead-text">Add many questions to <span class="code">@Model.Course.Code</span> @Model.Course.Title at once from a spreadsheet. They arrive as drafts, so you can check them before submitting them for review.</p>
+
+    @if (Model.Problems.Count > 0)
+    {
+        <div class="form-error" role="alert" tabindex="-1" id="import-problems">
+            <p>Nothing was imported. Fix @(Model.Problems.Count == 1 ? "this row" : "these rows") in your file, then upload it again:</p>
+            <ul>
+                @foreach (var problem in Model.Problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <section class="section" aria-labelledby="template-heading">
+        <h2 id="template-heading">1. Download the template</h2>
+        <p>The template has the right columns and one example of each question type. Open it in Excel, Google Sheets or LibreOffice.</p>
+        <a asp-page-handler="Template" asp-route-courseId="@Model.Course.Id" class="btn btn-outline-primary">Download template</a>
+    </section>
+
+    <section class="section" aria-labelledby="fill-heading">
+        <h2 id="fill-heading">2. Add your questions</h2>
+        <ul>
+            <li>One question per row, below the heading row. Leave the heading row as it is.</li>
+            <li><b>Type:</b> Multiple choice, Multiple response, True or false, Fill in the blank, Numeric, Short answer or Essay. <b>Difficulty:</b> Easy, Medium or Hard.</li>
+            <li>Separate several options, accepted answers or rubric criteria with <span class="code">|</span>, for example <span class="code">DISTINCT | UNIQUE | GROUP BY</span>.</li>
+            <li><b>Correct:</b> the number of the right option (1 is the first), several numbers for multiple response such as <span class="code">1 | 3</span>, or True or False.</li>
+            <li><b>Numeric:</b> the answer and the tolerance, for example 102 and 0. <b>Essay:</b> marking guidance and rubric criteria written as <span class="code">description = marks</span>; the marks must add up to the question's marks.</li>
+            <li>Rows whose type starts with <span class="code">#</span> are ignored. The examples in the template start with #, so delete them or remove the # to use them.</li>
+            <li>Save as <b>CSV UTF-8</b> (in Excel: File, Save As, CSV UTF-8). Up to @QuestionImport.MaxQuestions questions and 1 MB per file.</li>
+        </ul>
+    </section>
+
+    <section class="section" aria-labelledby="upload-heading">
+        <h2 id="upload-heading">3. Upload the file</h2>
+        <form method="post" enctype="multipart/form-data" asp-route-courseId="@Model.Course.Id" novalidate>
+            <div class="field">
+                <label for="file">CSV file</label>
+                <input type="file" id="file" name="file" class="form-control" accept=".csv,text/csv" aria-describedby="file-hint" />
+                <p id="file-hint" class="hint">Every row is checked first. If any row has a problem, nothing is imported and the rows to fix are listed.</p>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Import questions</button>
+                <a asp-page="Index" asp-route-courseId="@Model.Course.Id" class="btn btn-link">Cancel</a>
+            </div>
+        </form>
+    </section>
+</div>
