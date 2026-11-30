@@ -47,7 +47,7 @@ flowchart LR
 | Expired attempt worker | Submits attempts whose time ran out, even if the student closed the browser, and tells the monitor | `Web/ExpiredAttemptWorker.cs` |
 | Email outbox worker | Sends queued emails. Pages never wait for email | `Infrastructure/Email/EmailOutboxWorker.cs` |
 | SQL Server | Every piece of data, including sign in, audit log and the email queue | `Infrastructure/Persistence` |
-| Sign in protection | Five wrong passwords lock an account for 10 minutes; transcript checks are rate limited | `Infrastructure/DependencyInjection.cs`, `Web/RateLimits.cs` |
+| Sign in protection | Five wrong passwords lock an account for 10 minutes; 50 failed sign ins from one network address within 15 minutes pause sign in from there; transcript checks are rate limited | `Infrastructure/DependencyInjection.cs`, `Web/Identity/FailedSignInLimiter.cs`, `Web/RateLimits.cs` |
 
 On start the app applies database migrations and adds missing roles. In Development it also fills the database with demo data ([accounts.md](accounts.md)).
 

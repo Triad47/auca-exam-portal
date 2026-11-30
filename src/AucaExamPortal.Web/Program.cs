@@ -30,6 +30,7 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<ExpiredAttemptWorker>();
 builder.Services.AddPortalRateLimits();
+builder.Services.AddSingleton<FailedSignInLimiter>();
 
 // Role changes, password resets and deactivation reach signed-in sessions within a minute.
 builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
@@ -88,11 +89,21 @@ if (!app.Environment.IsDevelopment())
 }
 
 // Behind a reverse proxy (see docs/deployment.md) the real client address and scheme arrive in forwarded headers.
-// Rate limits and HTTPS redirects need them.
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// Rate limits and HTTPS redirects need them. Only proxies listed in settings are believed, because anyone can send
+// these headers; by default that is a proxy on the same machine.
+var forwarded = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-});
+};
+foreach (var proxy in app.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+{
+    forwarded.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+}
+foreach (var network in app.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>() ?? [])
+{
+    forwarded.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(network));
+}
+app.UseForwardedHeaders(forwarded);
 
 app.UseStatusCodePagesWithReExecute("/Error", "?statusCode={0}");
 app.UseSecurityHeaders(app.Environment);

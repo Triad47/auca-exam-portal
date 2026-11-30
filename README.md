@@ -412,6 +412,7 @@ The diagrams are in [Architecture and data flow](docs/architecture.md).
 | The browser warns the connection is not private | Select **Advanced**, then continue. It is the local development certificate. |
 | The page does not load at all | The portal stopped. Start it again with F5 or `dotnet run`. It takes about ten seconds. |
 | A student is locked out | Five wrong passwords lock an account for 10 minutes. Use a different student account. |
+| *Too many failed sign ins from this network* | 50 wrong passwords from one computer or network within 15 minutes pause sign in from there. Wait, or restart the portal, which clears the count. |
 
 ## Running Tests
 

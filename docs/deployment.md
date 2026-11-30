@@ -30,6 +30,8 @@ Pass settings as environment variables. A double underscore stands for a section
 | `Email__Port`, `Email__EnableSsl` | No | Defaults are 587 and true |
 | `Email__UserName`, `Email__Password` | No | SMTP sign in |
 | `Email__From` | No | Sender address, default `exams@auca.ac.rw` |
+| `ReverseProxy__KnownProxies__0` | Behind a proxy on another machine | Address of the reverse proxy, for example `10.0.0.5`. Add `__1`, `__2` for more |
+| `ReverseProxy__KnownNetworks__0` | Instead of the above | A network the proxy lives in, for example `172.16.0.0/12` for Docker's default networks |
 
 ## What happens on start
 
@@ -37,7 +39,11 @@ Every start applies pending database migrations and adds any missing roles. If n
 
 ## Behind a reverse proxy
 
-Run the container on port 8080 and let the proxy handle HTTPS. The app reads the `X-Forwarded-For` and `X-Forwarded-Proto` headers, so rate limits see the real visitor and links in transcripts use `https`. A minimal Caddy configuration:
+Run the container on port 8080 and let the proxy handle HTTPS. The app reads the `X-Forwarded-For` and `X-Forwarded-Proto` headers, so sign in limits and transcript checks see the real visitor and links in transcripts use `https`.
+
+The app only believes these headers from a proxy it trusts, because any visitor can send them. A proxy on the same machine is trusted already. If the proxy runs on another machine or in another container, set `ReverseProxy__KnownProxies__0` to its address (or `ReverseProxy__KnownNetworks__0` to its network). Without this, every visitor looks like the proxy: too many failed sign ins anywhere would block everyone for 15 minutes.
+
+A minimal Caddy configuration:
 
 ```
 exams.example.ac.rw {

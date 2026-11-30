@@ -1,12 +1,16 @@
 using System.ComponentModel.DataAnnotations;
 using AucaExamPortal.Infrastructure.Identity;
+using AucaExamPortal.Web.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages.Account;
 
-public sealed class LoginModel(SignInManager<ApplicationUser> signInManager, ILogger<LoginModel> logger) : PageModel
+public sealed class LoginModel(
+    SignInManager<ApplicationUser> signInManager,
+    FailedSignInLimiter failedSignIns,
+    ILogger<LoginModel> logger) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -24,6 +28,15 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signInManager, ILo
             return Page();
         }
 
+        var address = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (failedSignIns.IsBlocked(address))
+        {
+            logger.LogWarning("Sign in refused for {Address} after too many failed attempts", address);
+            ModelState.AddModelError(string.Empty,
+                "Too many failed sign ins from this network. Wait 15 minutes, then try again, or ask the administrator to reset your password.");
+            return Page();
+        }
+
         var signIn = await signInManager.PasswordSignInAsync(
             Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
 
@@ -31,6 +44,8 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signInManager, ILo
         {
             return LocalRedirect(SafeReturnUrl);
         }
+
+        failedSignIns.RecordFailure(address);
 
         if (signIn.IsLockedOut)
         {
