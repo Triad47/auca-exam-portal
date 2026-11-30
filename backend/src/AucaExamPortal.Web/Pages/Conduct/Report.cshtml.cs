@@ -19,7 +19,7 @@ public sealed class ReportModel(ConductReportService reports) : PageModel
     public DecisionInput Decision { get; set; } = new();
 
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken) =>
-        await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        await LoadAsync(id, cancellationToken, opening: true) ? Page() : NotFound();
 
     public async Task<IActionResult> OnPostDecideAsync(int id, CancellationToken cancellationToken)
     {
@@ -38,9 +38,9 @@ public sealed class ReportModel(ConductReportService reports) : PageModel
         return Redirect(Url.Page("Report", new { id })! + "#student-" + Decision.StudentId);
     }
 
-    private async Task<bool> LoadAsync(int id, CancellationToken cancellationToken)
+    private async Task<bool> LoadAsync(int id, CancellationToken cancellationToken, bool opening = false)
     {
-        var report = await reports.GetReportAsync(id, cancellationToken);
+        var report = opening ? await reports.OpenReportAsync(id, cancellationToken) : await reports.GetReportAsync(id, cancellationToken);
         if (report is null) { return false; }
         Report = report;
         return true;

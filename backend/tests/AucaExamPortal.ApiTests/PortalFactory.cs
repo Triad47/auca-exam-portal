@@ -23,6 +23,8 @@ public sealed class PortalFactory : WebApplicationFactory<Program>, IAsyncLifeti
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("DataProtection:KeysPath", Path.Combine(Path.GetTempPath(), "auca-api-tests", Guid.NewGuid().ToString()));
+        // Most tests sign in as an administrator with a password only; TwoFactorTests turns this back on.
+        builder.UseSetting("SignIn:RequireTwoFactorForStaff", "false");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
@@ -60,7 +62,7 @@ public sealed class PortalFactory : WebApplicationFactory<Program>, IAsyncLifeti
 
     private static async Task AddUserAsync(UserManager<ApplicationUser> users, string email, string role)
     {
-        var user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true, FullName = "Test account" };
+        var user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true, FullName = "Ada Lovelace" };
         Assert.True((await users.CreateAsync(user, TestPassword)).Succeeded);
         Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
     }

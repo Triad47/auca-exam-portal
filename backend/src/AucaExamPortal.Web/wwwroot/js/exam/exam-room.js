@@ -85,6 +85,7 @@ export function initExamRoom() {
 
     connection.on("ForceSubmitted", () => {
         isSessionEnded = true;
+        clearStored();
         window.location.reload();
     });
 
@@ -233,6 +234,7 @@ export function initExamRoom() {
 
                 if (errorMessage.includes("another device")) {
                     isSessionEnded = true;
+                    clearStored();
                     showDeviceInvalidatedWarning();
                     return;
                 }
@@ -248,6 +250,7 @@ export function initExamRoom() {
 
             if (pendingSaves.get(questionId) === answer) {
                 pendingSaves.delete(questionId);
+                storePending();
                 autosaveElement.textContent = `Saved ${data.savedAt}`;
                 autosaveElement.classList.remove("exam-autosave--error");
             }
@@ -286,6 +289,7 @@ export function initExamRoom() {
         }
 
         pendingSaves.set(questionId, answer);
+        storePending();
 
         if (retryTimers.has(questionId)) {
             clearTimeout(retryTimers.get(questionId));
@@ -355,6 +359,95 @@ export function initExamRoom() {
     examForm?.addEventListener("input", updateAnsweredCount);
     examForm?.addEventListener("change", updateAnsweredCount);
     updateAnsweredCount();
+
+    // Answers typed but not yet saved are also kept in this tab's own storage, so reloading the page while the
+    // connection is down does not lose them. Tab storage is cleared when the tab closes, so nothing is left behind
+    // on a shared lab computer. The server copy stays the record; this only bridges the gap until a save succeeds.
+    const unsavedKey = `exam-unsaved-${attemptId}`;
+    const positionKey = `exam-position-${attemptId}`;
+
+    function readStored(key) {
+        try {
+            return JSON.parse(sessionStorage.getItem(key) || "null");
+        } catch {
+            return null;
+        }
+    }
+
+    function writeStored(key, value) {
+        try {
+            if (value === null) {
+                sessionStorage.removeItem(key);
+            } else {
+                sessionStorage.setItem(key, JSON.stringify(value));
+            }
+        } catch {
+            // Storage can be full or switched off. Saved answers are still on the server, so the exam carries on.
+        }
+    }
+
+    function storePending() {
+        writeStored(unsavedKey, pendingSaves.size > 0 ? Object.fromEntries(pendingSaves) : null);
+    }
+
+    function clearStored() {
+        writeStored(unsavedKey, null);
+        writeStored(positionKey, null);
+    }
+
+    function applyAnswer(questionElement, answer) {
+        const optionIds = Array.isArray(answer.optionIds) ? answer.optionIds : [];
+        questionElement.querySelectorAll(".exam-answer-option").forEach((input) => {
+            input.checked = optionIds.includes(input.value);
+        });
+        questionElement.querySelectorAll(".exam-answer-text").forEach((input) => {
+            if (input.type === "radio") {
+                input.checked = input.value === answer.answerText;
+            } else {
+                input.value = typeof answer.answerText === "string" ? answer.answerText : "";
+            }
+        });
+    }
+
+    const unsaved = readStored(unsavedKey);
+    if (unsaved && typeof unsaved === "object") {
+        let restoredCount = 0;
+        questionElements.forEach((questionElement) => {
+            const answer = unsaved[questionElement.dataset.questionId];
+            if (!answer || typeof answer !== "object") {
+                return;
+            }
+            applyAnswer(questionElement, answer);
+            queueAutosave(questionElement.dataset.questionId, readAnswer(questionElement), true);
+            restoredCount++;
+        });
+        if (restoredCount > 0) {
+            updateAnsweredCount();
+            showLiveNotice(restoredCount === 1
+                ? "An answer you typed before the page reloaded was put back and is being saved."
+                : `${restoredCount} answers you typed before the page reloaded were put back and are being saved.`);
+        }
+    }
+
+    // After a reload the student returns to the question they were working on, not the top of the paper.
+    examForm?.addEventListener("focusin", (event) => {
+        const questionElement = event.target.closest(".exam-question");
+        if (questionElement) {
+            writeStored(positionKey, questionElement.dataset.questionNumber);
+        }
+    });
+    const lastPosition = readStored(positionKey);
+    if (lastPosition && lastPosition !== "1") {
+        requestAnimationFrame(() => goToQuestion(lastPosition));
+    }
+
+    // Closing the tab clears tab storage, so leaving with an answer still unsaved asks first.
+    window.addEventListener("beforeunload", (event) => {
+        if (pendingSaves.size > 0 && !isSessionEnded && !isSubmitting) {
+            event.preventDefault();
+            event.returnValue = "";
+        }
+    });
 
     function goToQuestion(number) {
         const target = document.getElementById(`question-${number}`);
@@ -472,6 +565,7 @@ export function initExamRoom() {
 
             const data = await response.json();
             if (response.ok && data.success) {
+                clearStored();
                 window.location.reload();
             } else {
                 const errorMsg = data && data.error ? data.error : "Exam submission failed. Check your connection and try again.";
@@ -508,6 +602,7 @@ export function initExamRoom() {
     // page through the live connection. Reloading later covers a page that lost that connection.
     function handleExpiry() {
         isSessionEnded = true;
+        clearStored();
         autosaveElement.textContent = "Time is up";
         showLiveNotice("Time is up. Your saved answers are being submitted, and your receipt will appear here shortly.");
         disableExam();

@@ -23,7 +23,7 @@ public sealed class SignInLimitTests
         using var limiter = new FailedSignInLimiter();
         for (var attempt = 0; attempt < FailedSignInLimiter.AccountFailuresAllowed; attempt++)
         {
-            limiter.RecordFailure("s25131@auca.ac.rw", "network-a");
+            limiter.RecordFailure("s25131@auca.ac.rw", "network-a", onCampus: false, DateTimeOffset.UtcNow);
         }
         Assert.True(limiter.IsAccountBlocked("S25131@auca.ac.rw ", "network-a"));
         Assert.False(limiter.IsAccountBlocked("s25131@auca.ac.rw", "network-b"));

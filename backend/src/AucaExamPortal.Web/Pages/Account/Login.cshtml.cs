@@ -23,10 +23,15 @@ public sealed class LoginModel(PortalSignIn portalSignIn) : PageModel
             return Page();
         }
 
-        var signIn = await portalSignIn.SignInAsync(Input.Email, Input.Password, HttpContext.Connection.RemoteIpAddress);
+        var signIn = await portalSignIn.SignInAsync(Input.Email, Input.Password, HttpContext.Connection.RemoteIpAddress, HttpContext.RequestAborted);
         if (signIn.Succeeded)
         {
             return LocalRedirect(SafeReturnUrl);
+        }
+
+        if (signIn.RequiresCode)
+        {
+            return RedirectToPage("/Account/LoginWithCode", new { ReturnUrl = SafeReturnUrl });
         }
 
         ModelState.AddModelError(string.Empty, signIn.Error!);

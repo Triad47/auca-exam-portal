@@ -10,7 +10,7 @@ public sealed class ReviewModel(GradingService grading) : PageModel
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var submission = await grading.GetAsync(id, cancellationToken);
+        var submission = await grading.OpenAsync(id, cancellationToken);
         if (submission is null) { return NotFound(); }
         Submission = submission;
         return Page();

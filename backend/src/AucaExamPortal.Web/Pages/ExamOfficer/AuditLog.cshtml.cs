@@ -3,7 +3,7 @@ using AucaExamPortal.Application;
 using AucaExamPortal.Application.Auditing;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
-namespace AucaExamPortal.Web.Pages.Admin;
+namespace AucaExamPortal.Web.Pages.ExamOfficer;
 
 public sealed class AuditLogModel(AuditLog auditLog) : PageModel
 {

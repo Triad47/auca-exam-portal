@@ -1,0 +1,31 @@
+@page
+@model LoginWithCodeModel
+@{
+    ViewData["Title"] = "Enter your code";
+    Layout = "_PublicLayout";
+}
+
+<div>
+    <h1 class="public__title">Enter your code</h1>
+    <p class="public__lead">Open your authenticator app and type the 6 digit code it shows for the AUCA Exam Portal.</p>
+
+    <form method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+        <input type="hidden" asp-for="ReturnUrl" />
+
+        <div class="field">
+            <label asp-for="Code">Code</label>
+            <input asp-for="Code" class="form-control field--short" autocomplete="one-time-code" inputmode="numeric" aria-describedby="code-hint" />
+            <p id="code-hint" class="hint">No phone with you? Type one of the recovery codes you saved when you set up two step sign in. Each works once.</p>
+            <span asp-validation-for="Code" class="field-error"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+    </form>
+
+    <p class="hint">Lost your phone and your recovery codes? Ask another administrator to reset your password. That also resets two step sign in.</p>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

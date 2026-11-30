@@ -170,7 +170,7 @@ public sealed class TestWorld : IDisposable
 
     public ConductReportService ConductReports() => new(Database.Context, CurrentUser, Users, Schedule(), AuditLog(), Clock);
 
-    public Application.Students.StudentRecordService StudentRecords() => new(Database.Context, CurrentUser, Users, Clock);
+    public Application.Students.StudentRecordService StudentRecords() => new(Database.Context, CurrentUser, Users, Clock, AuditLog());
 
     public Application.Search.SearchService Search() => new(Database.Context, CurrentUser, Users, Clock);
 

@@ -136,6 +136,25 @@ public sealed class AppealAndTranscriptTests : IDisposable
         Assert.Null(transcript);
     }
 
+    [Fact]
+    public async Task SubmitAsync_AfterTwoDecidedAppeals_IsRefused()
+    {
+        await RecordMarks(publish: true);
+        for (var i = 0; i < AppealService.MaxAppealsPerExam; i++)
+        {
+            var earlier = new Appeal(_session.Id, _world.Alice.Id, "Question 4 was marked wrong.", _world.Clock.GetUtcNow());
+            earlier.Decide(false, "The mark stands.", _world.Officer.Id, _world.Clock.GetUtcNow());
+            _world.Database.Context.Appeals.Add(earlier);
+        }
+        await _world.Database.Context.SaveChangesAsync();
+        _world.SignInAs(_world.Alice);
+
+        var third = await _world.Appeals().SubmitAsync(_session.Id, "Please look again.", CancellationToken.None);
+
+        Assert.False(third.Succeeded);
+        Assert.Contains("already appealed this exam", third.Error);
+    }
+
     public void Dispose() => _world.Dispose();
 
     private async Task RecordMarks(bool publish)

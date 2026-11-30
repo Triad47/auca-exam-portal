@@ -18,7 +18,9 @@ export default function SignInPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [needsCode, setNeedsCode] = useState(false);
   const summary = useRef<HTMLDivElement>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
   useEffect(() => { document.title = `Sign in | ${portal.shortName} Exam Portal`; }, [portal.shortName]);
   useEffect(() => {
     const controller = new AbortController();
@@ -35,11 +37,17 @@ export default function SignInPage() {
     const form = new FormData(event.currentTarget);
     setBusy(true); setMessage(""); setErrors({});
     try {
-      await request<void>("/api/v1/auth/login", { method: "POST", body: JSON.stringify({
-        email: form.get("email"), password: form.get("password"),
-      }) });
+      await request<void>(needsCode ? "/api/v1/auth/login/code" : "/api/v1/auth/login", { method: "POST", body: JSON.stringify(needsCode
+        ? { code: form.get("code") }
+        : { email: form.get("email"), password: form.get("password") }) });
       window.location.assign(returnPath());
     } catch (error) {
+      // Accounts with two step sign in pass the password first, then the code from the authenticator app.
+      if (error instanceof ApiError && error.problem.code === "auth.code_required") {
+        setNeedsCode(true);
+        requestAnimationFrame(() => codeInput.current?.focus());
+        return;
+      }
       setErrors(error instanceof ApiError ? error.problem.errors ?? {} : {});
       setMessage(error instanceof Error ? error.message : "Sign in could not be completed. Check your connection and try again.");
       requestAnimationFrame(() => summary.current?.focus());
@@ -58,12 +66,16 @@ export default function SignInPage() {
       <h1 className="public__title">Sign in</h1><p className="public__lead">Use your AUCA email address and password.</p>
       <form onSubmit={signIn} noValidate aria-busy={busy}>
         <div ref={summary} tabIndex={-1} className="form-error" role="alert">{message}</div>
+        {needsCode ? <div className="field"><label htmlFor="code">Code from your authenticator app</label>
+          <input ref={codeInput} id="code" name="code" className="form-control field--short" autoComplete="one-time-code" inputMode="numeric" aria-describedby="code-hint code-error" />
+          <p id="code-hint" className="hint">No phone with you? Type one of your recovery codes. Each works once.</p>
+          <FieldError errors={errors} field="code" /></div> : <>
         <div className="field"><label htmlFor="email">Email address</label>
           <input id="email" name="email" type="email" className="form-control" autoComplete="username" aria-describedby="email-error" />
           <FieldError errors={errors} field="email" /></div>
         <div className="field"><label htmlFor="password">Password</label>
           <input id="password" name="password" type="password" className="form-control" autoComplete="current-password" aria-describedby="password-error" />
-          <FieldError errors={errors} field="password" /></div>
+          <FieldError errors={errors} field="password" /></div></>}
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form><p className="hint">Forgot your password? Ask your administrator to reset it.</p>
     </div></main>

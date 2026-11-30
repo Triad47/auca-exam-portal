@@ -182,7 +182,7 @@ Access is checked twice: the page requires a role, and the service checks the si
 | Flags, incident reports and conduct decisions | The session's invigilators, the exam office and administrators |
 | Unpublished marks | Lecturers of the course and the exam office |
 | Published marks | The student, lecturers of the course and the exam office |
-| Audit log | Administrators |
+| Audit log | The exam office and administrators |
 
 ## Where each table group lives
 

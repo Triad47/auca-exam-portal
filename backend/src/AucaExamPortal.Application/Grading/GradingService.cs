@@ -144,6 +144,19 @@ public sealed class GradingService(
         return Result<int>.Success(recorded);
     }
 
+    // For opening a student's answers on screen. Each opening is recorded, so it is clear later who read them.
+    public async Task<GradingDetailsDto?> OpenAsync(Guid paperId, CancellationToken cancellationToken)
+    {
+        var details = await GetAsync(paperId, cancellationToken);
+        if (details is not null)
+        {
+            await auditLog.RecordViewAsync("AnswersViewed", nameof(GradingSubmission), paperId.ToString(),
+                $"{details.StudentName ?? details.StudentId}, {details.SessionName ?? $"session {details.ExamSessionId}"}", cancellationToken);
+        }
+
+        return details;
+    }
+
     public async Task<GradingDetailsDto?> GetAsync(Guid paperId, CancellationToken cancellationToken)
     {
         var paper = await papers.GetForGradingAsync(paperId, cancellationToken);
@@ -195,9 +208,13 @@ public sealed class GradingService(
         if (FindRubricProblem(question, scores, feedback) is { } problem) { return Result.Failure(problem); }
         var submission = await db.GradingSubmissions.Include(s => s.Grades).SingleAsync(s => s.Id == paperId, cancellationToken);
         if (submission.RecordedAt.HasValue) { return Result.Failure("This total has already been recorded. Reload the grading queue."); }
-        submission.Grades.Single(g => g.PaperQuestionId == questionId).GradeEssay(scores.Sum(c => c.Score), JsonSerializer.Serialize(scores), feedback);
+        var grade = submission.Grades.Single(g => g.PaperQuestionId == questionId);
+        var before = grade.Score;
+        grade.GradeEssay(scores.Sum(c => c.Score), JsonSerializer.Serialize(scores), feedback);
         submission.Touch();
-        auditLog.Record("EssayGraded", nameof(GradingSubmission), paperId.ToString(), $"Paper question {questionId}");
+        // The earlier mark is kept in the entry, because the grade itself is overwritten until the total is recorded.
+        auditLog.Record("EssayGraded", nameof(GradingSubmission), paperId.ToString(),
+            $"Paper question {questionId}: {(before is null ? "not marked" : $"{before:0.##}")} to {grade.Score:0.##} of {question.MaxScore:0.##} marks");
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return Result.Failure("Another lecturer changed this submission. Reload it before grading again."); }
         return Result.Success();

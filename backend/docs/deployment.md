@@ -33,6 +33,7 @@ Pass settings as environment variables. A double underscore stands for a section
 | `Email__From` | No | Sender address, default `exams@auca.ac.rw` |
 | `ReverseProxy__KnownProxies__0` | Behind a proxy on another machine | Address of the reverse proxy, for example `10.0.0.5`. Add `__1`, `__2` for more |
 | `ReverseProxy__KnownNetworks__0` | Instead of the above | A network the proxy lives in, for example `172.16.0.0/12` for Docker's default networks |
+| `SignIn__RequireTwoFactorForStaff` | No | `true` by default: administrators and the exam office must use two step sign in. Development sets it to `false` for the demo accounts |
 | `ReverseProxy__AllowedHosts__0` | With the Next.js frontend | The public host name, for example `exams.example.ac.rw`. Redirects and transcript verification links use it. Without it they point at the backend's internal address |
 | `AllowedHosts` | When the backend is reached directly | Actual portal host names separated by semicolons. Behind the Next.js frontend the backend receives its own internal host name, so keep the wildcard there and list public names in `ReverseProxy__AllowedHosts` instead |
 | `DataProtection__KeysPath` | When moving hosts or running containers | Persistent directory holding the existing protected key ring |
@@ -75,9 +76,54 @@ A minimal Caddy configuration:
 
 ```
 exams.example.ac.rw {
+    request_body {
+        max_size 2MB
+    }
     reverse_proxy localhost:8080
 }
 ```
+
+### Limits at the proxy
+
+The portal limits sign ins, answer saves, transcripts and searches itself, but only once a request has arrived. Floods of connections and connections that send one byte a minute must be stopped before that, at the proxy. With Nginx in front:
+
+```nginx
+limit_req_zone  $binary_remote_addr zone=portal:10m rate=20r/s;
+limit_conn_zone $binary_remote_addr zone=perip:10m;
+
+server {
+    client_max_body_size  2m;
+    client_header_timeout 10s;
+    client_body_timeout   10s;
+    send_timeout          30s;
+
+    location / {
+        limit_req  zone=portal burst=100 nodelay;
+        limit_conn perip 50;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Host              $host;
+        proxy_pass http://127.0.0.1:3000;
+    }
+
+    location /hubs/ {
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Host       $host;
+        proxy_pass http://127.0.0.1:3000;
+    }
+}
+```
+
+The per address numbers are generous on purpose: on campus many students share one address. If the campus uses one address for everyone, raise `rate` and `limit_conn` for that address, or put a service such as Cloudflare in front for large floods.
+
+### Sign in on campus
+
+Set the campus network under **Settings**, **Exam integrity**, **Campus network** (for example `10.20.0.0/16`, or the campus's public address as the portal sees it). Sign ins from there may fail 2,000 times in 15 minutes before the network is paused, instead of 50, because every student on campus shares that address. Each account is still paused after 5 wrong passwords from one network.
+
+When more than 50 sign ins fail from one address in 15 minutes, or more than 500 across the portal in an hour, the portal writes a critical log line and a **SignInAttackSuspected** entry to the audit log.
 
 ## Backups
 
@@ -96,3 +142,6 @@ After restoring a backup, open **Record check** as the exam officer to confirm t
 
 * Check the grade bands in `src/AucaExamPortal.Domain/Results/GradeScale.cs` with the exam office. They follow the AUCA Academic Regulations (September 2023), which define no letter below C.
 * Set real SMTP settings so students receive emails.
+* Every administrator and exam officer sets up two step sign in on their first sign in (`SignIn__RequireTwoFactorForStaff` is on outside Development). Make sure they have a phone with an authenticator app and keep their recovery codes.
+* Load test a full sitting before the first real exam: as many students as the largest exam, answers saved throughout, and everyone submitting in the last two minutes. `tests/security/portal-load.js` (k6) is the starting point; add answer saving and submission to it.
+* Do not deploy or restart during an exam window. Saved answers are safe, but every student sees errors until the portal is back.

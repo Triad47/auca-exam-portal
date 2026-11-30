@@ -2,6 +2,11 @@ services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: auca-exam-portal-db
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      # Every request is logged. Without a cap, a flood of requests could fill the disk.
+      options: { max-size: "20m", max-file: "5" }
     environment:
       ACCEPT_EULA: "Y"
       # Development only. SQL Server rejects passwords without upper case, lower case, a digit and a symbol.
@@ -14,6 +19,9 @@ services:
   web:
     profiles: ["app"]
     build: .
+    # Comes back by itself after a crash, so an exam in progress is interrupted for seconds, not until someone notices.
+    restart: unless-stopped
+    logging: *logging
     depends_on:
       - sqlserver
     environment:

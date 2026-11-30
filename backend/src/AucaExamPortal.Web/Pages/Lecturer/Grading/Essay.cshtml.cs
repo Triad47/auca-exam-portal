@@ -17,7 +17,7 @@ public sealed class EssayModel(GradingService grading) : PageModel
 
     public async Task<IActionResult> OnGetAsync(Guid id, Guid questionId, CancellationToken cancellationToken)
     {
-        var loaded = await LoadAsync(id, questionId, cancellationToken);
+        var loaded = await LoadAsync(id, questionId, cancellationToken, opening: true);
         if (loaded is not PageResult) { return loaded; }
         Input = new InputModel
         {
@@ -48,9 +48,9 @@ public sealed class EssayModel(GradingService grading) : PageModel
         return Page();
     }
 
-    private async Task<IActionResult> LoadAsync(Guid id, Guid questionId, CancellationToken cancellationToken)
+    private async Task<IActionResult> LoadAsync(Guid id, Guid questionId, CancellationToken cancellationToken, bool opening = false)
     {
-        var submission = await grading.GetAsync(id, cancellationToken);
+        var submission = opening ? await grading.OpenAsync(id, cancellationToken) : await grading.GetAsync(id, cancellationToken);
         var question = submission?.Questions.SingleOrDefault(q => q.QuestionId == questionId && q.Type == QuestionType.Essay);
         if (submission is null || question is null) { return NotFound(); }
         Submission = submission;

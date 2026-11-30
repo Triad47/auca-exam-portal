@@ -20,4 +20,24 @@ else
     </div>
 }
 
+<h2>Audit log</h2>
+<p class="lead-text">Every audit entry is sealed into its own chain a few seconds after it is written. Deleting or changing an entry in the database breaks that chain.</p>
+
+@if (Model.AuditStatus.IsIntact)
+{
+    <p class="status-pill status-pill--ok">Intact. All @Model.AuditStatus.SealedCount sealed audit entries match their chain.</p>
+}
+else if (Model.AuditStatus.FirstBrokenEntryId is not null)
+{
+    <div class="form-error" role="alert">
+        The audit log has been altered. Entry @Model.AuditStatus.FirstBrokenEntryId no longer matches the chain, so it or an entry before it was changed or deleted outside the portal. Tell the system administrator and compare the audit log with the database backups.
+    </div>
+}
+else
+{
+    <div class="form-error" role="alert">
+        @Model.AuditStatus.UnsealedTooLong audit @(Model.AuditStatus.UnsealedTooLong == 1 ? "entry has" : "entries have") lost or never received a seal. Entries are sealed within seconds, so this means a change in the database or a stopped portal. Tell the system administrator.
+    </div>
+}
+
 <p class="hint">Checked @KigaliTime.Format(Model.Status.CheckedAt). Reload the page to check again.</p>

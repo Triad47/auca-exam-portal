@@ -6,5 +6,9 @@ public interface ICurrentUser
 
     string? UserName { get; }
 
+    string? IpAddress { get; }
+
+    string? RequestId { get; }
+
     bool IsInRole(string role);
 }

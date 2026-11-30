@@ -25,6 +25,7 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
       request<Presentation>("/api/v1/presentation", { signal: controller.signal }),
     ]).then(([account, settings]) => {
       if (account.mustChangePassword) { window.location.replace("/Account/ChangePassword"); return; }
+      if (account.twoFactorSetupRequired) { window.location.replace("/Account/TwoFactor"); return; }
       setSession(account); setPresentation(settings);
     }).catch(error => {
       if (controller.signal.aborted) return;

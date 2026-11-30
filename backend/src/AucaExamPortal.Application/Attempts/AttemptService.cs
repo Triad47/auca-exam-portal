@@ -387,6 +387,8 @@ public sealed class AttemptService(
     }
 
     // Called by an invigilator. The caller has already checked the invigilator is assigned to the session.
+    public const int MaxTotalExtraMinutes = 240;
+
     internal async Task<Result<DateTimeOffset>> ExtendTimeAsync(
         int attemptId, int examSessionId, int minutes, string reason, CancellationToken cancellationToken)
     {
@@ -401,8 +403,17 @@ public sealed class AttemptService(
             return Result<DateTimeOffset>.Failure("This student is no longer sitting the exam. Reload the monitor.");
         }
 
+        // Extra time is given in steps during an exam. A cap on the total stops a slip or a misused account keeping
+        // a student in the exam for hours. Planned extra time for a disability is set by the exam office, not here.
+        if (attempt.ExtraMinutes + minutes > MaxTotalExtraMinutes)
+        {
+            return Result<DateTimeOffset>.Failure(
+                $"This student already has {attempt.ExtraMinutes} extra minutes. The total cannot pass {MaxTotalExtraMinutes}. Ask the exam office if more is needed.");
+        }
+
         attempt.ExtendDuration(minutes);
-        auditLog.Record("ExamTimeExtended", nameof(Attempt), attempt.Id.ToString(), $"Added {minutes} minutes. Reason: {reason.Trim()}");
+        auditLog.Record("ExamTimeExtended", nameof(Attempt), attempt.Id.ToString(),
+            $"Added {minutes} minutes, {attempt.ExtraMinutes} in total. Reason: {reason.Trim()}");
         await db.SaveChangesAsync(cancellationToken);
         return Result<DateTimeOffset>.Success(await GetDeadlineAsync(attempt, cancellationToken));
     }

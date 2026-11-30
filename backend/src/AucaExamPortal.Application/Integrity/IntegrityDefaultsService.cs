@@ -18,6 +18,15 @@ public sealed class IntegrityDefaultsService(IAppDbContext db, ICurrentUser curr
             : new IntegrityDefaultsDto(defaults.DefaultPreset, defaults.CampusNetworkRange);
     }
 
+    // Sign in limits are looser on the campus network, where every student shares one address.
+    public async Task<bool> IsCampusAddressAsync(System.Net.IPAddress? address, CancellationToken cancellationToken)
+    {
+        if (address is null) { return false; }
+        var range = await db.IntegrityDefaults.AsNoTracking().Select(d => d.CampusNetworkRange).SingleOrDefaultAsync(cancellationToken);
+        if (range is null || !IntegrityService.TryParseNetwork(range, out var network)) { return false; }
+        return network.Contains(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+    }
+
     public async Task<Result> SaveAsync(IntegrityDefaultsDto request, CancellationToken cancellationToken)
     {
         if (!currentUser.IsInRole(Roles.Administrator))

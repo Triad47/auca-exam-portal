@@ -10,6 +10,25 @@ public sealed class ExamMonitoringServiceTests : IDisposable
 {
     private readonly TestWorld _world = new();
 
+    [Fact]
+    public async Task ExtendStudentTime_PastTheTotalCap_IsRefused()
+    {
+        var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.Clock.Now = session.StartsAt.AddMinutes(15);
+        _world.SignInAs(_world.Alice);
+        var start = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, null, CancellationToken.None);
+        _world.SignInAs(_world.InvigilatorOne);
+        var service = _world.ExamMonitoring();
+
+        Assert.True((await service.ExtendStudentTimeAsync(new ExtendStudentTimeRequest(session.Id, start.Value.AttemptId, 120, "Fire alarm"), CancellationToken.None)).Succeeded);
+        Assert.True((await service.ExtendStudentTimeAsync(new ExtendStudentTimeRequest(session.Id, start.Value.AttemptId, 120, "Power cut"), CancellationToken.None)).Succeeded);
+        var third = await service.ExtendStudentTimeAsync(new ExtendStudentTimeRequest(session.Id, start.Value.AttemptId, 1, "One more"), CancellationToken.None);
+
+        Assert.False(third.Succeeded);
+        Assert.Contains("cannot pass 240", third.Error);
+    }
+
     public void Dispose() => _world.Dispose();
 
     [Fact]

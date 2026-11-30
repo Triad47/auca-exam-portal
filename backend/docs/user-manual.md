@@ -109,7 +109,14 @@ Open **Settings**. Changes apply from the next page anyone opens. Select **Save 
 
 ### Audit log
 
-**Audit log** lists every important action: who did it, when, and what changed. Use the search box to find entries by action, person or details, for example *Appeal* or a person's name. For example: accounts created, settings changed, questions approved, marks recorded, results published and appeals decided. Nobody can edit or delete it.
+**Audit log** (under **Exam office**, so the exam office can review administrators too) lists every important action: who did it, when, from which network address, and what changed. Use the search box to find entries by action, person, details or address, for example *Appeal*, a person's name or *SignInFailed*. It records:
+
+* changes: accounts created or edited (old and new values), roles, password resets, settings, questions approved, essay marks (old and new), marks recorded, results published, appeals decided (with the corrected mark) and conduct decisions;
+* sign ins: successful, failed and refused, sign outs, password changes and two step sign in being turned on;
+* looking: each time staff open a student's record, a student's answers or a conduct report;
+* warnings: **SignInAttackSuspected** when many sign ins fail at once.
+
+Each entry is sealed into a chain within seconds. **Record check** shows whether any entry was changed or deleted in the database.
 
 ---
 
@@ -256,7 +263,7 @@ Invigilators run the exam room on the day.
 
 * **Send announcement:** a message to every student in the exam, such as *Twenty minutes left*.
 * **Send warning:** a private message to one student.
-* **Extend time:** add minutes for one student, with a reason, for example after a power cut.
+* **Extend time:** add minutes for one student, with a reason, for example after a power cut. Up to 120 minutes at a time and 240 in total for one exam; planned extra time for a disability is set by the exam office instead.
 * **Force submit:** submit a student's saved answers, for example if they must leave. Use it with care; it cannot be undone.
 
 **Flags.** When the exam room notices something, such as a student leaving the exam page, trying to paste text or opening developer tools (Inspect element), it appears under *Recent integrity flags*. Flags are for you to judge, not punishments. Write a short note if useful and select **Mark reviewed**. Nothing changes a student's mark automatically.
@@ -286,7 +293,7 @@ You can open an exam's page early with **Read the rules** to see how long it is,
 **In the exam room:**
 
 * The bar at the top shows the time left, when the exam ends, and when your answers were last saved.
-* Your answers save automatically as you go. If the connection drops or the page closes, sign in again and open the exam: your answers are waiting.
+* Your answers save automatically as you go. If the connection drops, keep working: the top of the page says *Not saved yet* and saves as soon as the connection is back. Reloading the page is safe too: anything not saved yet is put back and saved, and you return to the question you were on. Do not close the tab while it says *Not saved yet*; the browser asks first. If the page or computer closes, sign in again and open the exam: your saved answers are waiting.
 * Select **N of M answered** to see every question number. Filled squares are answered; select a number to go to that question.
 * Messages from the invigilator appear in the bar at the top.
 * Depending on the exam's rules, leaving the exam page, copying, pasting or opening the browser's developer tools (Inspect element) may be recorded for the invigilator. They are not punishments; the invigilator reviews them.
@@ -299,7 +306,7 @@ If time runs out, your saved answers are submitted for you.
 ### Results and appeals
 
 * **My results** shows each published result: your mark, percentage and grade.
-* To question a mark, select **Appeal this result**, explain which questions you think were marked wrongly and why, and select **Submit appeal**. If there is a deadline, it is shown next to the link. You will see the decision under **My results**, and receive an email if the university has that turned on.
+* To question a mark, select **Appeal this result**, explain which questions you think were marked wrongly and why, and select **Submit appeal**. If there is a deadline, it is shown next to the link. You will see the decision under **My results**, and receive an email if the university has that turned on. You can appeal each exam twice at most, one appeal at a time.
 * Grades follow the AUCA Academic Regulations: A from 80%, B from 70%, C from 60%, Pass from 50%, and Fail below 50%.
 
 ### Transcripts
@@ -357,7 +364,7 @@ Suggested use: **Low** for practice tests and open book quizzes, **Medium** for 
 
 **A student cannot see an exam.** They are not enrolled in the course. Ask the administrator to enrol them by student number.
 
-**A student lost connection during the exam.** Their answers were saved. They sign in again and open the exam. The clock keeps running while they are away; the invigilator can **Extend time** if the fault was not theirs.
+**A student lost connection during the exam.** Their answers were saved, and anything typed while offline is kept in that browser tab until the connection returns, even across a reload. They sign in again and open the exam. The clock keeps running while they are away; the invigilator can **Extend time** if the fault was not theirs.
 
 **Results are published but a student sees nothing.** They have no mark yet, for example because they were absent. Their mark appears as soon as it is recorded.
 

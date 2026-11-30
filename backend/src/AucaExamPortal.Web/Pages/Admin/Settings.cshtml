@@ -122,7 +122,7 @@
                         <div class="field">
                             <label asp-for="Input.CampusNetworkRange">Campus network</label>
                             <input asp-for="Input.CampusNetworkRange" class="form-control field--medium code-input" placeholder="10.20.0.0/16" aria-describedby="network-hint" />
-                            <p id="network-hint" class="hint">With Medium or High, students connecting from outside this range are recorded. Ask the IT office for the range, or leave it empty to skip the check.</p>
+                            <p id="network-hint" class="hint">With Medium or High, students connecting from outside this range are recorded. Sign in from this range is also allowed more mistakes before it pauses, because the whole campus shares it. Ask the IT office for the range, or leave it empty.</p>
                             <span asp-validation-for="Input.CampusNetworkRange" class="field-error"></span>
                         </div>
                     </div>

@@ -134,6 +134,13 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
         if (!reset.Succeeded) { return Failure(reset); }
         await userManager.ResetAccessFailedCountAsync(user);
         if (user.LockoutEnd is { } end && end < DeactivatedFrom) { await userManager.SetLockoutEndDateAsync(user, null); }
+        // A reset replaces every credential, so someone who lost their phone can set two step sign in up again.
+        if (user.TwoFactorEnabled)
+        {
+            await userManager.SetTwoFactorEnabledAsync(user, false);
+            await userManager.ResetAuthenticatorKeyAsync(user);
+        }
+
         if (!(await userManager.GetClaimsAsync(user)).Any(c => c.Type == AccountClaims.MustChangePassword))
         {
             await userManager.AddClaimAsync(user, new Claim(AccountClaims.MustChangePassword, "true"));

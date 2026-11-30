@@ -10,7 +10,7 @@ namespace AucaExamPortal.Web.Pages.Account;
 
 public sealed class ChangePasswordModel(
     UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, IUserDirectory userDirectory,
-    Application.Settings.PortalSettingsService portalSettings) : PageModel
+    Application.Settings.PortalSettingsService portalSettings, Application.Auditing.AuditLog auditLog) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -71,6 +71,9 @@ public sealed class ChangePasswordModel(
         {
             await userManager.RemoveClaimsAsync(user, temporary);
         }
+
+        await auditLog.RecordAccountEventAsync("PasswordChanged", user.Id, user.Email!,
+            temporary.Count > 0 ? "Replaced a password set by an administrator" : null, cancellationToken);
 
         await signInManager.RefreshSignInAsync(user);
         TempData["StatusMessage"] = "Your password has been changed.";

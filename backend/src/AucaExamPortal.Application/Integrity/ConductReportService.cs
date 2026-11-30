@@ -50,6 +50,18 @@ public sealed record DecideConductRequest(int SessionId, string StudentId, Integ
 public sealed class ConductReportService(
     IAppDbContext db, ICurrentUser currentUser, IUserDirectory users, ScheduleService scheduling, AuditLog auditLog, TimeProvider clock)
 {
+    // For opening the report on screen. Each opening is recorded, because it shows named students' flags and incidents.
+    public async Task<ConductReportDto?> OpenReportAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        var report = await GetReportAsync(sessionId, cancellationToken);
+        if (report is not null)
+        {
+            await auditLog.RecordViewAsync("ConductReportViewed", "ExamSession", sessionId.ToString(CultureInfo.InvariantCulture), null, cancellationToken);
+        }
+
+        return report;
+    }
+
     public async Task<ConductReportDto?> GetReportAsync(int sessionId, CancellationToken cancellationToken)
     {
         if (!await CanReadAsync(sessionId, cancellationToken)) { return null; }

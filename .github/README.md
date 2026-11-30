@@ -326,10 +326,10 @@ Sign in as `admin@auca.ac.rw` / `Admin@123`.
 
 1. Show the home page: what needs attention, for example **INSY 2312** has no lecturer yet.
 2. Open **Users** and type a name in the search box.
-3. Open **Audit log**: every important action records who, when and what changed.
+3. Open **Audit log** (under Exam office): every change, sign in and look at a student's record shows who, when, from which network address and what changed. **Record check** proves none of it was edited.
 4. Sign out.
 
-> The administrator manages people, courses and settings, but cannot write questions, mark or publish results. Everything they do is in the audit log.
+> The administrator manages people, courses and settings and can cover any staff role. Everything they do, including signing in, is in a sealed audit log that the exam office also reads.
 
 ### Act 2. The lecturer writes, the moderator approves (2 minutes)
 

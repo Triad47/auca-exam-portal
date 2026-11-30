@@ -3,11 +3,11 @@
 -- How to use it in SSMS:
 --   1. Connect to (localdb)\MSSQLLocalDB (or your own SQL Server).
 --   2. Open this file (File, Open, File) and press Execute (F5).
---   3. It creates the auca_exam_portal database with 43 tables and the demo accounts from docs/accounts.md.
+--   3. It creates the auca_exam_portal database with 43 tables and the demo accounts from backend/docs/accounts.md.
 --
 -- Running it again is safe: existing tables are kept and the demo data is only added to an empty database.
 -- The portal creates the same database by itself on first start, so this file is only needed to look at or
--- load the data without running the portal. Regenerate it after a new migration (see database/README.md).
+-- load the data without running the portal. Regenerate it after a new migration (see "Database Script" in the README).
 
 IF DB_ID(N'auca_exam_portal') IS NULL
     CREATE DATABASE [auca_exam_portal];
@@ -27,8 +27,6 @@ END;
 GO
 
 BEGIN TRANSACTION;
-GO
-
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
     WHERE [MigrationId] = N'20261130161949_InitialCreate'
@@ -42,7 +40,6 @@ BEGIN
         CONSTRAINT [PK_AspNetRoles] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -70,7 +67,6 @@ BEGIN
         CONSTRAINT [PK_AspNetUsers] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -89,7 +85,6 @@ BEGIN
         CONSTRAINT [PK_AuditEntries] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -108,7 +103,6 @@ BEGIN
         CONSTRAINT [PK_EmailMessages] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -121,7 +115,6 @@ BEGIN
         CONSTRAINT [PK_Faculties] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -135,7 +128,6 @@ BEGIN
         CONSTRAINT [PK_IntegrityDefaults] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -160,7 +152,6 @@ BEGIN
         CONSTRAINT [PK_PortalSettings] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -174,7 +165,6 @@ BEGIN
         CONSTRAINT [PK_Rooms] PRIMARY KEY ([Id])
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -190,7 +180,6 @@ BEGIN
         CONSTRAINT [FK_AspNetRoleClaims_AspNetRoles_RoleId] FOREIGN KEY ([RoleId]) REFERENCES [AspNetRoles] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -205,7 +194,6 @@ BEGIN
         CONSTRAINT [FK_Accommodations_AspNetUsers_StudentId] FOREIGN KEY ([StudentId]) REFERENCES [AspNetUsers] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -221,7 +209,6 @@ BEGIN
         CONSTRAINT [FK_AspNetUserClaims_AspNetUsers_UserId] FOREIGN KEY ([UserId]) REFERENCES [AspNetUsers] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -237,7 +224,6 @@ BEGIN
         CONSTRAINT [FK_AspNetUserLogins_AspNetUsers_UserId] FOREIGN KEY ([UserId]) REFERENCES [AspNetUsers] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -252,7 +238,6 @@ BEGIN
         CONSTRAINT [FK_AspNetUserRoles_AspNetUsers_UserId] FOREIGN KEY ([UserId]) REFERENCES [AspNetUsers] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -268,7 +253,6 @@ BEGIN
         CONSTRAINT [FK_AspNetUserTokens_AspNetUsers_UserId] FOREIGN KEY ([UserId]) REFERENCES [AspNetUsers] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -284,7 +268,6 @@ BEGIN
         CONSTRAINT [FK_Transcripts_AspNetUsers_StudentId] FOREIGN KEY ([StudentId]) REFERENCES [AspNetUsers] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -299,7 +282,6 @@ BEGIN
         CONSTRAINT [FK_Departments_Faculties_FacultyId] FOREIGN KEY ([FacultyId]) REFERENCES [Faculties] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -316,7 +298,6 @@ BEGIN
         CONSTRAINT [FK_Courses_Departments_DepartmentId] FOREIGN KEY ([DepartmentId]) REFERENCES [Departments] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -331,7 +312,6 @@ BEGIN
         CONSTRAINT [FK_CourseLecturer_Courses_CourseId] FOREIGN KEY ([CourseId]) REFERENCES [Courses] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -347,7 +327,6 @@ BEGIN
         CONSTRAINT [FK_Enrollment_Courses_CourseId] FOREIGN KEY ([CourseId]) REFERENCES [Courses] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -367,7 +346,6 @@ BEGIN
         CONSTRAINT [FK_ExamSessions_Rooms_RoomId] FOREIGN KEY ([RoomId]) REFERENCES [Rooms] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -395,7 +373,6 @@ BEGIN
         CONSTRAINT [FK_Questions_Courses_CourseId] FOREIGN KEY ([CourseId]) REFERENCES [Courses] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -417,7 +394,6 @@ BEGIN
         CONSTRAINT [FK_Appeals_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -437,7 +413,6 @@ BEGIN
         CONSTRAINT [FK_AttendanceRecords_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -460,7 +435,6 @@ BEGIN
         CONSTRAINT [FK_ExamIntegrityPolicies_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -480,7 +454,6 @@ BEGIN
         CONSTRAINT [FK_Exams_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -502,7 +475,6 @@ BEGIN
         CONSTRAINT [FK_IncidentReports_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -523,7 +495,6 @@ BEGIN
         CONSTRAINT [FK_IntegrityCases_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -546,7 +517,6 @@ BEGIN
         CONSTRAINT [FK_ResultEntries_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -561,7 +531,6 @@ BEGIN
         CONSTRAINT [FK_ResultPublications_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -576,7 +545,6 @@ BEGIN
         CONSTRAINT [FK_SessionInvigilator_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -591,7 +559,6 @@ BEGIN
         CONSTRAINT [FK_QuestionAcceptedAnswer_Questions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [Questions] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -608,7 +575,6 @@ BEGIN
         CONSTRAINT [FK_QuestionOption_Questions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [Questions] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -625,7 +591,6 @@ BEGIN
         CONSTRAINT [FK_QuestionRubricCriterion_Questions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [Questions] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -645,7 +610,6 @@ BEGIN
         CONSTRAINT [FK_ExamPapers_Exams_ExamId] FOREIGN KEY ([ExamId]) REFERENCES [Exams] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -661,7 +625,6 @@ BEGIN
         CONSTRAINT [FK_ExamSection_Exams_ExamId] FOREIGN KEY ([ExamId]) REFERENCES [Exams] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -677,7 +640,6 @@ BEGIN
         CONSTRAINT [FK_TranscriptLine_Transcripts_TranscriptId] FOREIGN KEY ([TranscriptId]) REFERENCES [Transcripts] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -702,7 +664,6 @@ BEGIN
         CONSTRAINT [FK_Attempts_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -723,7 +684,6 @@ BEGIN
         CONSTRAINT [FK_GradingSubmissions_ExamPapers_Id] FOREIGN KEY ([Id]) REFERENCES [ExamPapers] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -739,7 +699,6 @@ BEGIN
         CONSTRAINT [FK_ExamSectionQuestion_Questions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [Questions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -758,7 +717,6 @@ BEGIN
         CONSTRAINT [FK_ExamSelectionRule_ExamSection_ExamSectionId] FOREIGN KEY ([ExamSectionId]) REFERENCES [ExamSection] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -776,7 +734,6 @@ BEGIN
         CONSTRAINT [FK_AttemptAnswers_Attempts_AttemptId] FOREIGN KEY ([AttemptId]) REFERENCES [Attempts] ([Id]) ON DELETE CASCADE
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -802,7 +759,6 @@ BEGIN
         CONSTRAINT [FK_IntegrityEvents_ExamSessions_ExamSessionId] FOREIGN KEY ([ExamSessionId]) REFERENCES [ExamSessions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -822,7 +778,6 @@ BEGIN
         CONSTRAINT [FK_QuestionGrade_GradingSubmissions_GradingSubmissionId] FOREIGN KEY ([GradingSubmissionId]) REFERENCES [GradingSubmissions] ([Id]) ON DELETE NO ACTION
     );
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -831,7 +786,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Appeals_ExamSessionId_StudentId] ON [Appeals] ([ExamSessionId], [StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -840,7 +794,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Appeals_Status] ON [Appeals] ([Status]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -849,7 +802,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Appeals_StudentId] ON [Appeals] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -858,7 +810,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AspNetRoleClaims_RoleId] ON [AspNetRoleClaims] ([RoleId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -867,7 +818,6 @@ IF NOT EXISTS (
 BEGIN
     EXEC(N'CREATE UNIQUE INDEX [RoleNameIndex] ON [AspNetRoles] ([NormalizedName]) WHERE [NormalizedName] IS NOT NULL');
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -876,7 +826,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AspNetUserClaims_UserId] ON [AspNetUserClaims] ([UserId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -885,7 +834,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AspNetUserLogins_UserId] ON [AspNetUserLogins] ([UserId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -894,7 +842,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AspNetUserRoles_RoleId] ON [AspNetUserRoles] ([RoleId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -903,7 +850,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [EmailIndex] ON [AspNetUsers] ([NormalizedEmail]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -912,7 +858,6 @@ IF NOT EXISTS (
 BEGIN
     EXEC(N'CREATE UNIQUE INDEX [IX_AspNetUsers_StudentNumber] ON [AspNetUsers] ([StudentNumber]) WHERE [StudentNumber] IS NOT NULL');
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -921,7 +866,6 @@ IF NOT EXISTS (
 BEGIN
     EXEC(N'CREATE UNIQUE INDEX [UserNameIndex] ON [AspNetUsers] ([NormalizedUserName]) WHERE [NormalizedUserName] IS NOT NULL');
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -930,7 +874,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_AttemptAnswers_AttemptId_QuestionId] ON [AttemptAnswers] ([AttemptId], [QuestionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -939,7 +882,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Attempts_ExamSessionId] ON [Attempts] ([ExamSessionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -948,7 +890,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Attempts_ExamSessionId_StudentId] ON [Attempts] ([ExamSessionId], [StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -957,7 +898,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Attempts_PaperId] ON [Attempts] ([PaperId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -966,7 +906,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Attempts_StudentId] ON [Attempts] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -975,7 +914,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Attempts_SubmissionReference] ON [Attempts] ([SubmissionReference]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -984,7 +922,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_AttendanceRecords_ExamSessionId_StudentId] ON [AttendanceRecords] ([ExamSessionId], [StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -993,7 +930,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AttendanceRecords_MarkedById] ON [AttendanceRecords] ([MarkedById]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1002,7 +938,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AttendanceRecords_StudentId] ON [AttendanceRecords] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1011,7 +946,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AuditEntries_EntityType_EntityId] ON [AuditEntries] ([EntityType], [EntityId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1020,7 +954,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_AuditEntries_OccurredAt] ON [AuditEntries] ([OccurredAt]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1029,7 +962,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_CourseLecturer_LecturerId] ON [CourseLecturer] ([LecturerId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1038,7 +970,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Courses_Code] ON [Courses] ([Code]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1047,7 +978,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Courses_DepartmentId] ON [Courses] ([DepartmentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1056,7 +986,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Departments_FacultyId_Name] ON [Departments] ([FacultyId], [Name]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1065,7 +994,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_EmailMessages_SentAt_Attempts] ON [EmailMessages] ([SentAt], [Attempts]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1074,7 +1002,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Enrollment_StudentId] ON [Enrollment] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1083,7 +1010,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_ExamIntegrityPolicies_ExamSessionId] ON [ExamIntegrityPolicies] ([ExamSessionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1092,7 +1018,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamPapers_CourseId] ON [ExamPapers] ([CourseId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1101,7 +1026,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamPapers_ExamId] ON [ExamPapers] ([ExamId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1110,7 +1034,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_ExamPapers_ExamSessionId_StudentId] ON [ExamPapers] ([ExamSessionId], [StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1119,7 +1042,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamPapers_StudentId] ON [ExamPapers] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1128,7 +1050,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Exams_CourseId] ON [Exams] ([CourseId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1137,7 +1058,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Exams_ExamSessionId] ON [Exams] ([ExamSessionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1146,7 +1066,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Exams_PublishedAt] ON [Exams] ([PublishedAt]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1155,7 +1074,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamSection_ExamId_DisplayOrder] ON [ExamSection] ([ExamId], [DisplayOrder]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1164,7 +1082,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_ExamSectionQuestion_ExamSectionId_QuestionId] ON [ExamSectionQuestion] ([ExamSectionId], [QuestionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1173,7 +1090,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamSectionQuestion_QuestionId] ON [ExamSectionQuestion] ([QuestionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1182,7 +1098,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamSelectionRule_ExamSectionId] ON [ExamSelectionRule] ([ExamSectionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1191,7 +1106,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamSessions_CourseId_StartsAt] ON [ExamSessions] ([CourseId], [StartsAt]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1200,7 +1114,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamSessions_RoomId_StartsAt] ON [ExamSessions] ([RoomId], [StartsAt]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1209,7 +1122,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ExamSessions_StartsAt] ON [ExamSessions] ([StartsAt]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1218,7 +1130,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Faculties_Name] ON [Faculties] ([Name]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1227,7 +1138,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_GradingSubmissions_CourseId_RecordedAt_SubmittedAt] ON [GradingSubmissions] ([CourseId], [RecordedAt], [SubmittedAt]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1236,7 +1146,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_GradingSubmissions_ExamSessionId] ON [GradingSubmissions] ([ExamSessionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1245,7 +1154,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_GradingSubmissions_StudentId] ON [GradingSubmissions] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1254,7 +1162,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IncidentReports_ExamSessionId_OccurredAt] ON [IncidentReports] ([ExamSessionId], [OccurredAt]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1263,7 +1170,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IncidentReports_ReportedById] ON [IncidentReports] ([ReportedById]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1272,7 +1178,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IncidentReports_StudentId] ON [IncidentReports] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1281,7 +1186,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IntegrityCases_DecidedById] ON [IntegrityCases] ([DecidedById]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1290,7 +1194,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_IntegrityCases_ExamSessionId_StudentId] ON [IntegrityCases] ([ExamSessionId], [StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1299,7 +1202,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IntegrityCases_StudentId] ON [IntegrityCases] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1308,7 +1210,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IntegrityEvents_AttemptId_Timestamp] ON [IntegrityEvents] ([AttemptId], [Timestamp]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1317,7 +1218,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IntegrityEvents_ExamSessionId_Timestamp] ON [IntegrityEvents] ([ExamSessionId], [Timestamp]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1326,7 +1226,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IntegrityEvents_Reviewed] ON [IntegrityEvents] ([Reviewed]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1335,7 +1234,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IntegrityEvents_ReviewedById] ON [IntegrityEvents] ([ReviewedById]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1344,7 +1242,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_IntegrityEvents_StudentId] ON [IntegrityEvents] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1353,7 +1250,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_QuestionAcceptedAnswer_QuestionId] ON [QuestionAcceptedAnswer] ([QuestionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1362,7 +1258,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_QuestionGrade_GradingSubmissionId_PaperQuestionId] ON [QuestionGrade] ([GradingSubmissionId], [PaperQuestionId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1371,7 +1266,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_QuestionGrade_Score] ON [QuestionGrade] ([Score]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1380,7 +1274,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_QuestionOption_QuestionId_DisplayOrder] ON [QuestionOption] ([QuestionId], [DisplayOrder]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1389,7 +1282,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_QuestionRubricCriterion_QuestionId_DisplayOrder] ON [QuestionRubricCriterion] ([QuestionId], [DisplayOrder]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1398,7 +1290,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Questions_CourseId_Status_Topic_Difficulty] ON [Questions] ([CourseId], [Status], [Topic], [Difficulty]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1407,7 +1298,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Questions_CreatedById] ON [Questions] ([CreatedById]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1416,7 +1306,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Questions_Status] ON [Questions] ([Status]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1425,7 +1314,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ResultEntries_ExamSessionId_StudentId] ON [ResultEntries] ([ExamSessionId], [StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1434,7 +1322,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_ResultEntries_Hash] ON [ResultEntries] ([Hash]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1443,7 +1330,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_ResultEntries_PreviousHash] ON [ResultEntries] ([PreviousHash]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1452,7 +1338,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_ResultEntries_StudentId] ON [ResultEntries] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1461,7 +1346,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Rooms_Name] ON [Rooms] ([Name]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1470,7 +1354,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_SessionInvigilator_InvigilatorId] ON [SessionInvigilator] ([InvigilatorId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1479,7 +1362,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_TranscriptLine_ResultEntryId] ON [TranscriptLine] ([ResultEntryId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1488,7 +1370,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE INDEX [IX_Transcripts_StudentId] ON [Transcripts] ([StudentId]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1497,7 +1378,6 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE INDEX [IX_Transcripts_VerificationCode] ON [Transcripts] ([VerificationCode]);
 END;
-GO
 
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
@@ -1505,9 +1385,69 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261130161949_InitialCreate', N'8.0.34');
+    VALUES (N'20261130161949_InitialCreate', N'10.0.15');
 END;
+
+COMMIT;
 GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130201220_AuditChainAndAddress'
+)
+BEGIN
+    ALTER TABLE [AuditEntries] ADD [ChainPosition] bigint NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130201220_AuditChainAndAddress'
+)
+BEGIN
+    ALTER TABLE [AuditEntries] ADD [Hash] nvarchar(64) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130201220_AuditChainAndAddress'
+)
+BEGIN
+    ALTER TABLE [AuditEntries] ADD [IpAddress] nvarchar(45) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130201220_AuditChainAndAddress'
+)
+BEGIN
+    ALTER TABLE [AuditEntries] ADD [PreviousHash] nvarchar(64) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130201220_AuditChainAndAddress'
+)
+BEGIN
+    ALTER TABLE [AuditEntries] ADD [RequestId] nvarchar(64) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130201220_AuditChainAndAddress'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_AuditEntries_ChainPosition] ON [AuditEntries] ([ChainPosition]) WHERE [ChainPosition] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130201220_AuditChainAndAddress'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130201220_AuditChainAndAddress', N'10.0.15');
+END;
 
 COMMIT;
 GO

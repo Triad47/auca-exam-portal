@@ -36,10 +36,13 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
             return Result.Failure("Enter the full name and email address.");
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var updated = await directory.UpdateProfileAsync(user.Id, request.FullName.Trim(), request.Email.Trim(), studentNumber, cancellationToken);
         if (!updated.Succeeded) { return updated; }
-        auditLog.Record("UserUpdated", "User", user.Id, $"{request.Email.Trim()}");
+        auditLog.Record("UserUpdated", "User", user.Id, Changes(
+            ("Name", user.FullName, request.FullName.Trim()), ("Email", user.Email, request.Email.Trim()), ("Student number", user.StudentNumber, studentNumber)));
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return updated;
     }
 
@@ -56,10 +59,12 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
             return Result.Failure("Roles can only change between staff roles. Create a separate account to move between staff and student.");
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var changed = await directory.ChangeRoleAsync(userId, role, cancellationToken);
         if (!changed.Succeeded) { return changed; }
         auditLog.Record("UserRoleChanged", "User", userId, $"{user.Email}: {user.Role} to {role}");
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return changed;
     }
 
@@ -71,10 +76,12 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
         if (user is null) { return Result<string>.Failure("This account no longer exists."); }
         var minimum = await db.PortalSettings.Select(s => (int?)s.MinimumPasswordLength).SingleOrDefaultAsync(cancellationToken) ?? 8;
         var password = TemporaryPassword(Math.Max(minimum, 12));
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var reset = await directory.SetPasswordAsync(userId, password, cancellationToken);
         if (!reset.Succeeded) { return Result<string>.Failure(reset.Error!); }
-        auditLog.Record("UserPasswordReset", "User", userId, user.Email);
+        auditLog.Record("UserPasswordReset", "User", userId, $"{user.Email}. Two step sign in was reset and a new password must be chosen at the next sign in");
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Result<string>.Success(password);
     }
 
@@ -84,11 +91,19 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
         if (currentUser.UserId == userId) { return Result.Failure("You cannot deactivate your own account."); }
         var user = await directory.GetDetailsAsync(userId, cancellationToken);
         if (user is null) { return Result.Failure("This account no longer exists."); }
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var changed = await directory.SetActiveAsync(userId, active, cancellationToken);
         if (!changed.Succeeded) { return changed; }
         auditLog.Record(active ? "UserReactivated" : "UserDeactivated", "User", userId, user.Email);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return changed;
+    }
+
+    private static string Changes(params (string Field, string? Before, string? After)[] fields)
+    {
+        var changed = fields.Where(f => f.Before != f.After).Select(f => $"{f.Field}: {f.Before ?? "none"} to {f.After ?? "none"}").ToList();
+        return changed.Count == 0 ? "No change" : string.Join("; ", changed);
     }
 
     // Letters that are easy to tell apart when read aloud or copied by hand, plus the classes Identity requires.
@@ -115,6 +130,7 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
 
     public async Task<Result<string>> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken)
     {
+        if (!currentUser.IsInRole(Roles.Administrator)) { return Result<string>.Failure("Only an administrator can create accounts."); }
         if (!Roles.All.Contains(request.Role))
         {
             return Result<string>.Failure("Choose one of the listed roles.");
@@ -131,6 +147,8 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
             return Result<string>.Failure("Only student accounts have a student number. Clear that field for staff.");
         }
 
+        // The account and its audit entry are saved together, so an account can never appear without a record of who made it.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var created = await directory.CreateAsync(
             new NewUser(request.FullName.Trim(), request.Email.Trim(), request.Role, studentNumber, request.Password),
             cancellationToken);
@@ -141,6 +159,7 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
 
         auditLog.Record("UserCreated", "User", created.Value, $"{request.Email.Trim()} as {request.Role}");
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return created;
     }
 }

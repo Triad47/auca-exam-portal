@@ -22,7 +22,7 @@ public sealed class AccountSafetyTests(PortalFactory factory) : IClassFixture<Po
     {
         using var scope = factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true, FullName = "Safety test" };
+        var user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true, FullName = "Grace Hopper" };
         Assert.True((await users.CreateAsync(user, PortalFactory.TestPassword)).Succeeded);
         Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
         if (change is not null) { await change(users, user); }

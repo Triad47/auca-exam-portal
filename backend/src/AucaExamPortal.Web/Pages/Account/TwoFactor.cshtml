@@ -1,0 +1,79 @@
+@page
+@model TwoFactorModel
+@{
+    ViewData["Title"] = "Two step sign in";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Two step sign in</h1>
+        <p class="home-date">A code from your phone as well as your password, so a stolen password alone cannot open your account.</p>
+    </div>
+</div>
+
+@if (Model.Required && !Model.Enabled)
+{
+    <p class="status-message" role="status">Your role reaches every exam and every mark, so it needs two step sign in. Set it up below to continue.</p>
+}
+
+@if (Model.RecoveryCodes.Count > 0)
+{
+    <section class="settings-row" aria-labelledby="codes-heading">
+        <div class="settings-row__intro">
+            <h2 id="codes-heading">Save your recovery codes</h2>
+            <p>If you lose your phone, each code signs you in once instead of the app. They are shown only now. Print them or write them down and keep them somewhere safe.</p>
+        </div>
+        <div class="settings-row__body">
+            <ul class="panel code" aria-label="Recovery codes">
+                @foreach (var code in Model.RecoveryCodes)
+                {
+                    <li>@code</li>
+                }
+            </ul>
+            <a href="/" class="btn btn-primary">Open home page</a>
+        </div>
+    </section>
+}
+else if (Model.Enabled)
+{
+    <section class="settings-row" aria-labelledby="status-heading">
+        <div class="settings-row__intro">
+            <h2 id="status-heading">Two step sign in is on</h2>
+            <p>Each sign in asks for the code your authenticator app shows. If you have used most of your recovery codes, make new ones; the old ones stop working.</p>
+        </div>
+        <div class="settings-row__body">
+            <form method="post" asp-page-handler="NewRecoveryCodes">
+                <button type="submit" class="btn btn-outline-primary">Make new recovery codes</button>
+            </form>
+        </div>
+    </section>
+}
+else
+{
+    <form method="post" asp-page-handler="Enable" novalidate class="settings-form">
+        <section class="settings-row" aria-labelledby="setup-heading">
+            <div class="settings-row__intro">
+                <h2 id="setup-heading">Set up your authenticator app</h2>
+                <p>Install an authenticator app on your phone, such as Microsoft Authenticator or Google Authenticator. Then add an account in the app by scanning this code, or by typing the key below it.</p>
+            </div>
+            <div class="settings-row__body">
+                <div class="panel">
+                    <img src="@Model.QrCodeDataUri" alt="Code to scan with your authenticator app" width="200" height="200" />
+                    <p class="hint">Key to type instead: <span class="code">@Model.SharedKey</span></p>
+
+                    <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+                    <div class="field">
+                        <label asp-for="Code">Code from the app</label>
+                        <input asp-for="Code" class="form-control field--short" autocomplete="one-time-code" inputmode="numeric" />
+                        <span asp-validation-for="Code" class="field-error"></span>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Turn on two step sign in</button>
+                </div>
+            </div>
+        </section>
+    </form>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

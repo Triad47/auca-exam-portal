@@ -22,7 +22,15 @@ CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-GB");
 CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-GB");
 
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+// The largest real request is a 1 MB logo. Without a cap, anyone could send 30 MB bodies (the default) that are read
+// into memory before any check, including to the sign in endpoint.
+const long maxRequestBytes = 2 * 1024 * 1024;
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = maxRequestBytes;
+});
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => options.MultipartBodyLengthLimit = maxRequestBytes);
 
 builder.Host.UseSerilog((context, logger) => logger.ReadFrom.Configuration(context.Configuration));
 
@@ -33,6 +41,7 @@ builder.Services.AddTransient<IClaimsTransformation, AdministratorRoles>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<ExpiredAttemptWorker>();
+builder.Services.AddHostedService<AuditSealWorker>();
 builder.Services.AddPortalRateLimits();
 builder.Services.AddSingleton<FailedSignInLimiter>();
 builder.Services.AddScoped<PortalSignIn>();
@@ -64,7 +73,20 @@ if (builder.Configuration["DataProtection:ApplicationName"] is { Length: > 0 } a
 }
 
 // Role changes, password resets and deactivation reach signed-in sessions within a minute.
-builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.FromMinutes(1);
+    // The refreshed sign in must remember that it used two step sign in, or staff would be asked to set it up again.
+    options.OnRefreshingPrincipal = context =>
+    {
+        if (context.CurrentPrincipal?.HasClaim("amr", "mfa") == true && context.NewPrincipal?.Identity is System.Security.Claims.ClaimsIdentity identity
+            && !identity.HasClaim("amr", "mfa"))
+        {
+            identity.AddClaim(new System.Security.Claims.Claim("amr", "mfa"));
+        }
+        return Task.CompletedTask;
+    };
+});
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -116,6 +138,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Invigilator", Roles.Invigilator);
     options.Conventions.AuthorizeFolder("/Student", Roles.Student);
     options.Conventions.AllowAnonymousToPage("/Account/Login");
+    options.Conventions.AllowAnonymousToPage("/Account/LoginWithCode");
     options.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
     options.Conventions.AllowAnonymousToPage("/Error");
     options.Conventions.AllowAnonymousToFolder("/Verify");
@@ -189,7 +212,7 @@ app.UseSerilogRequestLogging();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UsePasswordChangeGate();
+app.UseAccountGate();
 app.UseRateLimiter();
 app.MapRazorPages();
 app.MapControllers();

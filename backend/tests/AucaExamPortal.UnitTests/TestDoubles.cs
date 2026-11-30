@@ -13,6 +13,10 @@ public sealed class FakeCurrentUser(string? userId, string? userName = null) : I
 
     public string? UserName { get; set; } = userName;
 
+    public string? IpAddress { get; set; } = "192.0.2.10";
+
+    public string? RequestId { get; set; } = "test-request";
+
     public string? Role { get; set; }
 
     public bool IsInRole(string role) => Roles.Grants(Role, role);

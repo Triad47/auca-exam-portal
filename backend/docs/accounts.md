@@ -88,11 +88,20 @@ Each account has exactly one role. Administrators can also work as every staff r
 ## Passwords
 
 * At least **8 characters**, with a capital letter, a small letter, a number and a symbol. The administrator can raise the minimum length under **Settings**, then **Sign-in security**.
+* Not allowed: "AUCA" anywhere, your own name or student number, or a common word dressed up with a capital and numbers, such as *Password@2026* or *Welcome1!*.
 * **5 wrong attempts** for one account from one computer or network pause that account there for **10 minutes**. Someone on another network can still sign in, so nobody can keep a student out of an exam by typing wrong passwords.
 * **20 wrong attempts** from anywhere lock the account for **10 minutes**. A password reset by the administrator ends the lock at once.
 * **Changing your own password:** select your name at the top right, then **Account settings**.
 * **Forgotten password:** ask the administrator. They open you under **Users** and select **Reset password**, which shows them a temporary password once. After signing in with it, the portal opens **Account settings** and asks for a new password before anything else. New accounts work the same way.
 * **Someone leaves:** the administrator selects **Deactivate account** on their page. They are signed out within a minute and see *This account has been deactivated* if they try again. **Reactivate account** reverses it.
+
+## Two step sign in
+
+Administrators and exam officers sign in with a password and a 6 digit code from an authenticator app (such as Microsoft Authenticator or Google Authenticator). The first time they sign in, the portal opens **Two step sign in** and shows a code to scan. After that, every sign in asks for the code. Anyone else can turn it on from the account menu.
+
+When it is turned on, the portal shows 10 recovery codes once. Each signs in once instead of the app; keep them somewhere safe. Someone who lost both their phone and their codes asks another administrator to reset their password, which also resets two step sign in.
+
+In Development (the demo) it is off, so the demo accounts sign in with a password only. On a real server it is on; `SignIn__RequireTwoFactorForStaff=false` turns it off, which is not recommended.
 
 ## Keeping accounts safe
 

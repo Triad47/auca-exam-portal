@@ -11,5 +11,9 @@ public sealed class HttpCurrentUser(IHttpContextAccessor httpContextAccessor) : 
 
     public string? UserName => Principal?.Identity?.Name;
 
+    public string? IpAddress => httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
+    public string? RequestId => httpContextAccessor.HttpContext?.TraceIdentifier;
+
     public bool IsInRole(string role) => Principal?.IsInRole(role) ?? false;
 }

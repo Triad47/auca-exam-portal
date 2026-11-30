@@ -63,6 +63,8 @@ public sealed class IntegrityService(
     ScheduleService scheduling,
     TimeProvider clock)
 {
+    public const int MaxEventsPerAttempt = 500;
+
     public const int MaxTabSwitchLimit = 50;
 
     // The browser may only report what it can see. Network mismatches are detected by the server and warnings
@@ -188,6 +190,12 @@ public sealed class IntegrityService(
         if (attempt is null || attempt.ExamSessionId != request.ExamSessionId)
         {
             return Result<long>.Failure("This exam is not open on this device. Reload the exam page.");
+        }
+
+        // Enough for any real exam. Beyond it, a script could fill the database and the invigilator's screen.
+        if (await db.IntegrityEvents.CountAsync(e => e.AttemptId == attempt.AttemptId, cancellationToken) >= MaxEventsPerAttempt)
+        {
+            return Result<long>.Failure("This exam has reported the most events allowed. The invigilator has already been told.");
         }
 
         var integrityEvent = new IntegrityEvent(

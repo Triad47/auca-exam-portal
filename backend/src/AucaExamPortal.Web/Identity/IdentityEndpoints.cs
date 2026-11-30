@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Web.Api;
@@ -19,9 +20,12 @@ public static class IdentityEndpoints
             return Results.Ok(new { token = tokens.RequestToken });
         }).AllowAnonymous().WithName("IssueAntiforgeryToken");
         group.MapPost("/login", LoginAsync).AllowAnonymous().WithName("SignIn");
+        group.MapPost("/login/code", LoginWithCodeAsync).AllowAnonymous().WithName("SignInWithCode");
         group.MapGet("/session", SessionAsync).WithName("CurrentSession");
-        group.MapPost("/logout", async (SignInManager<TUser> signIn) =>
+        group.MapPost("/logout", async (SignInManager<TUser> signIn, AuditLog auditLog, HttpContext context) =>
         {
+            await auditLog.RecordAccountEventAsync("SignedOut", signIn.UserManager.GetUserId(context.User),
+                context.User.Identity?.Name ?? "unknown", null, context.RequestAborted);
             await signIn.SignOutAsync();
             return Results.NoContent();
         }).WithName("SignOut");
@@ -29,25 +33,36 @@ public static class IdentityEndpoints
 
     private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, PortalSignIn portalSignIn)
     {
-        var errors = new List<ValidationResult>();
-        if (!Validator.TryValidateObject(request, new ValidationContext(request), errors, validateAllProperties: true))
-        {
-            return Results.ValidationProblem(errors.SelectMany(e => e.MemberNames.Select(name => (name, e.ErrorMessage!)))
-                .GroupBy(e => e.name).ToDictionary(g => g.Key, g => g.Select(e => e.Item2).ToArray()));
-        }
-
-        var outcome = await portalSignIn.SignInAsync(request.Email, request.Password, context.Connection.RemoteIpAddress);
-        if (outcome.Succeeded)
-        {
-            return Results.NoContent();
-        }
-
-        return outcome.Limited
-            ? Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Sign in is paused.", detail: outcome.Error,
-                extensions: new Dictionary<string, object?> { ["code"] = "auth.limited" })
-            : Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sign in was not accepted.", detail: outcome.Error,
-                extensions: new Dictionary<string, object?> { ["code"] = "auth.sign_in_failed" });
+        if (Invalid(request) is { } invalid) { return invalid; }
+        return ToResult(await portalSignIn.SignInAsync(request.Email, request.Password, context.Connection.RemoteIpAddress, context.RequestAborted));
     }
+
+    private static async Task<IResult> LoginWithCodeAsync(CodeRequest request, HttpContext context, PortalSignIn portalSignIn)
+    {
+        if (Invalid(request) is { } invalid) { return invalid; }
+        return ToResult(await portalSignIn.SignInWithCodeAsync(request.Code, context.Connection.RemoteIpAddress, context.RequestAborted));
+    }
+
+    private static IResult? Invalid(object request)
+    {
+        var errors = new List<ValidationResult>();
+        return Validator.TryValidateObject(request, new ValidationContext(request), errors, validateAllProperties: true)
+            ? null
+            : Results.ValidationProblem(errors.SelectMany(e => e.MemberNames.Select(name => (name, e.ErrorMessage!)))
+                .GroupBy(e => e.name).ToDictionary(g => g.Key, g => g.Select(e => e.Item2).ToArray()));
+    }
+
+    private static IResult ToResult(SignInOutcome outcome) => outcome switch
+    {
+        { Succeeded: true } => Results.NoContent(),
+        { RequiresCode: true } => Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Enter your code.",
+            detail: "Open your authenticator app and type the 6 digit code it shows.",
+            extensions: new Dictionary<string, object?> { ["code"] = "auth.code_required" }),
+        { Limited: true } => Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Sign in is paused.", detail: outcome.Error,
+            extensions: new Dictionary<string, object?> { ["code"] = "auth.limited" }),
+        _ => Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sign in was not accepted.", detail: outcome.Error,
+            extensions: new Dictionary<string, object?> { ["code"] = "auth.sign_in_failed" }),
+    };
 
     private static async Task<IResult> SessionAsync(
         ICurrentUser currentUser, IUserDirectory users, HttpContext context, CancellationToken cancellationToken)
@@ -57,7 +72,8 @@ public static class IdentityEndpoints
             ? Results.Ok(new
             {
                 account.Id, account.FullName, account.Email, roles = Roles.All.Where(currentUser.IsInRole).ToArray(),
-                mustChangePassword = context.User.HasClaim(c => c.Type == AccountClaims.MustChangePassword),
+                mustChangePassword = AccountGate.MustChangePassword(context),
+                twoFactorSetupRequired = AccountGate.MustSetUpTwoFactor(context),
             })
             : Results.Unauthorized();
     }
@@ -69,4 +85,8 @@ public static class IdentityEndpoints
         string Email,
         [property: Required(ErrorMessage = "Enter your password.")]
         [property: StringLength(4096, ErrorMessage = "Keep your password to 4096 characters or fewer.")] string Password);
+
+    public sealed record CodeRequest(
+        [property: Required(ErrorMessage = "Enter the code from your authenticator app.")]
+        [property: StringLength(20, ErrorMessage = "Enter the 6 digit code, or a recovery code.")] string Code);
 }

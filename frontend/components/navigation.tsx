@@ -4,8 +4,8 @@ import type { Session } from "../lib/contracts";
 
 type NavLink = [string, string, string];
 const sections: [string, string, NavLink[]][] = [
-  ["Administrator", "Administration", [["Users", "/Admin/Users", "users"], ["Courses", "/portal/admin/courses", "book"], ["Faculties", "/Admin/Academic", "building"], ["Audit log", "/Admin/AuditLog", "log"], ["Settings", "/Admin/Settings", "sliders"]]],
-  ["ExamOfficer", "Exam office", [["Exam sessions", "/ExamOfficer", "calendar"], ["Appeals", "/ExamOfficer/Appeals", "message"], ["Integrity reports", "/ExamOfficer/Reports", "eye"], ["Rooms", "/ExamOfficer/Rooms", "door"], ["Extra time", "/ExamOfficer/Accommodations", "clock"], ["Record check", "/ExamOfficer/Integrity", "shield"]]],
+  ["Administrator", "Administration", [["Users", "/Admin/Users", "users"], ["Courses", "/portal/admin/courses", "book"], ["Faculties", "/Admin/Academic", "building"], ["Settings", "/Admin/Settings", "sliders"]]],
+  ["ExamOfficer", "Exam office", [["Exam sessions", "/ExamOfficer", "calendar"], ["Appeals", "/ExamOfficer/Appeals", "message"], ["Integrity reports", "/ExamOfficer/Reports", "eye"], ["Rooms", "/ExamOfficer/Rooms", "door"], ["Extra time", "/ExamOfficer/Accommodations", "clock"], ["Record check", "/ExamOfficer/Integrity", "shield"], ["Audit log", "/ExamOfficer/AuditLog", "log"]]],
   ["Lecturer", "Teaching", [["My courses", "/Lecturer", "book"], ["Exam builder", "/Lecturer/Exams", "layers"], ["Grading", "/Lecturer/Grading", "check"], ["Results", "/Lecturer/Results", "chart"], ["Appeals", "/Lecturer/Appeals", "message"]]],
   ["Moderator", "Moderation", [["Questions to review", "/Moderator", "eye"]]],
   ["Invigilator", "Invigilation", [["Live sessions", "/Invigilator", "monitor"]]],

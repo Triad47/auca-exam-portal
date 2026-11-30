@@ -43,6 +43,8 @@ public sealed class AppealService(
     Notifier notifier,
     TimeProvider clock)
 {
+    public const int MaxAppealsPerExam = 2;
+
     public async Task<Result> SubmitAsync(int examSessionId, string reason, CancellationToken cancellationToken)
     {
         var studentId = currentUser.UserId
@@ -70,6 +72,13 @@ public sealed class AppealService(
                 a => a.ExamSessionId == examSessionId && a.StudentId == studentId && a.Status == AppealStatus.Open, cancellationToken))
         {
             return Result.Failure("You already have an open appeal for this exam. Wait for the decision before appealing again.");
+        }
+
+        // A decided appeal can be followed by one more, for example with new evidence. After that the exam office
+        // has answered twice, and more appeals would only add to the lecturers' workload.
+        if (await db.Appeals.CountAsync(a => a.ExamSessionId == examSessionId && a.StudentId == studentId, cancellationToken) >= MaxAppealsPerExam)
+        {
+            return Result.Failure($"You have already appealed this exam {MaxAppealsPerExam} times. Contact the exam office in person if you still disagree with the result.");
         }
 
         db.Appeals.Add(new Appeal(examSessionId, studentId, reason, clock.GetUtcNow()));
@@ -200,7 +209,8 @@ public sealed class AppealService(
 
         var appeal = await db.Appeals.SingleAsync(a => a.Id == request.AppealId, cancellationToken);
         appeal.Decide(request.Upheld, request.Response, deciderId, clock.GetUtcNow());
-        auditLog.Record(request.Upheld ? "AppealUpheld" : "AppealRejected", nameof(Appeal), appeal.Id.ToString());
+        auditLog.Record(request.Upheld ? "AppealUpheld" : "AppealRejected", nameof(Appeal), appeal.Id.ToString(),
+            request.Upheld ? $"Mark corrected to {request.NewScore!.Value:0.##} of {details.MaxScore:0.##}" : "Original mark stands");
 
         var student = (await userDirectory.GetByIdsAsync([appeal.StudentId], cancellationToken))[appeal.StudentId];
         if (await db.PortalSettings.Select(s => (bool?)s.EmailOnAppealDecided).SingleOrDefaultAsync(cancellationToken) ?? true)

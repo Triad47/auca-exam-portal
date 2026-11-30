@@ -47,6 +47,24 @@ Every finding below was addressed in the commit after `bc57796`. The findings ar
 
 After the fixes: `dotnet build` has 0 warnings, all 295 backend tests pass (30 API, 265 unit), and the frontend typecheck and production build pass.
 
+## Audit trail and roles (follow up)
+
+A second review asked whether every action can be traced. It found the audit log recorded 40 kinds of data change, but missed sign ins, network addresses, some old values and protection against edits in the database. All of it was fixed in the commit after `b71ebcb`:
+
+| Gap | Fix |
+| --- | --- |
+| Sign ins not recorded | Successful and failed sign ins, sign outs, password changes and two step sign in being turned on are audit entries |
+| No network address | Every entry stores the address and the request id that matches the server log. The audit log page shows and searches the address |
+| Missing old values | Essay marks (old and new), user edits (each changed field), appeal decisions (the corrected mark), total extra time |
+| Audit log could be edited in the database | A background job seals each new entry into a hash chain within seconds. Record check verifies it and reports a changed, deleted or unsealed entry. Tests change, delete and unseal entries and see each one reported |
+| Account changes saved apart from their entry | Creating, editing, role changes, password resets and deactivation are saved in one transaction with their entry |
+| Looking was not recorded | Opening a student's record, a student's answers or a conduct report adds an entry |
+| Only administrators could read the log | The page moved to the exam office (administrators keep it), so someone other than an administrator reviews administrators |
+
+Roles were already well enforced: page rules per role, ownership checks again in the services, no self approval, no self role change, changes reach open sessions within a minute. One gap was found and fixed: creating an account did not check the administrator role inside the service (the page did).
+
+A password reset now also resets two step sign in, so an administrator can help someone who lost their phone. The reset, and the new password the person must then choose, are both in the audit log.
+
 ## Findings
 
 ### H1. Behind Next.js the backend cannot tell visitors apart, and a visitor can claim any address

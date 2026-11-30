@@ -301,5 +301,29 @@ public sealed class IntegrityServiceTests : IDisposable
         return (await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None)).Value;
     }
 
+    [Fact]
+    public async Task RecordEventAsync_AttemptAtTheFlagCap_IsRefusedWithoutSaving()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        _world.SignInAs(_world.Alice);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+        for (var i = 0; i < IntegrityService.MaxEventsPerAttempt; i++)
+        {
+            _world.Database.Context.IntegrityEvents.Add(new IntegrityEvent(
+                session.Id, _world.Alice.Id, started.Value.AttemptId, IntegrityEventType.TabSwitched, _world.Clock.Now, "Switched tab"));
+        }
+        await _world.Database.Context.SaveChangesAsync();
+
+        var recorded = await _world.Integrity().RecordEventAsync(
+            new RecordIntegrityEventRequest(session.Id, started.Value.AttemptId, started.Value.SessionToken,
+                IntegrityEventType.TabSwitched, "Switched tab again"),
+            CancellationToken.None);
+
+        Assert.False(recorded.Succeeded);
+        Assert.Equal(IntegrityService.MaxEventsPerAttempt, await _world.Database.Context.IntegrityEvents.CountAsync());
+    }
+
     public void Dispose() => _world.Dispose();
 }

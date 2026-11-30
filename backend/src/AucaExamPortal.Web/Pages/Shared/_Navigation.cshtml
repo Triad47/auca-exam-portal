@@ -13,7 +13,6 @@
             ("Users", "/Admin/Users/Index", "users", Starts("/Admin/Users")),
             ("Courses", "/Admin/Courses/Index", "book", Starts("/Admin/Courses")),
             ("Faculties", "/Admin/Academic/Index", "building", Starts("/Admin/Academic")),
-            ("Audit log", "/Admin/AuditLog", "log", Starts("/Admin/AuditLog")),
             ("Settings", "/Admin/Settings", "sliders", Starts("/Admin/Settings")),
         ]));
     }
@@ -27,6 +26,7 @@
             ("Rooms", "/ExamOfficer/Rooms", "door", Starts("/ExamOfficer/Rooms")),
             ("Extra time", "/ExamOfficer/Accommodations", "clock", Starts("/ExamOfficer/Accommodations")),
             ("Record check", "/ExamOfficer/Integrity", "shield", Starts("/ExamOfficer/Integrity")),
+            ("Audit log", "/ExamOfficer/AuditLog", "log", Starts("/ExamOfficer/AuditLog")),
         ]));
     }
     if (User.IsInRole(Roles.Lecturer))

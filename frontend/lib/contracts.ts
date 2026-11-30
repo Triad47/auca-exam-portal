@@ -1,4 +1,4 @@
-export type Session = { id: string; fullName: string; email: string; roles: string[]; mustChangePassword: boolean };
+export type Session = { id: string; fullName: string; email: string; roles: string[]; mustChangePassword: boolean; twoFactorSetupRequired: boolean };
 export type Branding = {
   institutionName: string;
   shortName: string;

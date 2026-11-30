@@ -1,3 +1,4 @@
+using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Attempts;
@@ -28,7 +29,7 @@ public sealed record StudentRecordDto(
 
 // One page with everything the exam office needs about a student: courses, every exam with attendance, mark,
 // recorded conduct and appeals. Read only.
-public sealed class StudentRecordService(IAppDbContext db, ICurrentUser currentUser, IUserDirectory users, TimeProvider clock)
+public sealed class StudentRecordService(IAppDbContext db, ICurrentUser currentUser, IUserDirectory users, TimeProvider clock, AuditLog auditLog)
 {
     public async Task<StudentRecordDto?> GetAsync(string studentId, CancellationToken cancellationToken)
     {
@@ -80,6 +81,8 @@ public sealed class StudentRecordService(IAppDbContext db, ICurrentUser currentU
                 appeals.TryGetValue(s.Id, out var ap) ? ap : null);
         }).ToList();
 
+        // Personal records are recorded when opened, so it is clear later who looked at a student and when.
+        await auditLog.RecordViewAsync("StudentRecordViewed", "User", studentId, student.FullName, cancellationToken);
         return new StudentRecordDto(student, extra?.ExtraTimePercent ?? 0, extra?.Note, courses, rows);
     }
 }
