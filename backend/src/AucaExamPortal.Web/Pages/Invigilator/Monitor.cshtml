@@ -40,14 +40,25 @@ else if (Model.Overview is not null)
             </div>
         </div>
 
-        <p class="hint">
-            Session @KigaliTime.FormatTime(Model.Overview.StartsAt) to @KigaliTime.FormatTime(Model.Overview.EndsAt)
-            (@Model.Overview.DurationMinutes minutes).
-            Students with extra time may finish later.
-        </p>
+        @if (Model.Overview.HasEnded)
+        {
+            <p class="status-message" role="status">
+                This session ended on @KigaliTime.FormatDate(Model.Overview.EndsAt) at @KigaliTime.FormatTime(Model.Overview.EndsAt). Nobody is writing it now. The list below is the final record: who submitted, who did not sit, and every flag.
+            </p>
+        }
+        else
+        {
+            <p class="hint">
+                Session @KigaliTime.FormatTime(Model.Overview.StartsAt) to @KigaliTime.FormatTime(Model.Overview.EndsAt)
+                (@Model.Overview.DurationMinutes minutes).
+                Students with extra time may finish later.
+            </p>
+        }
 
         <div id="monitor-announcement-banner" class="alert alert-warning d-none" role="status" aria-live="polite"></div>
 
+        @if (!Model.Overview.HasEnded)
+        {
         <section aria-labelledby="announce-heading">
             <h2 id="announce-heading">Send announcement</h2>
             <div class="monitor-announce">
@@ -60,6 +71,7 @@ else if (Model.Overview is not null)
                 </div>
             </div>
         </section>
+        }
 
 <partial name="_FormErrors" />
         <p id="monitor-error" class="form-error" role="alert" hidden></p>
@@ -109,7 +121,7 @@ else if (Model.Overview is not null)
                                     </td>
                                     <td data-label="Status">
                                         <span class="status-pill @StatusPill(student.Status)">
-                                            @StatusLabel(student.Status, student.IsActive)
+                                            @StatusLabel(student.Status, student.IsActive, Model.Overview.HasEnded)
                                         </span>
                                     </td>
                                     <td data-label="Time left" class="monitor-timer" data-ends-at="@(student.IsActive ? student.EndsAt?.ToString("O") : null)">
@@ -123,7 +135,7 @@ else if (Model.Overview is not null)
                                         }
                                         else
                                         {
-                                            <span class="text-muted">Not started</span>
+                                            <span class="text-muted">@(Model.Overview.HasEnded ? "Did not sit" : "Not started")</span>
                                         }
                                     </td>
                                     <td data-label="Flags">
@@ -254,12 +266,12 @@ else if (Model.Overview is not null)
         _ => "status-pill--pending",
     };
 
-    static string StatusLabel(AttemptStatus? status, bool isActive) => status switch
+    static string StatusLabel(AttemptStatus? status, bool isActive, bool sessionEnded) => status switch
     {
         AttemptStatus.InProgress when isActive => "In progress",
         AttemptStatus.InProgress => "Time expired",
         AttemptStatus.Submitted => "Submitted",
-        _ => "Not started",
+        _ => sessionEnded ? "Did not sit" : "Not started",
     };
 
     static string FormatRemaining(long seconds)

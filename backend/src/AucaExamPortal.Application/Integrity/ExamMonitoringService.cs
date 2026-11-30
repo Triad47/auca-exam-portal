@@ -19,7 +19,8 @@ public sealed record SessionMonitoringOverviewDto(
     int DurationMinutes,
     string RoomName,
     IReadOnlyList<StudentMonitoringDto> Students,
-    IReadOnlyList<MonitoringFlagDto> RecentFlags);
+    IReadOnlyList<MonitoringFlagDto> RecentFlags,
+    bool HasEnded = false);
 
 public sealed record MonitoringFlagDto(
     long Id,
@@ -149,7 +150,9 @@ public sealed class ExamMonitoringService(
             session.DurationMinutes,
             session.RoomName,
             rows,
-            recentFlags));
+            recentFlags,
+            // Over once the scheduled end has passed and nobody is still writing, for example with extra time.
+            HasEnded: clock.GetUtcNow() >= session.EndsAt && !rows.Any(r => r.IsActive)));
     }
 
     public async Task<Result> WarnStudentAsync(
@@ -258,6 +261,14 @@ public sealed class ExamMonitoringService(
         if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Trim().Length > MaxMessageLength)
         {
             return Result.Failure($"Enter an announcement of {MaxMessageLength} characters or fewer.");
+        }
+
+        var session = await scheduling.GetSessionAsync(request.ExamSessionId, cancellationToken);
+        var stillWriting = (await attempts.ListForSessionAsync(request.ExamSessionId, cancellationToken))
+            .Any(a => a.Status == Domain.Attempts.AttemptStatus.InProgress);
+        if (session is not null && clock.GetUtcNow() >= session.EndsAt && !stillWriting)
+        {
+            return Result.Failure("This session has ended and nobody is still writing, so there is no one to send an announcement to.");
         }
 
         auditLog.Record("SessionAnnouncement", "ExamSession", request.ExamSessionId.ToString(), request.Message.Trim());

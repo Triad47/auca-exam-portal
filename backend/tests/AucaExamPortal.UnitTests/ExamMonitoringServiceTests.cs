@@ -29,6 +29,44 @@ public sealed class ExamMonitoringServiceTests : IDisposable
         Assert.Contains("cannot pass 240", third.Error);
     }
 
+    [Fact]
+    public async Task GetMonitoringOverview_AfterTheSessionEnded_SaysItIsOverAndRefusesAnnouncements()
+    {
+        var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.SignInAs(_world.InvigilatorOne);
+        var service = _world.ExamMonitoring();
+
+        _world.Clock.Now = session.StartsAt.AddMinutes(30);
+        Assert.False((await service.GetMonitoringOverviewAsync(session.Id, CancellationToken.None)).Value.HasEnded);
+
+        _world.Clock.Now = session.StartsAt.AddMinutes(61);
+        var overview = await service.GetMonitoringOverviewAsync(session.Id, CancellationToken.None);
+        Assert.True(overview.Value.HasEnded);
+        var announcement = await service.BroadcastAnnouncementAsync(
+            new BroadcastAnnouncementRequest(session.Id, "Anyone still here?"), CancellationToken.None);
+        Assert.False(announcement.Succeeded);
+        Assert.Contains("has ended", announcement.Error);
+    }
+
+    [Fact]
+    public async Task GetMonitoringOverview_AfterTheEndWithAStudentOnExtraTime_IsStillLive()
+    {
+        var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.Clock.Now = session.StartsAt.AddMinutes(5);
+        _world.SignInAs(_world.Alice);
+        var start = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, null, CancellationToken.None);
+        _world.SignInAs(_world.InvigilatorOne);
+        var service = _world.ExamMonitoring();
+        await service.ExtendStudentTimeAsync(new ExtendStudentTimeRequest(session.Id, start.Value.AttemptId, 30, "Power cut"), CancellationToken.None);
+
+        _world.Clock.Now = session.StartsAt.AddMinutes(70);
+        var overview = await service.GetMonitoringOverviewAsync(session.Id, CancellationToken.None);
+
+        Assert.False(overview.Value.HasEnded);
+    }
+
     public void Dispose() => _world.Dispose();
 
     [Fact]

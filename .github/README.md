@@ -4,7 +4,7 @@ A secure online examination, grading and results platform for the **Adventist Un
 
 The first Next.js slice covers sign in and administrative course listing and creation. Read [the migration guide](../backend/docs/next-migration.md) for setup, implemented endpoints, verification and the remaining sequence. The exam room continues to use its existing implementation during this stage.
 
-Lecturers build exams from a shared question bank, students sit them online under monitored conditions, objective answers are graded automatically, and results are published with a tamper evident hash chain that anyone can verify.
+Lecturers build exams from a shared question bank, students sit them online under monitored conditions, objective answers are graded automatically, and results are published with a tamper evident hash chain that anyone can verify. Every staff action, sign in and look at a student's data is kept in a sealed audit log.
 
 This is a class project. The scope is split into a **core** we commit to delivering and **stretch goals** we add only if time allows.
 
@@ -58,8 +58,9 @@ The exam officer sets each session's **integrity level** on the session page, un
 The administrator chooses the default level and the campus network range under Settings; they apply to every session the exam office has not configured itself. The settings lock once the session starts and every change is recorded in the audit log. Integrity signals are flagged for **human review** on the invigilator's live monitor, where each flag can be marked as reviewed with a note. The system never punishes a student automatically.
 
 ### Taking an Exam
-* Server controlled timer, autosave every few seconds, recovery after a lost connection
-* Single active session per student, flag for review
+* Server controlled timer: the deadline is kept by the server, so a browser clock or a reload gives no extra time
+* Each answer saves as it changes (typing saves 0.8 seconds after the student stops). Without a connection the page keeps retrying, and answers typed meanwhile survive a reload: they are put back and saved, and the page returns to the question the student was on
+* Single active session per student: opening the exam on a second device ends the first
 * Submission receipt with a reference code
 
 ### Live Monitoring
@@ -72,23 +73,32 @@ The administrator chooses the default level and the campus network range under S
 * Manual essay grading against a rubric
 * Append only results chained by hash, with a record check page that finds any mark changed or deleted outside the portal
 * Results published by the exam officer once grading is finished. Students without a mark (absent, or still being graded) are listed with the reason and see their mark as soon as it is recorded
-* Student appeals, decided by the exam officer, with corrected marks added to the chain
+* Student appeals, decided by the exam officer, with corrected marks added to the chain (at most two appeals per student per exam)
 * Integrity reports per exam: every flag, review note, incident report and attendance mark per student, with the exam office's recorded decision (no action, warning, or referral). Decisions never change marks
 * PDF transcripts with a QR code and a public page that says whether a transcript is genuine, out of date or tampered with
 * Email notifications sent in the background from an outbox
+
+### Security and accountability
+* **Two step sign in** with an authenticator app, required for administrators and the exam office outside Development, with one time recovery codes
+* **Sealed audit log:** every change (with old and new values), sign in, failed sign in, sign out, password change, and every time staff open a student's record, answers or conduct report, with the network address. A background job seals each entry into a hash chain within seconds, and **Record check** finds any entry changed or deleted in the database. The exam office reads it, so administrators are reviewed by someone else
+* **Passwords:** a password set by an administrator must be changed at the next sign in. Passwords containing "AUCA", the person's name or number, or a common word such as *Password@2026* are refused
+* **Sign in limits:** 5 wrong passwords pause one account on one network for 10 minutes, 50 failures pause a network for 15 minutes (2,000 on the campus network, where every student shares an address), and 20 lock the account. Bursts of failures raise an alert in the log and the audit log. An unknown email takes as long to answer as a real one
+* **Limits on scripts:** per person limits on answer saves, transcript downloads and search; caps on flags per attempt and total extra time; requests over 2 MB refused
+* Strict Content Security Policy, anti forgery tokens on every form and API call, role checks on every page and again in every service
 
 ## Tech Stack
 
 | Layer | Technology |
 | --- | --- |
-| Web | ASP.NET Core 10, Razor Pages during migration, Next.js with TypeScript, Bootstrap 5 |
+| Web | ASP.NET Core 10 (Razor Pages during migration, and a Web API), Bootstrap 5 |
+| Frontend | Next.js 16, React 19, TypeScript, Node.js 24 |
 | Data | SQL Server (LocalDB in development), Entity Framework Core 10 |
-| Auth | ASP.NET Core Identity (cookie authentication and roles) |
+| Auth | ASP.NET Core Identity (cookie authentication, roles, authenticator app codes) |
 | Realtime | SignalR |
-| Background work | .NET hosted services (`BackgroundService`) for the email outbox |
+| Background work | .NET hosted services (`BackgroundService`): submitting exams when time is up, sending emails, sealing the audit log |
 | PDF and QR | QuestPDF, QRCoder |
 | Logging | Serilog |
-| Testing | xUnit, SQLite in memory |
+| Testing | xUnit, SQLite in memory, API tests through the real ASP.NET Core pipeline |
 | Deployment | Docker, behind a reverse proxy |
 
 ## Architecture
@@ -110,7 +120,7 @@ Inside each project, code is grouped by feature (`Academic`, `QuestionBank`, `Ex
 | Role | Main pages |
 | --- | --- |
 | Administrator | Users (search, edit, role changes, password resets, deactivation), courses, academic structure, portal settings (logo, institution name, academic term, integrity defaults, appeal deadline, result emails, password length, announcement banner), audit log. Also works as every staff role |
-| Exam Officer | Exam sessions, rooms, extra time, results publishing, appeals, results record check |
+| Exam Officer | Exam sessions, rooms, extra time, results publishing, appeals, integrity reports, record check, audit log |
 | Lecturer | Question bank, exam builder, grading queue, results, appeals |
 | Moderator | Question approval |
 | Invigilator | Live monitor, incident reports, attendance |
@@ -144,7 +154,7 @@ auca-exam-portal/
     lib/                               Browser API client and contracts
     public/                            Frontend public assets
   .github/                             This README, CONTRIBUTING.md and CI
-  .vscode/                             F5 and build tasks for VS Code
+  .vscode/                             F5 for the backend, the frontend or both, and build tasks
 ```
 
 Read [backend setup](../backend/README.md) and [frontend setup](../frontend/README.md) to run each process. The solution and shared build settings live in `backend`. The frontend never connects directly to SQL Server. Existing Razor screens remain in the backend host until their replacements are ready.
@@ -156,6 +166,7 @@ These steps run the portal on your own computer. They are written for Windows an
 ### What you need
 
 * [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Use an editor or Visual Studio version that supports this SDK.
+* [Node.js 24](https://nodejs.org/) for the Next.js frontend.
 * [Git](https://git-scm.com/downloads)
 * SQL Server, in one of three ways (pick one):
   * **Option A, LocalDB (recommended):** it comes with Visual Studio 2022 (the "ASP.NET and web development" workload). Without Visual Studio, run the [SQL Server Express installer](https://www.microsoft.com/sql-server/sql-server-downloads), choose **Download Media**, then **LocalDB**, and run the downloaded `SqlLocalDB.msi`. Nothing to configure: the portal connects to `(localdb)\MSSQLLocalDB` by default.
@@ -164,7 +175,7 @@ These steps run the portal on your own computer. They are written for Windows an
 * [SQL Server Management Studio (SSMS)](https://learn.microsoft.com/sql/ssms/download-sql-server-management-studio-ssms) to look inside the database (optional).
 * An editor: Visual Studio 2022, VS Code or JetBrains Rider.
 
-Check .NET is installed with `dotnet --version`. It should print 10.0. Node.js 24 is also required when working on the Next.js client.
+Check both are installed with `dotnet --version` (it should print 10.0) and `node --version` (it should print v24).
 
 ### 1. Get the code
 
@@ -216,12 +227,29 @@ Or open `backend/AucaExamPortal.sln` in Visual Studio and press **F5**.
 
 1. Open the `auca-exam-portal` folder (**File**, then **Open Folder**).
 2. Install the recommended extensions when VS Code offers them (**C# Dev Kit** and **C#**). If it does not ask, open the Extensions view and search `@recommended`.
-3. Press **F5** (or **Run**, then **Start Debugging**) and choose **AUCA Exam Portal** if asked. VS Code builds the solution, starts the portal and opens https://localhost:5001 in your browser. Breakpoints work.
-4. Press **Shift+F5** to stop.
+3. In **Run and Debug**, choose what to start, then press **F5**:
+   * **Backend and frontend:** both, and the browser opens the Next.js sign in page at http://127.0.0.1:3000. Use this one normally. Run `npm ci` in the `frontend` folder once before the first time.
+   * **AUCA Exam Portal:** the backend only, at https://localhost:5001. Breakpoints work.
+   * **Frontend (Next.js):** the frontend only, when the backend is already running.
+
+   VS Code remembers your choice, so the next F5 starts the same thing.
+4. Press **Shift+F5** to stop. With **Backend and frontend** this stops both.
 
 Other tasks are under **Terminal**, then **Run Task**: **test** runs every test, and **watch** runs the portal and reloads it as you edit files.
 
 Open **https://localhost:5001** and sign in with one of the [default accounts](#default-accounts). In Development the database is filled on first start with demo accounts for every role, three courses, past and upcoming exams, essays to grade, published results and appeals, so every page has something to show. A **Practice test** is open straight away: sign in as a student and select **Open exam**. The full list of accounts is in [Accounts and sign-in](../backend/docs/accounts.md), and how to use each role is in the [user manual](../backend/docs/user-manual.md).
+
+### 5. Run the frontend (Next.js)
+
+With the backend running from step 4, open a second terminal:
+
+```powershell
+cd ..\frontend
+npm ci
+npm run dev
+```
+
+Open **http://127.0.0.1:3000** and sign in. The new Next.js screens (sign in, courses) appear there, and every other page is passed through from the backend, so the whole portal works from this one address. `npm run dev` expects the backend on `http://127.0.0.1:5002`; set `$env:PORTAL_API_ORIGIN` first if yours runs elsewhere. See the [frontend README](../frontend/README.md) for production builds.
 
 ### Trying a full exam
 
@@ -243,8 +271,11 @@ The demo data usually has a **Practice test** open (see [Accounts and sign-in](.
 | Errors about missing tables or columns after pulling new code | Your database is older than the code. Start clean: delete `auca_exam_portal` in SSMS, or run `dotnet tool restore` then `dotnet ef database drop --force -p src/AucaExamPortal.Infrastructure -s src/AucaExamPortal.Web`. Then run the app again. |
 | You had the portal running on PostgreSQL before | Nothing carries over. The portal creates a new SQL Server database with fresh demo data on its first start. |
 | `Filename too long` when cloning | Windows limits path length. Run `git config --global core.longpaths true`, or clone into a short folder such as `C:\dev`. |
-| `Failed to bind to address https://127.0.0.1:5001` or port 5000 already in use | Another program uses that port. Pick free ports: `dotnet run --project src/AucaExamPortal.Web --urls "https://localhost:5101;http://localhost:5100"` and open https://localhost:5101. |
-| The font looks different with no internet | The interface font loads from Google Fonts. Offline, the portal uses the system font and works normally. |
+| `Failed to bind to address` for port 5001 or 5002 | Another program uses that port, often another copy of the portal still running. Stop it, or pick free ports: `dotnet run --project src/AucaExamPortal.Web --urls "https://localhost:5101;http://localhost:5102"`, then start the frontend with `$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5102'`. |
+| `Set PORTAL_API_ORIGIN to the backend address before building` | `npm run build` needs to know where the backend is: `$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5002'`, then build again. `npm run dev` does not need it. |
+| Next.js pages load without styles or say the server could not be reached | The backend is not running, or not on port 5002. Start it first (step 4). |
+| `frontend/next-env.d.ts` shows as changed in Git | Next.js rewrites it when `npm run dev` runs. Undo it with `git checkout frontend/next-env.d.ts`. |
+| *Two step sign in* page after signing in as admin or exam officer | Only outside Development. Scan the code with an authenticator app, or run in Development, where it is off for the demo accounts. |
 | The browser warns the connection is not private | Run `dotnet dev-certs https --trust` and restart the browser. |
 | Visual Studio does not start the website | Right click `AucaExamPortal.Web` in Solution Explorer and choose **Set as Startup Project**. |
 
@@ -262,7 +293,11 @@ To go back to LocalDB, run `dotnet user-secrets remove "ConnectionStrings:Defaul
 | --- | --- |
 | `ConnectionStrings:Default` | SQL Server connection |
 | `Email:*` | SMTP settings. Leave `Email:Host` empty to write emails to the log |
-| `Bootstrap:*` | First administrator account outside Development |
+| `Bootstrap:*` | First administrator account outside Development. It must choose a new password at its first sign in |
+| `SignIn:RequireTwoFactorForStaff` | Two step sign in for administrators and the exam office. On by default, off in `appsettings.Development.json` for the demo |
+| `ReverseProxy:*` | Proxies whose forwarded headers are trusted, and the public host names used in redirects and transcript links |
+| `DataProtection:*` | Where sign in keys are stored so a restart does not sign everyone out |
+| `PORTAL_API_ORIGIN` (frontend) | The backend address Next.js sends requests to. `npm run dev` defaults to `http://127.0.0.1:5002`; builds require it |
 
 To deploy, see [docs/deployment.md](../backend/docs/deployment.md).
 
@@ -282,7 +317,7 @@ Good to know:
 * **You do not need it to run the portal.** The portal creates the same database by itself on first start. The script is for looking at the data or setting up a database separately.
 * **Exam times are fixed** at the moment the script was made, so the practice test in it has probably ended. When the portal starts and no practice test has run in the last day, it adds a new one that is open straight away. On the same day, schedule one as the exam officer instead.
 * **Demo data only.** It holds the demo passwords from [Accounts and sign-in](../backend/docs/accounts.md). Never load it onto a real server.
-* **Making a new copy** after the database changes: in SSMS, right click `auca_exam_portal`, select **Tasks**, **Generate Scripts**, choose all tables, then under **Advanced** set **Types of data to script** to **Schema and data**, and save over `database/auca_exam_portal.sql`.
+* **Making a new copy** after the database changes: in SSMS, right click `auca_exam_portal`, select **Tasks**, **Generate Scripts**, choose all tables, then under **Advanced** set **Types of data to script** to **Schema and data**, and save over `backend/database/auca_exam_portal.sql`.
 
 ## Default Accounts
 
@@ -303,7 +338,7 @@ A live demo of about 15 minutes that follows one exam from question to transcrip
 
 ### Before you present
 
-1. Start the portal (step 4 of [Getting Started](#4-run-the-app)) and open https://localhost:5001.
+1. Start the portal with **Backend and frontend** (step 4 of [Getting Started](#4-run-the-app)) and open http://127.0.0.1:3000, or https://localhost:5001 for the backend alone. Both show the whole portal.
 2. Open a **private window** next to it (Ctrl+Shift+N in Edge or Chrome). You need two windows to show the student and the invigilator at the same time.
 3. Sign in as a student and check the home page says **Practice test is open now**, then sign out.
 4. Zoom the browser to 125% (Ctrl and +) so the room can read it.
@@ -350,7 +385,7 @@ This is the centre of the demo. Put the two windows side by side.
 3. Student: answer two or three questions. Point at *Saved* in the top bar after each one.
 4. Student: switch to another tab and back, or try to paste text. The flag appears on the monitor under *Recent integrity flags*.
 5. Invigilator: select **Send warning** for that student. The message arrives in the student's top bar.
-6. Student: refresh the page (F5). The answers are still there.
+6. Student: refresh the page (F5). The answers are still there, and the page returns to the question they were on.
 7. Student: select **Review and submit**, then **Submit exam**. Show the receipt and its reference code. The monitor shows *Submitted*.
 8. Sign out of both windows.
 
@@ -374,11 +409,11 @@ Sign in as `officer@auca.ac.rw` / `Officer@123`.
 1. Open **Integrity reports**, then the Practice test. Find the student from act 3: their flags, the invigilator's note and attendance. Choose **Warning given**, write a reason and select **Save decision**.
 2. Open a past session's **Results**. Show why some students have no mark yet, then select **Publish N results** if the button is there.
 3. Open **Appeals**, open one, uphold it with a corrected mark and select **Send decision**.
-4. Open **Record check**. It confirms the results record is intact.
+4. Open **Record check**. It confirms the results record and the audit log are both intact.
 5. Type a student's name, for example `Aline`, in the search box at the top.
 6. Sign out.
 
-> Marks are never edited or deleted. A corrected mark is a new entry with its reason, and the old one stays. Each entry is sealed with a fingerprint of the entry before it, so if anyone changed a mark directly in the database, Record check would show exactly where. Conduct decisions are separate from marks: lecturers never see flags.
+> Marks are never edited or deleted. A corrected mark is a new entry with its reason, and the old one stays. Each entry is sealed with a fingerprint of the entry before it, so if anyone changed a mark directly in the database, Record check would show exactly where. The audit log is sealed the same way. Conduct decisions are separate from marks: lecturers never see flags.
 
 ### Act 6. The student gets results and a transcript anyone can check (1.5 minutes)
 
@@ -392,7 +427,7 @@ Sign in as `student@auca.ac.rw` / `Student@123`.
 
 ### Closing (1 minute)
 
-> It is one ASP.NET Core 10 backend with a SQL Server database. Razor Pages remain available during the Next.js and TypeScript migration. The live monitor uses SignalR. Two background workers submit exams when time is up and send emails. The backend has four layers, Web, Application, Domain and Infrastructure, with each feature owned by one team member. Tests cover business behaviour and the new HTTP boundary.
+> It is one ASP.NET Core 10 backend with a SQL Server database. Razor Pages remain available during the Next.js and TypeScript migration. The live monitor uses SignalR. Three background workers submit exams when time is up, send emails and seal the audit log. The new Next.js and TypeScript frontend serves the migrated screens and passes the rest through to the backend. The backend has four layers, Web, Application, Domain and Infrastructure, with each feature owned by one team member. Tests cover business behaviour and the new HTTP boundary.
 
 The diagrams are in [Architecture and data flow](../backend/docs/architecture.md).
 
@@ -401,10 +436,11 @@ The diagrams are in [Architecture and data flow](../backend/docs/architecture.md
 | Question | Answer |
 | --- | --- |
 | Can a student cheat with a second device or a phone? | No website can see another device. The portal records what it can see in the browser, and the invigilator still watches the room. Flags go to a person, never straight to a penalty. |
-| What if the internet drops during the exam? | Each answer is saved as it changes. The student signs in again and continues; the server's clock decides the end time. |
+| What if the internet drops during the exam? | Each answer is saved as it changes, and the page keeps retrying. Answers typed while offline survive a reload and are saved when the connection returns. If the computer itself fails, the student signs in elsewhere and continues; the server's clock decides the end time, and the invigilator can add time. |
 | Can an administrator change a mark? | Yes, but never unseen. An administrator can also act as lecturer or exam officer to cover for someone, so they can grade or decide an appeal. Each change is in the audit log and added to the results chain, never overwriting the old mark. A change made directly in the database is caught by Record check. |
 | Who decides if a student cheated? | The exam office, after reading the integrity report. A referral goes to the university's disciplinary committee outside the portal. |
 | What about students with extra time? | The exam officer sets it per student. Their end time already includes it everywhere it is shown. |
+| Who can see what staff did? | The exam office and administrators read the audit log: every change, sign in and look at a student's data, with the network address. Record check proves no entry was edited or deleted. |
 
 ### If something goes wrong on stage
 
@@ -419,10 +455,18 @@ The diagrams are in [Architecture and data flow](../backend/docs/architecture.md
 
 ## Running Tests
 
-From the `backend` folder:
+From the `backend` folder (unit tests and API tests):
 
 ```bash
 dotnet test
+```
+
+From the `frontend` folder (type checks and a production build):
+
+```bash
+npm run typecheck
+$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5002'
+npm run build
 ```
 
 ## Contributing
@@ -444,6 +488,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before writing any code. It covers archi
 * [x] Integrity scripts and live invigilator dashboard
 * [x] Auto grading and manual essay grading
 * [x] [User manual](../backend/docs/user-manual.md) and [accounts guide](../backend/docs/accounts.md)
+* [x] Two step sign in for staff, sealed audit log, sign in and abuse limits ([audit](../backend/docs/audit.md), [rate limits and abuse](../backend/docs/rate-limits-and-abuse.md))
+* [ ] Next.js migration: sign in and courses done, other screens still served by Razor Pages ([migration guide](../backend/docs/next-migration.md))
 
 How the remaining features plug into what exists is described in [docs/integration.md](../backend/docs/integration.md).
 
@@ -455,7 +501,7 @@ For the lecturer and moderator workflow, grading rules and implementation notes,
 * Webcam snapshots and face verification, keystroke analysis, multiple monitor detection
 * Answer similarity analysis and item analysis
 * Editing and cancelling scheduled sessions
-* Two factor sign in for staff, SMS notifications
+* SMS notifications
 * French and Kinyarwanda interface, Moodle integration
 
 ## Team
