@@ -324,8 +324,9 @@ if (container) {
         if (!tbody) {
             return;
         }
-        if (table && table.hidden) {
-            table.hidden = false;
+        // The table sits in a panel that stays hidden until the first flag arrives.
+        if (table?.parentElement?.hidden) {
+            table.parentElement.hidden = false;
         }
         if (empty) {
             empty.hidden = true;
@@ -339,14 +340,51 @@ if (container) {
             ["Student", studentName(flag.attemptId)],
             ["Event", String(flag.eventType || "")],
             ["Details", String(flag.details || "")],
-            ["Review", flag.eventType === "Invigilator warning" ? "" : "Reload the page to review"],
+            ["Review", ""],
         ].forEach(([label, value]) => {
             const cell = document.createElement("td");
             cell.dataset.label = label;
             cell.textContent = value;
             tr.appendChild(cell);
         });
+        if (flag.eventId && flag.eventType !== "Invigilator warning") {
+            tr.lastElementChild.appendChild(reviewForm(flag.eventId));
+        }
         tbody.prepend(tr);
+    }
+
+    // The same review form the page draws for older flags, so a flag that arrives live can be reviewed at once.
+    function reviewForm(eventId) {
+        const form = document.createElement("form");
+        form.method = "post";
+        form.action = `/Invigilator/Monitor/${sessionId}?handler=Review`;
+        form.className = "monitor-review";
+        const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? "";
+        const fields = [["__RequestVerificationToken", token], ["eventId", String(eventId)]];
+        fields.forEach(([name, value]) => {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        });
+        const label = document.createElement("label");
+        label.className = "visually-hidden";
+        label.htmlFor = `review-notes-${eventId}`;
+        label.textContent = "Review note";
+        const notes = document.createElement("input");
+        notes.type = "text";
+        notes.name = "notes";
+        notes.id = `review-notes-${eventId}`;
+        notes.className = "form-control";
+        notes.maxLength = 1000;
+        notes.placeholder = "Optional note";
+        const button = document.createElement("button");
+        button.type = "submit";
+        button.className = "btn btn-sm btn-outline-primary";
+        button.textContent = "Mark reviewed";
+        form.append(label, notes, button);
+        return form;
     }
 
     // ---- Connect ----

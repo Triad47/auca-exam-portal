@@ -1,35 +1,65 @@
-// Collapses the header menu behind a button on narrow screens. Without this script the full menu stays visible.
-const header = document.querySelector(".site-header");
-const toggle = header?.querySelector(".site-menu-toggle");
+// On narrow screens the sidebar becomes a slide-out menu. Without this script the sidebar stays in the page flow.
+const sidebar = document.getElementById("sidebar");
+const openButton = document.querySelector(".topbar__menu");
+const closeButton = document.querySelector(".sidebar__close");
+const backdrop = document.querySelector(".sidebar-backdrop");
+const narrow = window.matchMedia("(max-width: 60rem)");
 
-if (header && toggle) {
-    header.classList.add("site-header--collapsible");
-    toggle.hidden = false;
-    toggle.addEventListener("click", () => {
-        const open = toggle.getAttribute("aria-expanded") !== "true";
-        toggle.setAttribute("aria-expanded", String(open));
-        header.classList.toggle("site-header--open", open);
-    });
-}
-
-// Administrator menu groups: one open at a time, closed by Escape or a click elsewhere.
-const groups = [...document.querySelectorAll(".nav-group details")];
-
-if (groups.length > 0) {
-    for (const group of groups) {
-        group.addEventListener("toggle", () => {
-            if (group.open) { groups.filter(g => g !== group).forEach(g => { g.open = false; }); }
-        });
+function setOpen(open) {
+    document.body.classList.toggle("sidebar-open", open);
+    openButton?.setAttribute("aria-expanded", String(open));
+    if (backdrop) {
+        backdrop.hidden = !open;
     }
-    document.addEventListener("click", event => {
-        groups.filter(g => g.open && !g.contains(event.target)).forEach(g => { g.open = false; });
-    });
-    document.addEventListener("keydown", event => {
-        if (event.key !== "Escape") { return; }
-        const open = groups.find(g => g.open);
-        if (open) {
-            open.open = false;
-            open.querySelector("summary")?.focus();
-        }
-    });
+    if (open) {
+        sidebar?.querySelector("a, button")?.focus();
+    }
 }
+
+function syncMode() {
+    const collapsible = narrow.matches;
+    document.body.classList.toggle("sidebar-collapsible", collapsible);
+    if (openButton) {
+        openButton.hidden = !collapsible;
+    }
+    if (closeButton) {
+        closeButton.hidden = !collapsible;
+    }
+    if (!collapsible) {
+        setOpen(false);
+    }
+}
+
+if (sidebar && openButton) {
+    openButton.addEventListener("click", () => setOpen(true));
+    closeButton?.addEventListener("click", () => {
+        setOpen(false);
+        openButton.focus();
+    });
+    backdrop?.addEventListener("click", () => setOpen(false));
+    narrow.addEventListener("change", syncMode);
+    syncMode();
+}
+
+// The user menu closes on Escape or a click anywhere else.
+const userMenu = document.querySelector(".usermenu");
+
+document.addEventListener("click", (event) => {
+    if (userMenu?.open && !userMenu.contains(event.target)) {
+        userMenu.open = false;
+    }
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") {
+        return;
+    }
+    if (userMenu?.open) {
+        userMenu.open = false;
+        userMenu.querySelector("summary")?.focus();
+    }
+    if (document.body.classList.contains("sidebar-open")) {
+        setOpen(false);
+        openButton?.focus();
+    }
+});

@@ -5,7 +5,7 @@ namespace AucaExamPortal.Domain.Results;
 // so marks from 50% to 59.9% show as Pass and marks below 50% as Fail.
 public static class GradeScale
 {
-    private static readonly (decimal MinimumPercentage, string Grade)[] Bands =
+    public static readonly IReadOnlyList<(decimal MinimumPercentage, string Grade)> Bands =
     [
         (80m, "A"),
         (70m, "B"),

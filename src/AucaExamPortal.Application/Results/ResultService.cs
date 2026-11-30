@@ -2,6 +2,8 @@ using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Users;
+using AucaExamPortal.Domain.Attempts;
+using AucaExamPortal.Domain.Integrity;
 using AucaExamPortal.Domain.Results;
 using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -10,13 +12,27 @@ namespace AucaExamPortal.Application.Results;
 
 public sealed record RecordResultRequest(int ExamSessionId, string StudentId, decimal Score, decimal MaxScore, string Reason);
 
+// Why a student has no mark yet, so the exam office can see what is holding each one up.
+public enum MissingMarkReason
+{
+    Absent = 1,
+    NotOpened,
+    Writing,
+    WaitingForGrading,
+    EssaysToGrade,
+    NotRecorded,
+}
+
 public sealed record SessionResultRowDto(
-    string StudentId, string StudentName, string? StudentNumber, decimal? Score, decimal? MaxScore, decimal? Percentage, string? Grade, int Revisions, int OpenAppeals);
+    string StudentId, string StudentName, string? StudentNumber, decimal? Score, decimal? MaxScore, decimal? Percentage, string? Grade, int Revisions, int OpenAppeals,
+    MissingMarkReason? Missing = null);
 
 public sealed record SessionResultsDto(
     int SessionId, string CourseCode, string SessionTitle, DateTimeOffset StartsAt, DateTimeOffset? PublishedAt, IReadOnlyList<SessionResultRowDto> Rows)
 {
     public int MissingCount => Rows.Count(r => r.Score is null);
+
+    public int MarkedCount => Rows.Count(r => r.Score is not null);
 }
 
 public sealed record MyResultDto(
@@ -111,6 +127,20 @@ public sealed class ResultService(
             .Select(g => new { StudentId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.StudentId, g => g.Count, cancellationToken);
         var students = await userDirectory.GetByIdsAsync(session.StudentIds, cancellationToken);
+        var absent = await db.AttendanceRecords.AsNoTracking()
+            .Where(a => a.ExamSessionId == sessionId && a.Status == AttendanceStatus.Absent)
+            .Select(a => a.StudentId).ToListAsync(cancellationToken);
+        var attempts = await db.Attempts.AsNoTracking().Where(a => a.ExamSessionId == sessionId)
+            .Select(a => new { a.StudentId, a.Status }).ToDictionaryAsync(a => a.StudentId, a => a.Status, cancellationToken);
+        var submissions = await db.GradingSubmissions.AsNoTracking().Where(g => g.ExamSessionId == sessionId)
+            .Select(g => new { g.StudentId, Pending = g.Grades.Count(q => q.Score == null) })
+            .ToDictionaryAsync(g => g.StudentId, g => g.Pending, cancellationToken);
+
+        MissingMarkReason Why(string studentId) =>
+            submissions.TryGetValue(studentId, out var pending) ? (pending > 0 ? MissingMarkReason.EssaysToGrade : MissingMarkReason.NotRecorded)
+            : attempts.TryGetValue(studentId, out var status) ? (status == AttemptStatus.InProgress ? MissingMarkReason.Writing : MissingMarkReason.WaitingForGrading)
+            : absent.Contains(studentId) ? MissingMarkReason.Absent
+            : MissingMarkReason.NotOpened;
 
         var rows = session.StudentIds
             .Select(id =>
@@ -126,7 +156,8 @@ public sealed class ResultService(
                     current?.Percentage,
                     current is null ? null : GradeScale.GradeFor(current.Percentage),
                     Math.Max(0, history.Count - 1),
-                    openAppeals.GetValueOrDefault(id));
+                    openAppeals.GetValueOrDefault(id),
+                    current is null ? Why(id) : null);
             })
             .OrderBy(r => r.StudentNumber)
             .ToList();
@@ -185,15 +216,22 @@ public sealed class ResultService(
             return Result.Failure("These results are already published.");
         }
 
-        if (results.Rows.Count == 0 || results.MissingCount > 0)
+        // Students without a mark (absent, or still being graded) do not hold up the rest of the class.
+        // They see nothing until their mark is recorded, which then shows to them straight away.
+        if (results.MarkedCount == 0)
         {
-            return Result.Failure($"{Wording.Count(results.MissingCount, "enrolled student has", "enrolled students have")} no result yet. Results can be published once every student is graded.");
+            return Result.Failure("No student has a mark for this exam yet. Publish once the lecturer has recorded marks.");
         }
 
         db.ResultPublications.Add(new ResultPublication(sessionId, publisherId, clock.GetUtcNow()));
-        auditLog.Record("ResultsPublished", "ExamSession", sessionId.ToString(), $"{results.CourseCode} {results.SessionTitle}");
+        auditLog.Record("ResultsPublished", "ExamSession", sessionId.ToString(),
+            $"{results.CourseCode} {results.SessionTitle}: {results.MarkedCount} published, {results.MissingCount} without a mark");
 
-        var students = await userDirectory.GetByIdsAsync(results.Rows.Select(r => r.StudentId).ToList(), cancellationToken);
+        // The administrator can turn these emails off in Settings, for example while results are checked by hand.
+        var sendEmails = await db.PortalSettings.Select(s => (bool?)s.EmailOnResultsPublished).SingleOrDefaultAsync(cancellationToken) ?? true;
+        var students = sendEmails
+            ? await userDirectory.GetByIdsAsync(results.Rows.Where(r => r.Score is not null).Select(r => r.StudentId).ToList(), cancellationToken)
+            : new Dictionary<string, UserSummaryDto>();
         foreach (var student in students.Values)
         {
             notifier.Queue(

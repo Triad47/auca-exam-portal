@@ -1,73 +1,228 @@
 @page
 @model AucaExamPortal.Web.Pages.Admin.SettingsModel
-@using AucaExamPortal.Domain.Integrity
+@using AucaExamPortal.Domain.Results
 @{
     ViewData["Title"] = "Settings";
-    var levels = new[]
+    var levelChoice = new IntegrityLevelChoice("Input.DefaultPreset", Model.Input.DefaultPreset);
+    var sections = new[]
     {
-        (IntegrityPresetLevel.Low, "Low", "Practice tests and open book quizzes."),
-        (IntegrityPresetLevel.Medium, "Medium", "Most continuous assessment."),
-        (IntegrityPresetLevel.High, "High", "Final exams in a supervised computer lab."),
+        ("branding", "Logo"),
+        ("institution", "Institution"),
+        ("calendar", "Academic calendar"),
+        ("integrity", "Exam integrity"),
+        ("results", "Results and appeals"),
+        ("security", "Sign-in security"),
+        ("announcement", "Announcement"),
+        ("grades", "Grade scale"),
     };
 }
 
 <div class="page-header">
-    <h1>Settings</h1>
+    <div>
+        <h1>Settings</h1>
+        <p class="home-date">How the portal looks and behaves for everyone. Changes apply from the next page anyone opens.</p>
+    </div>
 </div>
 
-<section class="section" aria-labelledby="presets-heading">
-    <h2 id="presets-heading">Integrity presets</h2>
-    <p class="lead-text">What each level does in the exam room. The exam office chooses a level for each session on its integrity settings page. Signals are flagged for an invigilator to review; nothing penalises a student automatically.</p>
-    <div class="table-wrap">
-        <table class="table table--stack">
-            <thead>
-                <tr>
-                    <th scope="col">Protection</th>
-                    <th scope="col">Low</th>
-                    <th scope="col">Medium</th>
-                    <th scope="col">High</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr><td data-label="Protection">Questions and options shuffled for each student</td><td data-label="Low">Yes</td><td data-label="Medium">Yes</td><td data-label="High">Yes</td></tr>
-                <tr><td data-label="Protection">Student number watermark across the screen</td><td data-label="Low">Yes</td><td data-label="Medium">Yes</td><td data-label="High">Yes</td></tr>
-                <tr><td data-label="Protection">Copy, paste and right click blocked and flagged</td><td data-label="Low">No</td><td data-label="Medium">Yes</td><td data-label="High">Yes</td></tr>
-                <tr><td data-label="Protection">Tab switches recorded, with a limit</td><td data-label="Low">No</td><td data-label="Medium">5</td><td data-label="High">3</td></tr>
-                <tr><td data-label="Protection">Full screen required, exits flagged</td><td data-label="Low">No</td><td data-label="Medium">No</td><td data-label="High">Yes</td></tr>
-                <tr><td data-label="Protection">Connections from outside the campus network flagged</td><td data-label="Low">No</td><td data-label="Medium">If a network is set</td><td data-label="High">If a network is set</td></tr>
-            </tbody>
-        </table>
-    </div>
-</section>
+<partial name="_FormErrors" />
 
-<section class="section narrow" aria-labelledby="defaults-heading">
-    <h2 id="defaults-heading">Defaults for new sessions</h2>
-    <p class="hint">These apply to every session the exam office has not configured itself, including sessions already scheduled. A session's settings lock when it starts.</p>
-
-    <form method="post" novalidate>
-        <partial name="_FormErrors" />
-
-        <fieldset class="field">
-            <legend>Default integrity level</legend>
-            @foreach (var (level, name, use) in levels)
+<div class="settings-layout">
+    <nav class="settings-nav" aria-label="Settings sections">
+        <ul>
+            @foreach (var (id, label) in sections)
             {
-                <div class="field--check">
-                    <input type="radio" class="form-check-input" asp-for="Input.DefaultPreset" value="@level" id="preset-@level" />
-                    <label for="preset-@level"><b>@name</b>. @use</label>
-                </div>
+                <li><a href="#@id">@label</a></li>
             }
-            <span asp-validation-for="Input.DefaultPreset" class="field-error"></span>
-        </fieldset>
+        </ul>
+    </nav>
 
-        <div class="field">
-            <label asp-for="Input.CampusNetworkRange">Campus network</label>
-            <input asp-for="Input.CampusNetworkRange" class="form-control field--medium code-input" aria-describedby="network-hint" />
-            <p id="network-hint" class="hint">For example 10.20.0.0/16. Ask the IT office for the range. With Medium or High, students connecting from outside it are flagged for the invigilator. Leave it empty to skip the check.</p>
-            <span asp-validation-for="Input.CampusNetworkRange" class="field-error"></span>
-        </div>
+    <div class="settings-content">
+        <section class="settings-row" id="branding" aria-labelledby="branding-heading">
+            <div class="settings-row__intro">
+                <h2 id="branding-heading">Logo</h2>
+                <p>Shown in the menu, on the sign-in page and in browser tabs. Use the official logo, square, as PNG, JPEG or WebP up to 1 MB.</p>
+            </div>
+            <div class="settings-row__body">
+                <div class="panel logo-panel">
+                    <img class="logo-panel__preview" src="@Model.LogoUrl" alt="Current logo" width="96" height="96" />
+                    <div class="logo-panel__actions">
+                        <p class="control-note">@(Model.Portal.HasCustomLogo ? "A logo uploaded by an administrator." : "The official AUCA logo that comes with the portal.")</p>
+                        <form method="post" asp-page-handler="Logo" enctype="multipart/form-data" class="inline-form control-row">
+                            <label for="logo" class="visually-hidden">Logo image</label>
+                            <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" class="form-control" />
+                            <button type="submit" class="btn btn-outline-primary">Upload logo</button>
+                        </form>
+                        @if (Model.Portal.HasCustomLogo)
+                        {
+                            <form method="post" asp-page-handler="ResetLogo" class="inline-form">
+                                <button type="submit" class="btn btn-link">Use the AUCA logo again</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
 
-        <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Save settings</button>
-        </div>
-    </form>
-</section>
+        <form method="post" novalidate class="settings-form">
+            <section class="settings-row" id="institution" aria-labelledby="institution-heading">
+                <div class="settings-row__intro">
+                    <h2 id="institution-heading">Institution</h2>
+                    <p>Used in page titles, the menu, the sign-in page and on printed transcripts.</p>
+                </div>
+                <div class="settings-row__body">
+                    <div class="panel form-grid-2">
+                        <div class="field">
+                            <label asp-for="Input.InstitutionName">Full name</label>
+                            <input asp-for="Input.InstitutionName" class="form-control" />
+                            <span asp-validation-for="Input.InstitutionName" class="field-error"></span>
+                        </div>
+                        <div class="field">
+                            <label asp-for="Input.ShortName">Short name</label>
+                            <input asp-for="Input.ShortName" class="form-control field--short" />
+                            <span asp-validation-for="Input.ShortName" class="field-error"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-row" id="calendar" aria-labelledby="calendar-heading">
+                <div class="settings-row__intro">
+                    <h2 id="calendar-heading">Academic calendar</h2>
+                    <p>The current term, shown at the top of every page so staff and students know which semester they are working in.</p>
+                </div>
+                <div class="settings-row__body">
+                    <div class="panel form-grid-2">
+                        <div class="field">
+                            <label asp-for="Input.AcademicYear">Academic year</label>
+                            <input asp-for="Input.AcademicYear" class="form-control field--short" placeholder="2026/2027" />
+                            <span asp-validation-for="Input.AcademicYear" class="field-error"></span>
+                        </div>
+                        <div class="field">
+                            <label asp-for="Input.Semester">Semester</label>
+                            <select asp-for="Input.Semester" class="form-select field--short">
+                                <option value="1">Semester 1</option>
+                                <option value="2">Semester 2</option>
+                                <option value="3">Semester 3</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-row" id="integrity" aria-labelledby="integrity-heading">
+                <div class="settings-row__intro">
+                    <h2 id="integrity-heading">Exam integrity</h2>
+                    <p>The level for every session the exam office has not set up itself, including sessions already scheduled. A session's level locks when it starts.</p>
+                    <p>Anything the exam room records goes to the invigilator to review. Nothing changes a mark automatically.</p>
+                </div>
+                <div class="settings-row__body">
+                    <partial name="_IntegrityLevelChoice" model="levelChoice" />
+                    <span asp-validation-for="Input.DefaultPreset" class="field-error"></span>
+                    <div class="panel settings-subpanel">
+                        <div class="field">
+                            <label asp-for="Input.CampusNetworkRange">Campus network</label>
+                            <input asp-for="Input.CampusNetworkRange" class="form-control field--medium code-input" placeholder="10.20.0.0/16" aria-describedby="network-hint" />
+                            <p id="network-hint" class="hint">With Medium or High, students connecting from outside this range are recorded. Ask the IT office for the range, or leave it empty to skip the check.</p>
+                            <span asp-validation-for="Input.CampusNetworkRange" class="field-error"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-row" id="results" aria-labelledby="results-heading">
+                <div class="settings-row__intro">
+                    <h2 id="results-heading">Results and appeals</h2>
+                    <p>How long students have to appeal, and which emails the portal sends.</p>
+                </div>
+                <div class="settings-row__body">
+                    <div class="panel">
+                        <div class="field">
+                            <label asp-for="Input.AppealWindowDays">Appeal deadline</label>
+                            <div class="input-suffix">
+                                <input asp-for="Input.AppealWindowDays" class="form-control" type="number" min="0" max="90" inputmode="numeric" aria-describedby="appeal-hint" />
+                                <span>days after results are published</span>
+                            </div>
+                            <p id="appeal-hint" class="hint">Students see the last day to appeal on their results. Use 0 for no deadline.</p>
+                            <span asp-validation-for="Input.AppealWindowDays" class="field-error"></span>
+                        </div>
+                        <div class="toggle-list">
+                            <label class="toggle">
+                                <input asp-for="Input.EmailOnResultsPublished" class="form-check-input" role="switch" />
+                                <span><b>Email students when results are published</b><span class="hint">Each student with a mark gets an email telling them to sign in.</span></span>
+                            </label>
+                            <label class="toggle">
+                                <input asp-for="Input.EmailOnAppealDecided" class="form-check-input" role="switch" />
+                                <span><b>Email students when an appeal is decided</b><span class="hint">The email includes the exam office's response.</span></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-row" id="security" aria-labelledby="security-heading">
+                <div class="settings-row__intro">
+                    <h2 id="security-heading">Sign-in security</h2>
+                    <p>Applies to new passwords, including ones people choose after a reset. Existing passwords keep working.</p>
+                </div>
+                <div class="settings-row__body">
+                    <div class="panel">
+                        <div class="field">
+                            <label asp-for="Input.MinimumPasswordLength">Minimum password length</label>
+                            <div class="input-suffix">
+                                <input asp-for="Input.MinimumPasswordLength" class="form-control" type="number" min="8" max="64" inputmode="numeric" />
+                                <span>characters</span>
+                            </div>
+                            <p class="hint">Passwords also need a capital letter, a small letter, a number and a symbol. After 5 wrong attempts an account locks for 10 minutes.</p>
+                            <span asp-validation-for="Input.MinimumPasswordLength" class="field-error"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-row" id="announcement" aria-labelledby="announcement-heading">
+                <div class="settings-row__intro">
+                    <h2 id="announcement-heading">Announcement</h2>
+                    <p>A message across the top of every page for everyone signed in, such as planned maintenance. It never shows inside the exam room.</p>
+                </div>
+                <div class="settings-row__body">
+                    <div class="panel">
+                        <div class="field">
+                            <label asp-for="Input.Announcement">Message</label>
+                            <textarea asp-for="Input.Announcement" class="form-control" rows="2" maxlength="300"></textarea>
+                            <span asp-validation-for="Input.Announcement" class="field-error"></span>
+                        </div>
+                        <label class="toggle">
+                            <input asp-for="Input.AnnouncementEnabled" class="form-check-input" role="switch" />
+                            <span><b>Show the announcement</b></span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <div class="settings-actions">
+                <button type="submit" class="btn btn-primary">Save settings</button>
+                <a asp-page="/Admin/Settings" class="btn btn-link">Discard changes</a>
+            </div>
+        </form>
+
+        <section class="settings-row settings-row--readonly" id="grades" aria-labelledby="grades-heading">
+            <div class="settings-row__intro">
+                <h2 id="grades-heading">Grade scale</h2>
+                <p>Set by the AUCA Academic Regulations, section D. It applies to every result and cannot be changed here.</p>
+            </div>
+            <div class="settings-row__body">
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th scope="col">Grade</th><th scope="col">From</th></tr></thead>
+                        <tbody>
+                            @foreach (var (minimum, grade) in GradeScale.Bands)
+                            {
+                                <tr><td>@grade</td><td>@minimum.ToString("0")%</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>

@@ -3,6 +3,7 @@
 @using AucaExamPortal.Application.Results
 @{
     ViewData["Title"] = "Verify a transcript";
+    Layout = User.Identity?.IsAuthenticated == true ? "_Layout" : "_PublicLayout";
 }
 
 <div class="narrow">

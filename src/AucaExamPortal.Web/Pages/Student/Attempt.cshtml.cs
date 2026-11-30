@@ -173,14 +173,15 @@ public sealed class AttemptModel(
             return BadRequest(new { success = false, error = result.Error });
         }
 
-        await NotifyMonitorAsync(input.ExamSessionId, input.AttemptId, input.EventType, input.Details.Trim(), cancellationToken);
+        await NotifyMonitorAsync(input.ExamSessionId, input.AttemptId, input.EventType, input.Details.Trim(), cancellationToken, result.Value);
         return new JsonResult(new { success = true });
     }
 
     private Task NotifyMonitorAsync(
-        int examSessionId, int attemptId, IntegrityEventType eventType, string details, CancellationToken cancellationToken) =>
+        int examSessionId, int attemptId, IntegrityEventType eventType, string details, CancellationToken cancellationToken, long? eventId = null) =>
         hubContext.Clients.Group(ExamMonitoringHub.SessionGroup(examSessionId)).SendAsync("IntegrityFlag", new
         {
+            eventId,
             attemptId,
             timestamp = clock.GetUtcNow(),
             eventType = IntegrityNames.Event(eventType),

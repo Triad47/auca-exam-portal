@@ -1,71 +1,84 @@
 @{
     var currentPage = ViewContext.RouteData.Values["page"] as string ?? string.Empty;
     bool Starts(string prefix) => currentPage.StartsWith(prefix, StringComparison.Ordinal);
-    string? CurrentIf(string prefix) => Starts(prefix) ? "page" : null;
-
-    // Administrators also hold every staff role (see AdministratorRoles), so their menu groups each role's pages
-    // into a dropdown instead of listing sixteen links in the header.
     var isAdministrator = User.IsInRole(Roles.Administrator);
-    var areas = new (string Role, string Label, string Prefix, (string Text, string Page, bool Current)[] Links)[]
+
+    // Each role's pages, as sidebar sections. Administrators also hold every staff role (see AdministratorRoles),
+    // so they see every section; everyone else sees only their own, without a section heading.
+    var sections = new List<(string? Heading, (string Text, string Page, string Icon, bool Current)[] Links)>();
+    if (isAdministrator)
     {
-        (Roles.ExamOfficer, "Exam office", "/ExamOfficer",
+        sections.Add(("Administration",
         [
-            ("Exam sessions", "/ExamOfficer/Index", currentPage is "/ExamOfficer/Index" || Starts("/ExamOfficer/Sessions") || Starts("/ExamOfficer/Results")),
-            ("Rooms", "/ExamOfficer/Rooms", Starts("/ExamOfficer/Rooms")),
-            ("Extra time", "/ExamOfficer/Accommodations", Starts("/ExamOfficer/Accommodations")),
-            ("Appeals", "/ExamOfficer/Appeals/Index", Starts("/ExamOfficer/Appeals")),
-            ("Record check", "/ExamOfficer/Integrity", Starts("/ExamOfficer/Integrity")),
-        ]),
-        (Roles.Lecturer, "Teaching", "/Lecturer",
+            ("Users", "/Admin/Users/Index", "users", Starts("/Admin/Users")),
+            ("Courses", "/Admin/Courses/Index", "book", Starts("/Admin/Courses")),
+            ("Faculties", "/Admin/Academic/Index", "building", Starts("/Admin/Academic")),
+            ("Audit log", "/Admin/AuditLog", "log", Starts("/Admin/AuditLog")),
+            ("Settings", "/Admin/Settings", "sliders", Starts("/Admin/Settings")),
+        ]));
+    }
+    if (User.IsInRole(Roles.ExamOfficer))
+    {
+        sections.Add(("Exam office",
         [
-            (isAdministrator ? "Courses and questions" : "My courses", "/Lecturer/Index", currentPage == "/Lecturer/Index" || Starts("/Lecturer/Questions")),
-            ("Exam builder", "/Lecturer/Exams/Index", Starts("/Lecturer/Exams")),
-            ("Grading queue", "/Lecturer/Grading/Index", Starts("/Lecturer/Grading")),
-            ("Results", "/Lecturer/Results/Index", Starts("/Lecturer/Results")),
-            ("Appeals", "/Lecturer/Appeals/Index", Starts("/Lecturer/Appeals")),
-        ]),
-        (Roles.Moderator, "Moderation", "/Moderator", [("Questions to review", "/Moderator/Index", Starts("/Moderator"))]),
-        (Roles.Invigilator, "Invigilation", "/Invigilator", [("Live sessions", "/Invigilator/Index", Starts("/Invigilator"))]),
-    };
+            ("Exam sessions", "/ExamOfficer/Index", "calendar", currentPage is "/ExamOfficer/Index" || Starts("/ExamOfficer/Sessions") || Starts("/ExamOfficer/Results")),
+            ("Appeals", "/ExamOfficer/Appeals/Index", "message", Starts("/ExamOfficer/Appeals")),
+            ("Rooms", "/ExamOfficer/Rooms", "door", Starts("/ExamOfficer/Rooms")),
+            ("Extra time", "/ExamOfficer/Accommodations", "clock", Starts("/ExamOfficer/Accommodations")),
+            ("Record check", "/ExamOfficer/Integrity", "shield", Starts("/ExamOfficer/Integrity")),
+        ]));
+    }
+    if (User.IsInRole(Roles.Lecturer))
+    {
+        sections.Add(("Teaching",
+        [
+            (isAdministrator ? "Courses and questions" : "My courses", "/Lecturer/Index", "book", currentPage == "/Lecturer/Index" || Starts("/Lecturer/Questions")),
+            ("Exam builder", "/Lecturer/Exams/Index", "layers", Starts("/Lecturer/Exams")),
+            ("Grading", "/Lecturer/Grading/Index", "check", Starts("/Lecturer/Grading")),
+            ("Results", "/Lecturer/Results/Index", "chart", Starts("/Lecturer/Results")),
+            ("Appeals", "/Lecturer/Appeals/Index", "message", Starts("/Lecturer/Appeals")),
+        ]));
+    }
+    if (User.IsInRole(Roles.Moderator))
+    {
+        sections.Add(("Moderation", [("Questions to review", "/Moderator/Index", "eye", Starts("/Moderator"))]));
+    }
+    if (User.IsInRole(Roles.Invigilator))
+    {
+        sections.Add(("Invigilation", [("Live sessions", "/Invigilator/Index", "monitor", Starts("/Invigilator"))]));
+    }
+    if (User.IsInRole(Roles.Student))
+    {
+        sections.Add((null,
+        [
+            ("My exams", "/Student/Index", "pen", Starts("/Student/Index") || Starts("/Student/Briefing")),
+            ("My results", "/Student/Results", "chart", Starts("/Student/Results") || Starts("/Student/Appeals")),
+            ("Transcripts", "/Student/Transcripts", "file", Starts("/Student/Transcripts")),
+        ]));
+    }
+    var showHeadings = sections.Count(s => s.Heading is not null) > 1;
 }
-<ul>
-    <li><a asp-page="/Index" aria-current="@(currentPage == "/Index" ? "page" : null)">Home</a></li>
-    @if (isAdministrator)
+<ul class="nav-list">
+    <li>
+        <a class="nav-link" asp-page="/Index" aria-current="@(currentPage == "/Index" ? "page" : null)">
+            <svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Home</span>
+        </a>
+    </li>
+</ul>
+@foreach (var group in sections)
+{
+    @if (showHeadings && group.Heading is not null)
     {
-        <li><a asp-page="/Admin/Users/Index" aria-current="@CurrentIf("/Admin/Users")">Users</a></li>
-        <li><a asp-page="/Admin/Courses/Index" aria-current="@CurrentIf("/Admin/Courses")">Courses</a></li>
-        <li><a asp-page="/Admin/Academic/Index" aria-current="@CurrentIf("/Admin/Academic")">Faculties</a></li>
-        <li><a asp-page="/Admin/Settings" aria-current="@CurrentIf("/Admin/Settings")">Settings</a></li>
-        <li><a asp-page="/Admin/AuditLog" aria-current="@CurrentIf("/Admin/AuditLog")">Audit log</a></li>
-        @foreach (var area in areas)
+        <p class="nav-heading">@group.Heading</p>
+    }
+    <ul class="nav-list">
+        @foreach (var link in group.Links)
         {
-            <li class="nav-group">
-                <details>
-                    <summary class="@(Starts(area.Prefix) ? "nav-group__current" : null)">@area.Label</summary>
-                    <ul>
-                        @foreach (var link in area.Links)
-                        {
-                            <li><a asp-page="@link.Page" aria-current="@(link.Current ? "page" : null)">@link.Text</a></li>
-                        }
-                    </ul>
-                </details>
+            <li>
+                <a class="nav-link" asp-page="@link.Page" aria-current="@(link.Current ? "page" : null)">
+                    <svg class="icon" aria-hidden="true"><use href="#i-@link.Icon" /></svg><span>@link.Text</span>
+                </a>
             </li>
         }
-    }
-    else
-    {
-        @foreach (var area in areas.Where(a => User.IsInRole(a.Role)))
-        {
-            @foreach (var link in area.Links)
-            {
-                <li><a asp-page="@link.Page" aria-current="@(link.Current ? "page" : null)">@link.Text</a></li>
-            }
-        }
-    }
-    @if (User.IsInRole(Roles.Student))
-    {
-        <li><a asp-page="/Student/Index" aria-current="@CurrentIf("/Student/Index")">My exams</a></li>
-        <li><a asp-page="/Student/Results" aria-current="@(Starts("/Student/Results") || Starts("/Student/Appeals") ? "page" : null)">My results</a></li>
-        <li><a asp-page="/Student/Transcripts" aria-current="@CurrentIf("/Student/Transcripts")">Transcripts</a></li>
-    }
-</ul>
+    </ul>
+}

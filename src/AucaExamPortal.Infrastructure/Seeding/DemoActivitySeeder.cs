@@ -135,7 +135,10 @@ public sealed class DemoActivitySeeder(
     {
         var now = clock.GetUtcNow();
         var sessions = await db.ExamSessions.AsNoTracking().Where(s => s.StartsAt <= now).ToListAsync(cancellationToken);
-        if (sessions.Any(s => s.StartsAt.AddMinutes(s.DurationMinutes) > now) || !await db.Questions.AnyAsync(cancellationToken))
+        // At most one demo practice test a day: restarting the app during development must not fill every list with copies.
+        if (sessions.Any(s => s.StartsAt.AddMinutes(s.DurationMinutes) > now)
+            || sessions.Any(s => s.Title == LiveSessionTitle && s.StartsAt > now.AddDays(-1))
+            || !await db.Questions.AnyAsync(cancellationToken))
         {
             return;
         }

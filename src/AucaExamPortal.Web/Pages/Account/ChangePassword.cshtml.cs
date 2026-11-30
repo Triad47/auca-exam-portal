@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using AucaExamPortal.Application.Users;
+using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -6,17 +8,36 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages.Account;
 
-public sealed class ChangePasswordModel(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager) : PageModel
+public sealed class ChangePasswordModel(
+    UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, IUserDirectory userDirectory,
+    Application.Settings.PortalSettingsService portalSettings) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public void OnGet()
-    {
-    }
+    public UserSummaryDto? Profile { get; private set; }
 
-    public async Task<IActionResult> OnPostAsync()
+    public int MinimumPasswordLength { get; private set; } = 8;
+
+    public string Initials => string.Concat((Profile?.FullName ?? User.Identity?.Name ?? string.Empty)
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+
+    public string RoleName => Roles.All.FirstOrDefault(User.IsInRole) switch
     {
+        Roles.Administrator => "Administrator",
+        Roles.ExamOfficer => "Exam officer",
+        Roles.Lecturer => "Lecturer",
+        Roles.Moderator => "Moderator",
+        Roles.Invigilator => "Invigilator",
+        Roles.Student => "Student",
+        _ => string.Empty,
+    };
+
+    public async Task OnGetAsync(CancellationToken cancellationToken) => await LoadProfileAsync(cancellationToken);
+
+    public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
+    {
+        await LoadProfileAsync(cancellationToken);
         if (!ModelState.IsValid)
         {
             return Page();
@@ -41,7 +62,16 @@ public sealed class ChangePasswordModel(UserManager<ApplicationUser> userManager
 
         await signInManager.RefreshSignInAsync(user);
         TempData["StatusMessage"] = "Your password has been changed.";
-        return RedirectToPage("/Index");
+        return RedirectToPage();
+    }
+
+    private async Task LoadProfileAsync(CancellationToken cancellationToken)
+    {
+        MinimumPasswordLength = (await portalSettings.GetAsync(cancellationToken)).MinimumPasswordLength;
+        if (userManager.GetUserId(User) is { } id)
+        {
+            Profile = (await userDirectory.GetByIdsAsync([id], cancellationToken)).GetValueOrDefault(id);
+        }
     }
 
     public sealed class InputModel

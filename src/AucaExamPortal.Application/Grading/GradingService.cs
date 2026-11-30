@@ -147,7 +147,19 @@ public sealed class GradingService(
     public async Task<GradingDetailsDto?> GetAsync(Guid paperId, CancellationToken cancellationToken)
     {
         var paper = await papers.GetForGradingAsync(paperId, cancellationToken);
-        if (paper is null) { return null; }
+        return paper is null ? null : await BuildDetailsAsync(paper, cancellationToken);
+    }
+
+    // For deciding an appeal: the exam office sees the answers, marks and feedback the student is disputing.
+    public async Task<GradingDetailsDto?> GetForAppealAsync(int examSessionId, string studentId, CancellationToken cancellationToken)
+    {
+        var paper = await papers.GetForExamOfficeAsync(examSessionId, studentId, cancellationToken);
+        return paper is null ? null : await BuildDetailsAsync(paper, cancellationToken);
+    }
+
+    private async Task<GradingDetailsDto?> BuildDetailsAsync(PaperForGradingDto paper, CancellationToken cancellationToken)
+    {
+        var paperId = paper.Id;
         var submission = await db.GradingSubmissions.AsNoTracking().Where(s => s.Id == paperId)
             .Select(s => new { s.AnswersJson, s.RecordedAt, Grades = s.Grades.Select(g => new
                 { g.PaperQuestionId, g.Score, g.RubricScoresJson, g.Feedback }).ToList() }).SingleOrDefaultAsync(cancellationToken);

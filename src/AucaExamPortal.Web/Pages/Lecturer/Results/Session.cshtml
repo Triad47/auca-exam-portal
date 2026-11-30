@@ -3,12 +3,15 @@
 @{
     ViewData["Title"] = $"Results for {Model.Results.CourseCode} {Model.Results.SessionTitle}";
     var missing = Model.Results.MissingCount;
+    // Only papers the lecturer can still act on: absent students and unopened exams are not theirs to grade.
+    var toGrade = Model.Results.Rows.Count(r => r.Missing is AucaExamPortal.Application.Results.MissingMarkReason.EssaysToGrade
+        or AucaExamPortal.Application.Results.MissingMarkReason.NotRecorded or AucaExamPortal.Application.Results.MissingMarkReason.WaitingForGrading);
 }
 
 <p class="breadcrumb-link"><a asp-page="Index">Results</a></p>
 <div class="page-header">
     <h1>@Model.Results.CourseCode @Model.Results.SessionTitle</h1>
-    @if (missing > 0 && Model.Results.PublishedAt is null)
+    @if (toGrade > 0)
     {
         <a class="btn btn-primary" asp-page="/Lecturer/Grading/Index">Grade remaining papers</a>
     }
@@ -18,9 +21,13 @@
 {
     <p class="status-pill status-pill--ok">Published to students @KigaliTime.Format(publishedAt)</p>
 }
+else if (toGrade > 0)
+{
+    <p class="status-pill status-pill--warn">Not published. @Wording.Count(toGrade, "paper still needs", "papers still need") grading or recording.</p>
+}
 else if (missing > 0)
 {
-    <p class="status-pill status-pill--warn">Not published. @Wording.Count(missing, "student still has", "students still have") no mark.</p>
+    <p class="status-pill status-pill--info">Grading is finished. @Wording.Count(missing, "student has", "students have") no mark because they did not sit the exam. The exam office will publish the rest.</p>
 }
 else
 {

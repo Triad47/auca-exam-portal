@@ -169,30 +169,32 @@ public sealed class IntegrityService(
     }
 
     // Integrity events are strictly flags for human review. They never automatically fail or penalize a student.
-    public async Task<Result> RecordEventAsync(
+    // Returns the new flag's id, so the live monitor can offer to review it straight away.
+    public async Task<Result<long>> RecordEventAsync(
         RecordIntegrityEventRequest request, CancellationToken cancellationToken)
     {
         if (!BrowserEventTypes.Contains(request.EventType))
         {
-            return Result.Failure("This kind of event cannot be reported from the exam room.");
+            return Result<long>.Failure("This kind of event cannot be reported from the exam room.");
         }
 
         var details = request.Details?.Trim();
         if (string.IsNullOrEmpty(details) || details.Length > IntegrityEvent.MaxDetailsLength)
         {
-            return Result.Failure($"Describe the event in {IntegrityEvent.MaxDetailsLength} characters or fewer.");
+            return Result<long>.Failure($"Describe the event in {IntegrityEvent.MaxDetailsLength} characters or fewer.");
         }
 
         var attempt = await FindOpenAttemptAsync(request.AttemptId, request.SessionToken, cancellationToken);
         if (attempt is null || attempt.ExamSessionId != request.ExamSessionId)
         {
-            return Result.Failure("This exam is not open on this device. Reload the exam page.");
+            return Result<long>.Failure("This exam is not open on this device. Reload the exam page.");
         }
 
-        db.IntegrityEvents.Add(new IntegrityEvent(
-            attempt.ExamSessionId, attempt.StudentId, attempt.AttemptId, request.EventType, clock.GetUtcNow(), details));
+        var integrityEvent = new IntegrityEvent(
+            attempt.ExamSessionId, attempt.StudentId, attempt.AttemptId, request.EventType, clock.GetUtcNow(), details);
+        db.IntegrityEvents.Add(integrityEvent);
         await db.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        return Result<long>.Success(integrityEvent.Id);
     }
 
     // Called when the exam room opens. Records one flag per attempt when the student connects from outside

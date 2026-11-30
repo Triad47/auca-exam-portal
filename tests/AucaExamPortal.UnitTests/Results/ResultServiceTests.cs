@@ -87,15 +87,42 @@ public sealed class ResultServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task PublishAsync_StudentWithoutAResult_IsRefused()
+    public async Task PublishAsync_StudentWithoutAResult_PublishesTheRestAndEmailsOnlyThem()
     {
         await Record(_world.Alice.Id, 72);
         _world.SignInAs(_world.Officer);
 
         var published = await _world.Results().PublishAsync(_session.Id, CancellationToken.None);
+        _world.SignInAs(_world.Bob);
+        var bobsResults = await _world.Results().ListPublishedForCurrentStudentAsync(CancellationToken.None);
+
+        Assert.True(published.Succeeded, published.Error);
+        Assert.Empty(bobsResults);
+        Assert.Equal(1, await _world.Database.CreateContext().EmailMessages.CountAsync());
+    }
+
+    [Fact]
+    public async Task PublishAsync_NoMarksAtAll_IsRefused()
+    {
+        _world.SignInAs(_world.Officer);
+
+        var published = await _world.Results().PublishAsync(_session.Id, CancellationToken.None);
 
         Assert.False(published.Succeeded);
-        Assert.StartsWith("1 enrolled student has no result yet", published.Error);
+    }
+
+    [Fact]
+    public async Task GetSessionResultsAsync_StudentsWithoutMarks_SayWhy()
+    {
+        _world.Database.Context.AttendanceRecords.Add(new Domain.Integrity.AttendanceRecord(
+            _session.Id, _world.Bob.Id, Domain.Integrity.AttendanceStatus.Absent, _world.Officer.Id, TestWorld.Today));
+        await _world.Database.Context.SaveChangesAsync();
+        _world.SignInAs(_world.Officer);
+
+        var results = await _world.Results().GetSessionResultsAsync(_session.Id, CancellationToken.None);
+
+        Assert.Equal(MissingMarkReason.NotOpened, results!.Rows.Single(r => r.StudentId == _world.Alice.Id).Missing);
+        Assert.Equal(MissingMarkReason.Absent, results.Rows.Single(r => r.StudentId == _world.Bob.Id).Missing);
     }
 
     [Fact]

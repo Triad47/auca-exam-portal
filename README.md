@@ -43,7 +43,7 @@ The exam officer sets each session's **integrity level** on the session page, un
 
 | Feature | Low | Medium | High |
 | --- | --- | --- | --- |
-| Questions and options shuffled for each student | Yes | Yes | Yes |
+| Questions and options shuffled for each student | | Yes | Yes |
 | Student number watermark across the screen | Yes | Yes | Yes |
 | Copy, paste and right click blocked and flagged | | Yes | Yes |
 | Tab switches recorded, with a limit | | 5 | 3 |
@@ -66,7 +66,7 @@ The administrator chooses the default level and the campus network range under S
 * Instant grading of objective questions
 * Manual essay grading against a rubric
 * Append only results chained by hash, with a record check page that finds any mark changed or deleted outside the portal
-* Results published by the exam officer only when every student has a mark
+* Results published by the exam officer once grading is finished. Students without a mark (absent, or still being graded) are listed with the reason and see their mark as soon as it is recorded
 * Student appeals, decided by the exam officer, with corrected marks added to the chain
 * PDF transcripts with a QR code and a public page that says whether a transcript is genuine, out of date or tampered with
 * Email notifications sent in the background from an outbox
@@ -101,7 +101,7 @@ Inside each project, code is grouped by feature (`Academic`, `QuestionBank`, `Ex
 
 | Role | Main pages |
 | --- | --- |
-| Administrator | Users, roles, academic structure, integrity presets, settings, audit log |
+| Administrator | Users (search, edit, role changes, password resets, deactivation), courses, academic structure, portal settings (logo, institution name, academic term, integrity defaults, appeal deadline, result emails, password length, announcement banner), audit log. Also works as every staff role |
 | Exam Officer | Exam sessions, rooms, extra time, results publishing, appeals, results record check |
 | Lecturer | Question bank, exam builder, grading queue, results, appeals |
 | Moderator | Question approval |
@@ -196,13 +196,13 @@ Open **https://localhost:5001** and sign in with one of the [default accounts](#
 
 ### Trying a full exam
 
-The demo data has no exam open right now. To sit one:
+The demo data usually has a **Practice test** open (see [Accounts and sign-in](docs/accounts.md#what-the-demo-data-contains)). To build and sit your own exam from scratch:
 
 1. Sign in as the **exam officer**, schedule a session for SENG 2111 a few minutes from now, and tick the invigilator.
 2. Sign in as the **lecturer**, add questions to SENG 2111 and submit them.
 3. Sign in as the **moderator** and approve them.
 4. Sign in as the **lecturer**, create an exam for the new session, add a section and the questions, and publish it.
-5. When the session starts, sign in as the **student** and select **Enter exam room**. Sign in as the **invigilator** in another browser to watch live.
+5. When the session starts, sign in as the **student**, select **Open exam**, read the briefing and select **Start exam**. Sign in as the **invigilator** in another browser and open **Monitor session** to watch live.
 
 ### If something goes wrong
 
@@ -234,7 +234,7 @@ To deploy, see [docs/deployment.md](docs/deployment.md).
 
 ## Default Accounts
 
-The database is seeded with these accounts in **Development** only.
+The database is seeded with these accounts in **Development** only. The full list, including 24 more students, what the demo data contains and how real accounts are created, is in [Accounts and sign-in](docs/accounts.md). How to use each role is in the [user manual](docs/user-manual.md).
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -269,7 +269,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before writing any code. It covers archi
 * [x] Exam room: server timer, autosave, submission
 * [x] Integrity scripts and live invigilator dashboard
 * [x] Auto grading and manual essay grading
-* [ ] User manual
+* [x] [User manual](docs/user-manual.md) and [accounts guide](docs/accounts.md)
 
 How the remaining features plug into what exists is described in [docs/integration.md](docs/integration.md).
 

@@ -1,0 +1,141 @@
+@page "{id}"
+@model DetailsModel
+@{
+    var a = Model.Account;
+    ViewData["Title"] = a.FullName;
+    var isStudent = a.Role == Roles.Student;
+    var canChangeRole = !isStudent && !Model.IsSelf;
+}
+
+<p class="breadcrumb-link"><a asp-page="Index">Users</a></p>
+<div class="page-header">
+    <div class="user-heading">
+        <span class="avatar avatar--lg" aria-hidden="true">@Initials.For(a.FullName)</span>
+        <div>
+            <h1>@a.FullName</h1>
+            <p class="home-date">
+                @RoleNames.Display(a.Role)
+                <span class="status-pill @(a.IsActive ? "status-pill--ok" : "status-pill--neutral")">@(a.IsActive ? "Active" : "Deactivated")</span>
+                @if (a.LockedUntil is { } until)
+                {
+                    <span class="status-pill status-pill--warn">Locked until @KigaliTime.FormatTime(until) after failed sign-ins</span>
+                }
+            </p>
+        </div>
+    </div>
+</div>
+
+<partial name="_FormErrors" />
+
+@if (Model.TemporaryPassword is { } password)
+{
+    <section class="temp-password" aria-labelledby="temp-heading">
+        <h2 id="temp-heading">Temporary password for @a.FullName</h2>
+        <p class="temp-password__value code">@password</p>
+        <p>Give it to them in person or by phone. It is shown only now. Ask them to change it from Account settings after signing in.</p>
+    </section>
+}
+
+<form method="post" asp-page-handler="Profile" novalidate class="settings-form">
+    <section class="settings-row" aria-labelledby="details-heading">
+        <div class="settings-row__intro">
+            <h2 id="details-heading">Details</h2>
+            <p>The email address is also their sign-in name. Changing it takes effect at their next sign-in.</p>
+        </div>
+        <div class="settings-row__body">
+            <div class="panel">
+                <div class="field">
+                    <label asp-for="Profile.FullName">Full name</label>
+                    <input asp-for="Profile.FullName" class="form-control field--medium" />
+                    <span asp-validation-for="Profile.FullName" class="field-error"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Profile.Email">Email address</label>
+                    <input asp-for="Profile.Email" class="form-control field--medium" type="email" />
+                    <span asp-validation-for="Profile.Email" class="field-error"></span>
+                </div>
+                @if (isStudent)
+                {
+                    <div class="field">
+                        <label asp-for="Profile.StudentNumber">Student number</label>
+                        <input asp-for="Profile.StudentNumber" class="form-control field--short" />
+                        <span asp-validation-for="Profile.StudentNumber" class="field-error"></span>
+                    </div>
+                }
+                <button type="submit" class="btn btn-primary">Save details</button>
+            </div>
+        </div>
+    </section>
+</form>
+
+<section class="settings-row" aria-labelledby="role-heading">
+    <div class="settings-row__intro">
+        <h2 id="role-heading">Role</h2>
+        <p>Decides which pages they see. Administrators can also work as every staff role.</p>
+    </div>
+    <div class="settings-row__body">
+        <div class="panel">
+            @if (canChangeRole)
+            {
+                <form method="post" asp-page-handler="Role" class="inline-form control-row">
+                    <label for="NewRole" class="visually-hidden">Role</label>
+                    <select id="NewRole" name="NewRole" class="form-select field--medium">
+                        @foreach (var role in DetailsModel.StaffRoles)
+                        {
+                            <option value="@role" selected="@(role == a.Role)">@RoleNames.Display(role)</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-outline-primary">Change role</button>
+                </form>
+            }
+            else
+            {
+                <p class="control-note">@RoleNames.Display(a.Role). @(Model.IsSelf ? "You cannot change your own role. Ask another administrator." : "Students and staff are separate kinds of account. Create a new account to move between them.")</p>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="settings-row" aria-labelledby="password-heading">
+    <div class="settings-row__intro">
+        <h2 id="password-heading">Password</h2>
+        <p>For someone who has forgotten theirs. Their old password stops working at once, and any lockout from failed sign-ins is cleared.</p>
+    </div>
+    <div class="settings-row__body">
+        <div class="panel control-row">
+            <p class="control-note">A new temporary password is created and shown to you once.</p>
+            <form method="post" asp-page-handler="ResetPassword" class="inline-form">
+                <button type="submit" class="btn btn-outline-primary">Reset password</button>
+            </form>
+        </div>
+    </div>
+</section>
+
+<section class="settings-row" aria-labelledby="access-heading">
+    <div class="settings-row__intro">
+        <h2 id="access-heading">Access</h2>
+        <p>Deactivate accounts for people who have left. Their exams, marks and history stay in the record.</p>
+    </div>
+    <div class="settings-row__body">
+        <div class="panel control-row @(a.IsActive ? "panel--danger" : null)">
+            @if (Model.IsSelf)
+            {
+                <p class="control-note">You cannot deactivate your own account.</p>
+            }
+            else if (a.IsActive)
+            {
+                <p class="control-note">They will be signed out within a minute and cannot sign in until reactivated.</p>
+                <form method="post" asp-page-handler="Active" asp-route-active="false" class="inline-form">
+                    <button type="submit" class="btn btn-outline-danger">Deactivate account</button>
+                </form>
+            }
+            else
+            {
+                <p class="control-note">This account is deactivated and cannot sign in.</p>
+                <form method="post" asp-page-handler="Active" asp-route-active="true" class="inline-form">
+                    <button type="submit" class="btn btn-primary">Reactivate account</button>
+                </form>
+            }
+        </div>
+    </div>
+</section>

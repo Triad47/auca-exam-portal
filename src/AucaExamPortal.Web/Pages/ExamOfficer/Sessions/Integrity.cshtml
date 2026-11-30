@@ -2,49 +2,58 @@
 @model IntegrityModel
 @{
     ViewData["Title"] = "Integrity settings";
+    var locked = Model.Policy.IsLocked;
+    var levelChoice = new IntegrityLevelChoice("Input.PresetLevel", locked ? Model.Policy.PresetLevel : Model.Input.PresetLevel, locked);
 }
 
-<div class="narrow">
-    <p class="breadcrumb-link"><a asp-page="Details" asp-route-id="@Model.Session.Id">@Model.Session.CourseCode @Model.Session.Title</a></p>
-    <h1>Integrity settings</h1>
-    <p class="lead-text">Everything the exam room notices is recorded as a flag for the invigilator. Nothing fails or blocks a student automatically.</p>
-
-    @if (Model.Policy.IsLocked)
+<p class="breadcrumb-link"><a asp-page="Details" asp-route-id="@Model.Session.Id">@Model.Session.CourseCode @Model.Session.Title</a></p>
+<div class="page-header">
+    <div>
+        <h1>Integrity settings</h1>
+        <p class="home-date">@Model.Session.CourseCode @Model.Session.Title. Everything the exam room notices is recorded for the invigilator. Nothing fails or blocks a student automatically.</p>
+    </div>
+    @if (locked)
     {
-        <dl class="facts">
-            <dt>Level</dt>
-            <dd>@IntegrityNames.Level(Model.Policy.PresetLevel)</dd>
-            <dt>Allowed network</dt>
-            <dd>@(Model.Policy.AllowedIpRange ?? "Any network")</dd>
-        </dl>
-        <p class="hint">The session has started, so these settings are locked and every student sits under the same rules.</p>
-    }
-    else
-    {
-        <form method="post" novalidate>
-            <partial name="_FormErrors" />
-
-            <fieldset class="field">
-                <legend>Level</legend>
-                @foreach (var level in IntegrityModel.Levels)
-                {
-                    <div class="field--check">
-                        <input type="radio" class="form-check-input" asp-for="Input.PresetLevel" value="@level" id="level-@level" />
-                        <label for="level-@level">@IntegrityNames.Level(level)</label>
-                    </div>
-                }
-            </fieldset>
-
-            <div class="field">
-                <label asp-for="Input.AllowedIpRange">Allowed network (optional)</label>
-                <input asp-for="Input.AllowedIpRange" class="form-control field--medium" aria-describedby="network-hint" />
-                <p id="network-hint" class="hint">For example 10.20.0.0/16 for the campus network. Students who connect from elsewhere are flagged once. Leave empty to allow any network. Applies to medium and high.</p>
-            </div>
-
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Save integrity settings</button>
-                <a asp-page="Details" asp-route-id="@Model.Session.Id" class="btn btn-link">Cancel</a>
-            </div>
-        </form>
+        <span class="status-pill status-pill--neutral">Locked</span>
     }
 </div>
+
+@if (locked)
+{
+    <p class="status-message status-message--info">The session has started, so these settings are locked and every student sits under the same rules.</p>
+}
+
+<form method="post" novalidate class="settings-form">
+    <partial name="_FormErrors" />
+
+    <section class="settings-row" aria-labelledby="level-heading">
+        <div class="settings-row__intro">
+            <h2 id="level-heading">Level</h2>
+            <p>Students read these rules on the briefing page before they start.</p>
+        </div>
+        <div class="settings-row__body">
+            <partial name="_IntegrityLevelChoice" model="levelChoice" />
+        </div>
+    </section>
+
+    <section class="settings-row" aria-labelledby="network-heading">
+        <div class="settings-row__intro">
+            <h2 id="network-heading">Allowed network</h2>
+            <p>With Medium or High, students who connect from elsewhere are recorded once. Leave it empty to allow any network.</p>
+        </div>
+        <div class="settings-row__body">
+            <div class="field">
+                <label asp-for="Input.AllowedIpRange">Network range (optional)</label>
+                <input asp-for="Input.AllowedIpRange" class="form-control field--medium code-input" placeholder="10.20.0.0/16" disabled="@locked" />
+            </div>
+        </div>
+    </section>
+
+    @if (!locked)
+    {
+        <div class="settings-actions">
+            <button type="submit" class="btn btn-primary">Save integrity settings</button>
+            <a asp-page="Details" asp-route-id="@Model.Session.Id" class="btn btn-link">Cancel</a>
+        </div>
+    }
+</form>

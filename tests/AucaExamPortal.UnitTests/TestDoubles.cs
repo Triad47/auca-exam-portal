@@ -37,8 +37,23 @@ public sealed class FakeUserDirectory(AppDbContext db) : IUserDirectory
     public Task<Result<string>> CreateAsync(NewUser user, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Account creation is covered by Identity, not these tests.");
 
-    public Task<PagedList<UserListItemDto>> ListAsync(int page, string? role, CancellationToken cancellationToken) =>
+    public Task<PagedList<UserListItemDto>> ListAsync(int page, string? role, string? search, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Not used by these tests.");
+
+    public Task<UserDetailsDto?> GetDetailsAsync(string userId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Account management is covered by Identity, not these tests.");
+
+    public Task<Result> UpdateProfileAsync(string userId, string fullName, string email, string? studentNumber, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Account management is covered by Identity, not these tests.");
+
+    public Task<Result> ChangeRoleAsync(string userId, string role, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Account management is covered by Identity, not these tests.");
+
+    public Task<Result> SetPasswordAsync(string userId, string password, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Account management is covered by Identity, not these tests.");
+
+    public Task<Result> SetActiveAsync(string userId, bool active, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Account management is covered by Identity, not these tests.");
 
     public async Task<IReadOnlyList<UserSummaryDto>> ListInRoleAsync(string role, CancellationToken cancellationToken)
     {

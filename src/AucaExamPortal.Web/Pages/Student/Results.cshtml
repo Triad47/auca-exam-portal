@@ -44,9 +44,17 @@ else
                             {
                                 <partial name="_AppealStatus" model="result.AppealStatus.Value" />
                             }
+                            else if (Model.Portal?.AppealDeadline(result.PublishedAt) is { } deadline && Model.Now > deadline)
+                            {
+                                <span class="hint">Appeals closed @KigaliTime.FormatDay(deadline)</span>
+                            }
                             else
                             {
                                 <a asp-page="Appeals/Create" asp-route-sessionId="@result.SessionId">Appeal this result</a>
+                                @if (Model.Portal?.AppealDeadline(result.PublishedAt) is { } due)
+                                {
+                                    <span class="hint">by @KigaliTime.FormatDay(due)</span>
+                                }
                             }
                         </td>
                     </tr>

@@ -10,6 +10,7 @@ using AucaExamPortal.Web.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using Serilog;
 
 // Number fields post values like 1.5 whatever language the server runs in. Without one fixed culture,
@@ -30,6 +31,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<ExpiredAttemptWorker>();
 builder.Services.AddPortalRateLimits();
 
+// Role changes, password resets and deactivation reach signed-in sessions within a minute.
+builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -102,5 +105,16 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapRazorPages();
 app.MapHub<ExamMonitoringHub>("/hubs/exam-monitoring").RequireAuthorization();
+
+// The logo an administrator uploaded in Settings, or the AUCA seal shipped with the portal. Public, because the
+// sign-in page shows it. The page adds ?v= with the upload time, so a new logo replaces the cached one at once.
+app.MapGet("/branding/logo", async (HttpContext context, AucaExamPortal.Application.Settings.PortalSettingsService settings, CancellationToken cancellationToken) =>
+{
+    var logo = await settings.GetLogoAsync(cancellationToken);
+    context.Response.Headers.CacheControl = "public, max-age=86400";
+    return logo is null
+        ? Results.Redirect("/images/auca-logo-256.png")
+        : Results.File(logo.Bytes, logo.ContentType);
+}).AllowAnonymous();
 
 app.Run();

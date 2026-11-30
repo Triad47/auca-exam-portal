@@ -55,6 +55,17 @@ public sealed class AppealService(
             return Result.Failure("You can only appeal a result that has been published to you.");
         }
 
+        var windowDays = await db.PortalSettings.Select(s => (int?)s.AppealWindowDays).SingleOrDefaultAsync(cancellationToken) ?? 0;
+        if (windowDays > 0)
+        {
+            var publishedAt = await db.ResultPublications.Where(p => p.ExamSessionId == examSessionId)
+                .Select(p => p.PublishedAt).SingleAsync(cancellationToken);
+            if (clock.GetUtcNow() > publishedAt.AddDays(windowDays))
+            {
+                return Result.Failure($"Appeals for this exam closed on {KigaliTime.FormatDate(publishedAt.AddDays(windowDays))}, {windowDays} days after results were published. Contact the exam office if you have a serious reason.");
+            }
+        }
+
         if (await db.Appeals.AnyAsync(
                 a => a.ExamSessionId == examSessionId && a.StudentId == studentId && a.Status == AppealStatus.Open, cancellationToken))
         {
@@ -192,12 +203,15 @@ public sealed class AppealService(
         auditLog.Record(request.Upheld ? "AppealUpheld" : "AppealRejected", nameof(Appeal), appeal.Id.ToString());
 
         var student = (await userDirectory.GetByIdsAsync([appeal.StudentId], cancellationToken))[appeal.StudentId];
-        notifier.Queue(
-            student.Email,
-            $"Appeal decided: {details.CourseCode} {details.SessionTitle}",
-            $"Dear {student.FullName},\n\nYour appeal for {details.CourseCode} {details.SessionTitle} has been " +
-            $"{(request.Upheld ? "upheld and your result corrected" : "reviewed and the original result stands")}.\n\n" +
-            $"Response from the exam office:\n{request.Response.Trim()}\n\nAUCA Exam Office");
+        if (await db.PortalSettings.Select(s => (bool?)s.EmailOnAppealDecided).SingleOrDefaultAsync(cancellationToken) ?? true)
+        {
+            notifier.Queue(
+                student.Email,
+                $"Appeal decided: {details.CourseCode} {details.SessionTitle}",
+                $"Dear {student.FullName},\n\nYour appeal for {details.CourseCode} {details.SessionTitle} has been " +
+                $"{(request.Upheld ? "upheld and your result corrected" : "reviewed and the original result stands")}.\n\n" +
+                $"Response from the exam office:\n{request.Response.Trim()}\n\nAUCA Exam Office");
+        }
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

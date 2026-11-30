@@ -35,8 +35,11 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signInManager, ILo
         if (signIn.IsLockedOut)
         {
             logger.LogWarning("Sign in blocked for locked account {Email}", Input.Email);
-            ModelState.AddModelError(string.Empty,
-                "This account is locked after too many failed attempts. Wait 10 minutes, then try again.");
+            // Administrators deactivate an account with a lockout that never ends; failed attempts lock it for minutes.
+            var account = await signInManager.UserManager.FindByEmailAsync(Input.Email);
+            ModelState.AddModelError(string.Empty, account?.LockoutEnd?.Year >= 9000
+                ? "This account has been deactivated. Contact the administrator if you still need access."
+                : "This account is locked after too many failed attempts. Wait 10 minutes, then try again.");
             return Page();
         }
 

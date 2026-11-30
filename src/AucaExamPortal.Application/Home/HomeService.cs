@@ -126,6 +126,8 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
         var published = await db.ResultPublications.AsNoTracking().Select(p => new { p.ExamSessionId, p.PublishedAt }).ToListAsync(cancellationToken);
         var marks = await db.ResultEntries.AsNoTracking().Select(r => new { r.ExamSessionId, r.StudentId }).Distinct().ToListAsync(cancellationToken);
         var publishedExams = await db.Exams.AsNoTracking().Where(e => e.PublishedAt != null).Select(e => e.ExamSessionId).ToListAsync(cancellationToken);
+        var stillGrading = await db.GradingSubmissions.AsNoTracking().Where(g => g.RecordedAt == null)
+            .Select(g => g.ExamSessionId).Distinct().ToListAsync(cancellationToken);
 
         var ended = sessions.Where(s => s.EndsAt <= now).OrderByDescending(s => s.StartsAt).Take(8)
             .Select(s => new
@@ -134,7 +136,8 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
                 Marks = marks.Count(m => m.ExamSessionId == s.Id),
                 PublishedAt = published.SingleOrDefault(p => p.ExamSessionId == s.Id)?.PublishedAt,
             }).ToList();
-        var ready = ended.Where(e => e.PublishedAt is null && e.Marks >= e.Session.Students && e.Session.Students > 0).ToList();
+        // Ready once grading is finished and at least one student has a mark. Students who did not sit the exam do not hold it up.
+        var ready = ended.Where(e => e.PublishedAt is null && e.Marks > 0 && !stillGrading.Contains(e.Session.Id)).ToList();
         var live = sessions.Where(s => s.StartsAt <= now && s.EndsAt > now).ToList();
         var soon = sessions.Where(s => s.StartsAt > now && s.StartsAt < now.AddDays(14)).ToList();
 
@@ -147,7 +150,10 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
 
         foreach (var item in ready)
         {
-            tasks.Add(new HomeTask(item.Marks, "Marks ready to publish", $"{item.Session.Name}. Every student has a mark.", "Ready", HomeTone.Success,
+            var detail = item.Marks >= item.Session.Students
+                ? $"{item.Session.Name}, {When(item.Session.StartsAt)}. Every student has a mark."
+                : $"{item.Session.Name}, {When(item.Session.StartsAt)}. Grading is finished. {item.Marks} of {item.Session.Students} students {(item.Marks == 1 ? "has" : "have")} a mark.";
+            tasks.Add(new HomeTask(item.Marks, "Marks ready to publish", detail, "Ready", HomeTone.Success,
                 new HomeLink(HomeDestination.SessionResults, item.Session.Id.ToString(CultureInfo.InvariantCulture))));
         }
 
@@ -166,7 +172,7 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
         var next = appeals.Count > 0
             ? new HomeNextStep($"{Plural(appeals.Count, "student appeal is", "student appeals are")} waiting for your decision.", "Decide appeals", new HomeLink(HomeDestination.Appeals))
             : ready.Count > 0
-                ? new HomeNextStep($"{ready[0].Session.Name} has a mark for every student and is ready to publish.", "Publish results",
+                ? new HomeNextStep($"{ready[0].Session.Name} on {When(ready[0].Session.StartsAt)} is graded and ready to publish.", "Publish results",
                     new HomeLink(HomeDestination.SessionResults, ready[0].Session.Id.ToString(CultureInfo.InvariantCulture)))
                 : live.Count > 0
                     ? new HomeNextStep($"{live[0].Name} is running now in {live[0].Room} until {KigaliTime.FormatTime(live[0].EndsAt)}.", "Open session",
@@ -175,10 +181,14 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
 
         var table = new HomeTable("Results",
             [new("Exam"), new("Date"), new("Marks in", true)],
-            ended.Select(e => new HomeRow([e.Session.Name, Day(e.Session.StartsAt), $"{e.Marks} of {e.Session.Students}"],
+            ended.Select(e => new HomeRow([e.Session.Name, When(e.Session.StartsAt), $"{e.Marks} of {e.Session.Students}"],
                 new HomeLink(HomeDestination.SessionResults, e.Session.Id.ToString(CultureInfo.InvariantCulture)),
-                e.PublishedAt is not null ? $"Published {Day(e.PublishedAt.Value)}" : e.Marks >= e.Session.Students ? "Ready to publish" : "Waiting for grading",
-                e.PublishedAt is not null ? HomeTone.Neutral : e.Marks >= e.Session.Students ? HomeTone.Success : HomeTone.Warning)).ToList(),
+                e.PublishedAt is not null ? $"Published {Day(e.PublishedAt.Value)}"
+                    : stillGrading.Contains(e.Session.Id) ? "Waiting for grading"
+                    : e.Marks > 0 ? "Ready to publish" : "No marks yet",
+                e.PublishedAt is not null ? HomeTone.Neutral
+                    : stillGrading.Contains(e.Session.Id) ? HomeTone.Warning
+                    : e.Marks > 0 ? HomeTone.Success : HomeTone.Neutral)).ToList(),
             "No exams have taken place yet. Results appear here once a session ends.", new HomeLink(HomeDestination.ExamSessions), "All exam sessions");
 
         return new HomeDto(firstName, next, tasks, "No appeals, results or scheduling problems are waiting on you.",
@@ -395,6 +405,9 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
             s.StartsAt <= now, destination is { } d ? new HomeLink(d, s.Id.ToString(CultureInfo.InvariantCulture)) : null)).ToList();
 
     private static string Day(DateTimeOffset moment) => KigaliTime.FormatDay(moment);
+
+    // Day and start time, so two sessions with the same name on the same day can be told apart.
+    private static string When(DateTimeOffset moment) => $"{KigaliTime.FormatDay(moment)}, {KigaliTime.FormatTime(moment)}";
 
     private static string DaysUntil(DateTimeOffset moment, DateTimeOffset now)
     {

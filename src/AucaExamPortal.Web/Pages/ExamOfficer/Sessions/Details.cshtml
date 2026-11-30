@@ -33,7 +33,9 @@
         <h2 id="attendance-heading">Attendance</h2>
         @if (attendance.LastMarkedAt is null)
         {
-            <div class="empty-state"><p>The invigilator has not taken attendance yet. It opens one hour before the exam starts.</p></div>
+            <div class="empty-state"><p>@(DateTimeOffset.UtcNow >= Model.Session.StartsAt.AddHours(-1)
+                ? "The invigilator has not saved attendance for this session yet."
+                : $"No attendance yet. The invigilator can take it from {KigaliTime.FormatTime(Model.Session.StartsAt.AddHours(-1))} on {KigaliTime.FormatDay(Model.Session.StartsAt)}.")</p></div>
         }
         else
         {

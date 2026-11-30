@@ -1,6 +1,5 @@
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Users;
-using AucaExamPortal.Web.Pages.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -11,13 +10,15 @@ public sealed class IndexModel(UserService userService) : PageModel
     [BindProperty(SupportsGet = true)]
     public string? Role { get; set; }
 
-    public PagedList<UserListItemDto> Users { get; private set; } = new([], 1, 1, 0);
+    [BindProperty(SupportsGet = true)]
+    public string? Search { get; set; }
 
-    public PagerModel Pager => new(Users.Page, Users.TotalPages, Users.TotalCount, "users");
+    public PagedList<UserListItemDto> Users { get; private set; } = new([], 1, 1, 0);
 
     public async Task OnGetAsync([FromQuery(Name = "pageNumber")] int page, CancellationToken cancellationToken)
     {
         Role = string.IsNullOrEmpty(Role) ? null : Role;
-        Users = await userService.ListAsync(page, Role, cancellationToken);
+        Search = string.IsNullOrWhiteSpace(Search) ? null : Search.Trim();
+        Users = await userService.ListAsync(page, Role, Search, cancellationToken);
     }
 }

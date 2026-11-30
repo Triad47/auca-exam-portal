@@ -1,13 +1,16 @@
 using System.ComponentModel.DataAnnotations;
+using AucaExamPortal.Application.Grading;
 using AucaExamPortal.Application.Results;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages.ExamOfficer.Appeals;
 
-public sealed class DecideModel(AppealService appealService) : PageModel
+public sealed class DecideModel(AppealService appealService, GradingService grading) : PageModel
 {
     public AppealDetailsDto Appeal { get; private set; } = null!;
+
+    public GradingDetailsDto? Paper { get; private set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -42,6 +45,7 @@ public sealed class DecideModel(AppealService appealService) : PageModel
         }
 
         Appeal = appeal;
+        Paper = await grading.GetForAppealAsync(appeal.ExamSessionId, appeal.StudentId, cancellationToken);
         return true;
     }
 

@@ -19,7 +19,7 @@ internal sealed class TranscriptPdfRenderer : ITranscriptPdfRenderer
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    public byte[] Render(TranscriptDocumentDto transcript, string verificationUrl)
+    public byte[] Render(TranscriptDocumentDto transcript, string verificationUrl, string institutionName)
     {
         var qrCode = new PngByteQRCode(QRCodeGenerator.GenerateQrCode(verificationUrl, QRCodeGenerator.ECCLevel.M)).GetGraphic(10);
 
@@ -31,7 +31,7 @@ internal sealed class TranscriptPdfRenderer : ITranscriptPdfRenderer
 
             page.Header().Column(header =>
             {
-                header.Item().Text("Adventist University of Central Africa").FontSize(16).Bold().FontColor(Navy);
+                header.Item().Text(institutionName).FontSize(16).Bold().FontColor(Navy);
                 header.Item().Text("Examination transcript").FontSize(12).FontColor(Muted);
                 header.Item().PaddingTop(8).LineHorizontal(2).LineColor(Navy);
             });

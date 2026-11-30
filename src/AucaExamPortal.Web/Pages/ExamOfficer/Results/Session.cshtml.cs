@@ -20,7 +20,7 @@ public sealed class SessionModel(ResultService resultService) : PageModel
             return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
         }
 
-        TempData["StatusMessage"] = "Results published. Students have been emailed.";
+        TempData["StatusMessage"] = "Results published. Students with a mark have been emailed.";
         return RedirectToPage(new { id });
     }
 

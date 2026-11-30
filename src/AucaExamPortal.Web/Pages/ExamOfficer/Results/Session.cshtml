@@ -1,42 +1,61 @@
 @page "{id:int}"
 @model SessionModel
+@using AucaExamPortal.Web.Pages.Shared
 @{
-    ViewData["Title"] = $"Results for {Model.Results.CourseCode} {Model.Results.SessionTitle}";
+    var r = Model.Results;
+    ViewData["Title"] = $"Results for {r.CourseCode} {r.SessionTitle}";
+    var reasons = r.Rows.Where(row => row.Missing is not null).GroupBy(row => row.Missing!.Value)
+        .Select(g => $"{g.Count()} {ResultNames.Missing(g.Key).ToLowerInvariant()}").ToList();
+    // Students without a mark go first: they are the ones the exam office has to look at.
+    var rows = r.Rows.OrderBy(row => row.Score is not null).ThenBy(row => row.StudentNumber).ToList();
+    var canPublish = r.PublishedAt is null && r.MarkedCount > 0;
 }
 
-<p class="breadcrumb-link"><a asp-page="../Sessions/Details" asp-route-id="@Model.Results.SessionId">@Model.Results.CourseCode @Model.Results.SessionTitle</a></p>
+<p class="breadcrumb-link"><a asp-page="../Sessions/Details" asp-route-id="@r.SessionId">@r.CourseCode @r.SessionTitle</a></p>
 <div class="page-header">
-    <h1>Results</h1>
-    @if (Model.Results.PublishedAt is null && Model.Results.MissingCount == 0 && Model.Results.Rows.Count > 0)
+    <div>
+        <h1>Results</h1>
+        <p class="home-date">@r.CourseCode @r.SessionTitle, @KigaliTime.FormatDay(r.StartsAt) at @KigaliTime.FormatTime(r.StartsAt)</p>
+    </div>
+    @if (canPublish)
     {
-        <form method="post" asp-page-handler="Publish">
-            <button type="submit" class="btn btn-primary">Publish results to students</button>
+        <form method="post" asp-page-handler="Publish" class="page-header__actions">
+            <button type="submit" class="btn btn-primary">Publish @(r.MarkedCount == 1 ? "1 result" : $"{r.MarkedCount} results")</button>
         </form>
     }
 </div>
 
 <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
 
-@if (Model.Results.PublishedAt is not null)
-{
-    <p class="status-pill status-pill--ok">Published @KigaliTime.Format(Model.Results.PublishedAt.Value)</p>
-}
-else if (Model.Results.MissingCount > 0)
-{
-    <p class="status-pill status-pill--warn">Not published. @Wording.Count(Model.Results.MissingCount, "student still has", "students still have") no mark.</p>
-}
-else
-{
-    <p class="status-pill">Not published. Every student has a mark. Check them, then publish.</p>
-}
+<section class="results-summary" aria-label="Summary">
+    @if (r.PublishedAt is not null)
+    {
+        <p class="results-summary__lead">Published @KigaliTime.Format(r.PublishedAt.Value). @r.MarkedCount of @r.Rows.Count students can see their mark.</p>
+        @if (r.MissingCount > 0)
+        {
+            <p>@Wording.Count(r.MissingCount, "student has", "students have") no mark yet: @string.Join(", ", reasons). A mark recorded later shows to that student straight away.</p>
+        }
+    }
+    else if (r.Rows.Count == 0)
+    {
+        <p class="results-summary__lead">No students are enrolled in this course.</p>
+    }
+    else if (r.MarkedCount == 0)
+    {
+        <p class="results-summary__lead">No marks yet. Publishing opens once the lecturer records the first total.</p>
+        <p>@string.Join(", ", reasons).</p>
+    }
+    else
+    {
+        <p class="results-summary__lead">@r.MarkedCount of @r.Rows.Count students @(r.MarkedCount == 1 ? "has" : "have") a mark. Check them, then publish.</p>
+        @if (r.MissingCount > 0)
+        {
+            <p>@Wording.Count(r.MissingCount, "student has", "students have") no mark: @string.Join(", ", reasons). They will not see anything when you publish. Their mark shows to them as soon as it is recorded later, for example after a make up exam.</p>
+        }
+    }
+</section>
 
-@if (Model.Results.Rows.Count == 0)
-{
-    <div class="empty-state">
-        <p>No students are enrolled in this course.</p>
-    </div>
-}
-else
+@if (r.Rows.Count > 0)
 {
     <div class="table-wrap">
         <table class="table table--stack">
@@ -51,24 +70,26 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in Model.Results.Rows)
+                @foreach (var row in rows)
                 {
                     <tr>
                         <td class="code" data-label="Student number">@row.StudentNumber</td>
                         <td data-label="Name">@row.StudentName</td>
                         @if (row.Score is null)
                         {
-                            <td class="num" data-label="Mark">Not graded</td>
-                            <td class="num" data-label="Percent"></td>
-                            <td data-label="Grade"></td>
+                            <td data-label="Mark" colspan="3"><span class="status-pill status-pill--warn">@ResultNames.Missing(row.Missing!.Value)</span></td>
                         }
                         else
                         {
-                            <td class="num" data-label="Mark">@row.Score.Value.ToString("0.##") / @row.MaxScore!.Value.ToString("0.##")</td>
+                            <td class="num" data-label="Mark">@row.Score.Value.ToString("0.##") of @row.MaxScore!.Value.ToString("0.##")</td>
                             <td class="num" data-label="Percent">@row.Percentage!.Value.ToString("0.0")%</td>
                             <td data-label="Grade">@row.Grade</td>
                         }
                         <td data-label="Notes">
+                            @if (row.Missing is { } missing)
+                            {
+                                <span class="hint">@ResultNames.NextStep(missing)</span>
+                            }
                             @if (row.Revisions > 0)
                             {
                                 <span>Corrected @(row.Revisions == 1 ? "once" : $"{row.Revisions} times")</span>

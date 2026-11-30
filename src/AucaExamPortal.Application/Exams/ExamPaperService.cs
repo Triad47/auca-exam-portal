@@ -5,6 +5,7 @@ using AucaExamPortal.Application.Academic;
 using AucaExamPortal.Application.QuestionBank;
 using AucaExamPortal.Application.Scheduling;
 using AucaExamPortal.Domain.Exams;
+using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.Application.Exams;
@@ -35,7 +36,7 @@ public sealed class ExamPaperService(
                 .Select(e => new { e.Id, e.CourseId, e.PublishedContentJson }).SingleOrDefaultAsync(cancellationToken);
             if (exam is null) { return Result<ExamPaperDto>.Failure("The exam paper has not been published. Ask the invigilator to contact your lecturer."); }
             var published = JsonSerializer.Deserialize<PublishedExamContent>(exam.PublishedContentJson!)!;
-            var snapshot = Generate(published);
+            var snapshot = Generate(published, await ShufflesAsync(examSessionId, cancellationToken));
             var paper = new ExamPaper(exam.Id, examSessionId, exam.CourseId, currentUser.UserId!, JsonSerializer.Serialize(snapshot), now);
             db.ExamPapers.Add(paper);
             await db.SaveChangesAsync(cancellationToken);
@@ -100,6 +101,15 @@ public sealed class ExamPaperService(
         return new PaperForGradingDto(paper.Id, paper.ExamSessionId, paper.CourseId, paper.StudentId, Read(paper.SnapshotJson));
     }
 
+    // The exam office reads a student's marked paper to decide an appeal. It never changes it.
+    internal async Task<PaperForGradingDto?> GetForExamOfficeAsync(int examSessionId, string studentId, CancellationToken cancellationToken)
+    {
+        if (!currentUser.IsInRole(Roles.ExamOfficer)) { return null; }
+        var paper = await db.ExamPapers.AsNoTracking().Where(p => p.ExamSessionId == examSessionId && p.StudentId == studentId)
+            .Select(p => new { p.Id, p.ExamSessionId, p.CourseId, p.StudentId, p.SnapshotJson }).SingleOrDefaultAsync(cancellationToken);
+        return paper is null ? null : new PaperForGradingDto(paper.Id, paper.ExamSessionId, paper.CourseId, paper.StudentId, Read(paper.SnapshotJson));
+    }
+
     private static PaperSnapshot Read(string snapshotJson) => JsonSerializer.Deserialize<PaperSnapshot>(snapshotJson)!;
 
     private static ExamPaperDto ToStudentDto(Guid paperId, int sessionId, PaperSnapshot snapshot) => new(paperId, sessionId,
@@ -107,12 +117,30 @@ public sealed class ExamPaperService(
             new PaperQuestionDto(q.Id, q.Content.Text, q.Content.Type, q.Content.Marks,
                 q.Options.Select(o => new PaperOptionDto(o.Id, o.Text)).ToList())).ToList())).ToList());
 
-    private static PaperSnapshot Generate(PublishedExamContent published) => new(published.Sections.Select(section =>
+    // The session's integrity level decides whether each student gets the questions and options in their own order.
+    // Pools always draw at random, otherwise every student would get the same questions from the pool.
+    private async Task<bool> ShufflesAsync(int examSessionId, CancellationToken cancellationToken)
+    {
+        var own = await db.ExamIntegrityPolicies.AsNoTracking().Where(p => p.ExamSessionId == examSessionId)
+            .Select(p => (bool?)p.RandomizeQuestions).SingleOrDefaultAsync(cancellationToken);
+        if (own is { } shuffles) { return shuffles; }
+        var defaults = await db.IntegrityDefaults.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        return defaults?.CreatePolicyFor(examSessionId).RandomizeQuestions ?? false;
+    }
+
+    private static PaperSnapshot Generate(PublishedExamContent published, bool shuffle) => new(published.Sections.Select(section =>
     {
         var selected = new List<ApprovedQuestionDto>(section.FixedQuestions);
-        foreach (var pool in section.Pools) { selected.AddRange(Shuffle(pool.Questions).Take(pool.Count)); }
-        var questions = Shuffle(selected).Select(question => new PaperQuestionSnapshot(Guid.NewGuid(), question.Id, question.Content,
-            Shuffle(question.Content.Options).Select(o => new PaperOptionSnapshot(Guid.NewGuid(), o.Text, o.IsCorrect)).ToList())).ToList();
+        foreach (var pool in section.Pools)
+        {
+            var drawn = Shuffle(pool.Questions).Take(pool.Count).ToHashSet();
+            selected.AddRange(shuffle ? drawn : pool.Questions.Where(drawn.Contains));
+        }
+
+        var ordered = shuffle ? Shuffle(selected) : selected;
+        var questions = ordered.Select(question => new PaperQuestionSnapshot(Guid.NewGuid(), question.Id, question.Content,
+            (shuffle ? Shuffle(question.Content.Options) : question.Content.Options)
+                .Select(o => new PaperOptionSnapshot(Guid.NewGuid(), o.Text, o.IsCorrect)).ToList())).ToList();
         return new PaperSectionSnapshot(section.Title, questions);
     }).ToList());
 

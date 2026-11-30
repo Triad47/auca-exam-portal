@@ -37,7 +37,11 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
         return Result<string>.Success(account.Id);
     }
 
-    public Task<PagedList<UserListItemDto>> ListAsync(int page, string? role, CancellationToken cancellationToken)
+    // Deactivation is a lockout that never ends. Lockouts from mistyped passwords last minutes, so anything
+    // locked beyond this point was switched off by an administrator.
+    private static readonly DateTimeOffset DeactivatedFrom = new(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    public Task<PagedList<UserListItemDto>> ListAsync(int page, string? role, string? search, CancellationToken cancellationToken)
     {
         var accounts =
             from user in db.Users
@@ -50,12 +54,100 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
             accounts = accounts.Where(a => a.RoleName == role);
         }
 
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            accounts = accounts.Where(a => a.user.FullName.ToLower().Contains(term)
+                || a.user.Email!.ToLower().Contains(term)
+                || (a.user.StudentNumber != null && a.user.StudentNumber.Contains(term)));
+        }
+
         return accounts
             .AsNoTracking()
             .OrderBy(a => a.user.FullName)
-            .Select(a => new UserListItemDto(a.user.Id, a.user.FullName, a.user.Email!, a.user.StudentNumber, a.RoleName))
+            .Select(a => new UserListItemDto(a.user.Id, a.user.FullName, a.user.Email!, a.user.StudentNumber, a.RoleName,
+                a.user.LockoutEnd == null || a.user.LockoutEnd < DeactivatedFrom))
             .ToPagedListAsync(page, cancellationToken);
     }
+
+    public async Task<UserDetailsDto?> GetDetailsAsync(string userId, CancellationToken cancellationToken)
+    {
+        var account = await (
+            from user in db.Users.AsNoTracking()
+            join userRole in db.UserRoles on user.Id equals userRole.UserId
+            join identityRole in db.Roles on userRole.RoleId equals identityRole.Id
+            where user.Id == userId
+            select new { user, RoleName = identityRole.Name! }).FirstOrDefaultAsync(cancellationToken);
+        if (account is null) { return null; }
+        var lockout = account.user.LockoutEnd;
+        var active = lockout is null || lockout < DeactivatedFrom;
+        return new UserDetailsDto(account.user.Id, account.user.FullName, account.user.Email!, account.user.StudentNumber, account.RoleName,
+            active, active && lockout > DateTimeOffset.UtcNow ? lockout : null, account.user.AccessFailedCount);
+    }
+
+    public async Task<Result> UpdateProfileAsync(string userId, string fullName, string email, string? studentNumber, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null) { return Result.Failure("This account no longer exists."); }
+        if (studentNumber is not null && await db.Users.AnyAsync(u => u.StudentNumber == studentNumber && u.Id != userId, cancellationToken))
+        {
+            return Result.Failure($"Student number {studentNumber} already belongs to another account.");
+        }
+
+        user.FullName = fullName;
+        user.StudentNumber = studentNumber;
+        if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+        {
+            var emailChanged = await userManager.SetEmailAsync(user, email);
+            if (!emailChanged.Succeeded) { return Failure(emailChanged); }
+            await userManager.SetUserNameAsync(user, email);
+            user.EmailConfirmed = true;
+        }
+
+        var updated = await userManager.UpdateAsync(user);
+        return updated.Succeeded ? Result.Success() : Failure(updated);
+    }
+
+    public async Task<Result> ChangeRoleAsync(string userId, string role, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null) { return Result.Failure("This account no longer exists."); }
+        var current = await userManager.GetRolesAsync(user);
+        var removed = await userManager.RemoveFromRolesAsync(user, current);
+        if (!removed.Succeeded) { return Failure(removed); }
+        var added = await userManager.AddToRoleAsync(user, role);
+        if (!added.Succeeded) { return Failure(added); }
+
+        // The new role applies at the next request instead of whenever the old sign-in cookie expires.
+        await userManager.UpdateSecurityStampAsync(user);
+        return Result.Success();
+    }
+
+    public async Task<Result> SetPasswordAsync(string userId, string password, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null) { return Result.Failure("This account no longer exists."); }
+        var token = await userManager.GeneratePasswordResetTokenAsync(user);
+        var reset = await userManager.ResetPasswordAsync(user, token, password);
+        if (!reset.Succeeded) { return Failure(reset); }
+        await userManager.ResetAccessFailedCountAsync(user);
+        if (user.LockoutEnd is { } end && end < DeactivatedFrom) { await userManager.SetLockoutEndDateAsync(user, null); }
+        return Result.Success();
+    }
+
+    public async Task<Result> SetActiveAsync(string userId, bool active, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null) { return Result.Failure("This account no longer exists."); }
+        await userManager.SetLockoutEnabledAsync(user, true);
+        var changed = await userManager.SetLockoutEndDateAsync(user, active ? null : DateTimeOffset.MaxValue);
+        if (!changed.Succeeded) { return Failure(changed); }
+        if (active) { await userManager.ResetAccessFailedCountAsync(user); }
+        else { await userManager.UpdateSecurityStampAsync(user); }
+        return Result.Success();
+    }
+
+    private static Result Failure(IdentityResult result) => Result.Failure(string.Join(" ", result.Errors.Select(e => e.Description)));
 
     public async Task<IReadOnlyList<UserSummaryDto>> ListInRoleAsync(string role, CancellationToken cancellationToken) =>
         await UsersInRole(role).OrderBy(u => u.FullName).Select(ToSummary).ToListAsync(cancellationToken);

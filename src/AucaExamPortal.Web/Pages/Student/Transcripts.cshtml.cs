@@ -1,10 +1,12 @@
 using AucaExamPortal.Application.Results;
+using AucaExamPortal.Application.Settings;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages.Student;
 
-public sealed class TranscriptsModel(TranscriptService transcriptService, ITranscriptPdfRenderer pdfRenderer) : PageModel
+public sealed class TranscriptsModel(
+    TranscriptService transcriptService, ITranscriptPdfRenderer pdfRenderer, PortalSettingsService portalSettings) : PageModel
 {
     public IReadOnlyList<MyTranscriptDto> Transcripts { get; private set; } = [];
 
@@ -36,7 +38,8 @@ public sealed class TranscriptsModel(TranscriptService transcriptService, ITrans
         }
 
         var verifyUrl = Url.Page("/Verify/Index", pageHandler: null, values: new { code = transcript.VerificationCode }, protocol: Request.Scheme)!;
-        var pdf = pdfRenderer.Render(transcript, verifyUrl);
-        return File(pdf, "application/pdf", $"AUCA transcript {transcript.VerificationCode}.pdf");
+        var portal = await portalSettings.GetAsync(cancellationToken);
+        var pdf = pdfRenderer.Render(transcript, verifyUrl, portal.InstitutionName);
+        return File(pdf, "application/pdf", $"{portal.ShortName} transcript {transcript.VerificationCode}.pdf");
     }
 }

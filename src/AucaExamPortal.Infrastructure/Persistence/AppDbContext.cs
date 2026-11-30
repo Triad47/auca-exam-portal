@@ -54,6 +54,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ExamIntegrityPolicy> ExamIntegrityPolicies => Set<ExamIntegrityPolicy>();
 
+    public DbSet<Domain.Settings.PortalSettings> PortalSettings => Set<Domain.Settings.PortalSettings>();
+
     public DbSet<IntegrityEvent> IntegrityEvents => Set<IntegrityEvent>();
 
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();

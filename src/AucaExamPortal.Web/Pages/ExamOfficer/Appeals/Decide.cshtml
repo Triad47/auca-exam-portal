@@ -1,36 +1,93 @@
 @page "{id:int}"
 @model DecideModel
+@using AucaExamPortal.Domain.QuestionBank
 @{
-    ViewData["Title"] = "Appeal";
+    var a = Model.Appeal;
+    ViewData["Title"] = $"Appeal from {a.StudentName}";
+    string Num(decimal m) => m.ToString("0.##");
+    var number = 0;
 }
 
-<div class="narrow">
-    <p class="breadcrumb-link"><a asp-page="Index">Appeals</a></p>
-    <h1>Appeal for @Model.Appeal.CourseCode @Model.Appeal.SessionTitle</h1>
+<p class="breadcrumb-link"><a asp-page="Index">Appeals</a></p>
+<div class="page-header">
+    <div>
+        <h1>Appeal from @a.StudentName</h1>
+        <p class="home-date"><span class="code">@a.StudentNumber</span>, @a.CourseCode @a.SessionTitle</p>
+    </div>
+    <partial name="_AppealStatus" model="a.Status" />
+</div>
 
-    <dl class="facts">
-        <dt>Student</dt>
-        <dd>@Model.Appeal.StudentName (@Model.Appeal.StudentNumber)</dd>
-        <dt>Submitted</dt>
-        <dd>@KigaliTime.Format(Model.Appeal.SubmittedAt)</dd>
-        <dt>Current mark</dt>
-        <dd>@Model.Appeal.CurrentScore.ToString("0.##") / @Model.Appeal.MaxScore.ToString("0.##")</dd>
-        <dt>Status</dt>
-        <dd><partial name="_AppealStatus" model="Model.Appeal.Status" /></dd>
-    </dl>
+<dl class="facts">
+    <dt>Current mark</dt>
+    <dd>@Num(a.CurrentScore) of @Num(a.MaxScore)</dd>
+    <dt>Submitted</dt>
+    <dd>@KigaliTime.Format(a.SubmittedAt)</dd>
+</dl>
 
-    <h2>Student's reason</h2>
-    <p class="quoted">@Model.Appeal.Reason</p>
+<section class="section" aria-labelledby="reason-heading">
+    <h2 id="reason-heading">Student's reason</h2>
+    <p class="quoted">@a.Reason</p>
+</section>
 
-    @if (Model.Appeal.Status != AucaExamPortal.Domain.Results.AppealStatus.Open)
+<section class="section" aria-labelledby="paper-heading">
+    <h2 id="paper-heading">Marked paper</h2>
+    @if (Model.Paper is null)
     {
-        <h2>Decision</h2>
-        <p class="quoted">@Model.Appeal.Response</p>
+        <p class="hint">No exam paper is on file for this student, for example because the mark was entered without an online exam.</p>
     }
     else
     {
-        <form method="post" class="section" novalidate>
-            <h2>Decision</h2>
+        <p class="hint">Exactly as the lecturer marked it. Questions are in the order this student saw them.</p>
+        <ol class="appeal-paper">
+            @foreach (var q in Model.Paper.Questions)
+            {
+                number++;
+                var answer = q.SelectedOptions.Count > 0 ? string.Join(", ", q.SelectedOptions) : q.AnswerText;
+                var full = q.Score == q.MaxScore;
+                <li class="appeal-paper__item">
+                    <div class="appeal-paper__head">
+                        <span class="appeal-paper__number">Question @number</span>
+                        <span class="status-pill @(full ? "status-pill--ok" : q.Score is null ? "status-pill--warn" : "status-pill--neutral")">@(q.Score is null ? "Not graded" : $"{Num(q.Score.Value)} of {Num(q.MaxScore)}")</span>
+                    </div>
+                    <p class="appeal-paper__question">@q.Text</p>
+                    <p class="appeal-paper__label">Answer</p>
+                    @if (string.IsNullOrWhiteSpace(answer))
+                    {
+                        <p class="hint">No answer</p>
+                    }
+                    else
+                    {
+                        <p class="appeal-paper__answer">@answer</p>
+                    }
+                    @if (q.Type == QuestionType.Essay && q.RubricScores.Count > 0)
+                    {
+                        <ul class="appeal-paper__rubric">
+                            @foreach (var score in q.RubricScores)
+                            {
+                                <li>@q.Rubric[score.CriterionIndex].Description: @Num(score.Score) of @Num(q.Rubric[score.CriterionIndex].Marks)</li>
+                            }
+                        </ul>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(q.Feedback))
+                    {
+                        <p class="appeal-paper__label">Lecturer's feedback</p>
+                        <p class="quoted">@q.Feedback</p>
+                    }
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+<section class="section narrow" aria-labelledby="decision-heading">
+    <h2 id="decision-heading">Decision</h2>
+    @if (a.Status != AucaExamPortal.Domain.Results.AppealStatus.Open)
+    {
+        <p class="quoted">@a.Response</p>
+    }
+    else
+    {
+        <form method="post" novalidate class="appeal-decision">
             <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
 
             <fieldset class="field">
@@ -43,12 +100,13 @@
                     <input type="radio" class="form-check-input" asp-for="Input.Upheld" value="true" id="outcome-uphold" />
                     <label for="outcome-uphold">Uphold. Record a corrected mark.</label>
                 </div>
+                <span asp-validation-for="Input.Upheld" class="field-error"></span>
             </fieldset>
 
-            <div class="field">
-                <label asp-for="Input.NewScore">Corrected mark out of @Model.Appeal.MaxScore.ToString("0.##")</label>
+            <div class="field" id="corrected-mark">
+                <label asp-for="Input.NewScore">Corrected mark out of @Num(a.MaxScore)</label>
                 <input asp-for="Input.NewScore" class="form-control field--short" inputmode="decimal" aria-describedby="score-hint" />
-                <p id="score-hint" class="hint">Only needed when you uphold the appeal. The old mark stays in the record.</p>
+                <p id="score-hint" class="hint">The current mark is @Num(a.CurrentScore). It stays in the record next to the correction.</p>
                 <span asp-validation-for="Input.NewScore" class="field-error"></span>
             </div>
 
@@ -61,4 +119,8 @@
             <button type="submit" class="btn btn-primary">Send decision</button>
         </form>
     }
-</div>
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/appeal-decision.js" asp-append-version="true"></script>
+}

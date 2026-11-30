@@ -2,51 +2,89 @@
 @model IndexModel
 @{
     ViewData["Title"] = "Users";
+    var users = Model.Users;
 }
 
 <div class="page-header">
-    <h1>Users</h1>
+    <div>
+        <h1>Users</h1>
+        <p class="home-date">@Wording.Count(users.TotalCount, "account", "accounts")@(Model.Search is null && Model.Role is null ? "" : " match")</p>
+    </div>
     <a asp-page="Create" class="btn btn-primary">Add user</a>
 </div>
 
-<nav class="filter-links" aria-label="Filter by role">
-    <a asp-route-role="" aria-current="@(Model.Role is null ? "page" : null)">All</a>
-    @foreach (var role in Roles.All)
+<form method="get" class="toolbar" role="search" aria-label="Find users">
+    <div class="toolbar__search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+        <label for="search" class="visually-hidden">Search by name, email or student number</label>
+        <input id="search" name="search" value="@Model.Search" class="form-control" placeholder="Search by name, email or student number" autocomplete="off" />
+    </div>
+    <label for="role" class="visually-hidden">Role</label>
+    <select id="role" name="role" class="form-select toolbar__select">
+        <option value="">All roles</option>
+        @foreach (var role in Roles.All)
+        {
+            <option value="@role" selected="@(Model.Role == role)">@RoleNames.Display(role)</option>
+        }
+    </select>
+    <button type="submit" class="btn btn-outline-primary">Search</button>
+    @if (Model.Search is not null || Model.Role is not null)
     {
-        <a asp-route-role="@role" aria-current="@(Model.Role == role ? "page" : null)">@RoleNames.Display(role)</a>
+        <a asp-page="Index" class="btn btn-link">Clear</a>
     }
-</nav>
+</form>
 
-@if (Model.Users.TotalCount == 0)
+@if (users.TotalCount == 0)
 {
     <div class="empty-state">
-        <p>No accounts match this filter. Add a user, or choose another role above.</p>
+        <p>No accounts match. Check the spelling, try part of the email address, or clear the search.</p>
     </div>
 }
 else
 {
     <div class="table-wrap">
-        <table class="table">
+        <table class="table table--stack">
             <thead>
                 <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Email</th>
                     <th scope="col">Role</th>
                     <th scope="col">Student number</th>
+                    <th scope="col">Status</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach (var user in Model.Users.Items)
+                @foreach (var user in users.Items)
                 {
                     <tr>
-                        <td>@user.FullName</td>
-                        <td>@user.Email</td>
-                        <td>@RoleNames.Display(user.Role)</td>
-                        <td class="code">@user.StudentNumber</td>
+                        <td data-label="Name">
+                            <a class="user-cell" asp-page="Details" asp-route-id="@user.Id">
+                                <span class="avatar avatar--sm" aria-hidden="true">@Initials.For(user.FullName)</span>@user.FullName
+                            </a>
+                        </td>
+                        <td data-label="Email">@user.Email</td>
+                        <td data-label="Role">@RoleNames.Display(user.Role)</td>
+                        <td data-label="Student number" class="code">@user.StudentNumber</td>
+                        <td data-label="Status">
+                            <span class="status-pill @(user.IsActive ? "status-pill--ok" : "status-pill--neutral")">@(user.IsActive ? "Active" : "Deactivated")</span>
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
-    <partial name="_Pager" model="Model.Pager" />
+    @if (users.TotalPages > 1)
+    {
+        <nav class="pager" aria-label="Pages">
+            @if (users.Page > 1)
+            {
+                <a asp-page="Index" asp-route-pageNumber="@(users.Page - 1)" asp-route-role="@Model.Role" asp-route-search="@Model.Search">Previous page</a>
+            }
+            <span>Page @users.Page of @users.TotalPages</span>
+            @if (users.Page < users.TotalPages)
+            {
+                <a asp-page="Index" asp-route-pageNumber="@(users.Page + 1)" asp-route-role="@Model.Role" asp-route-search="@Model.Search">Next page</a>
+            }
+        </nav>
+    }
 }

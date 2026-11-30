@@ -186,7 +186,10 @@ else if (Model.Overview is not null)
                         <p>No flags recorded yet for this session.</p>
                     </div>
                 }
-                <table class="table table--stack" id="flags-table" @(Model.Overview.RecentFlags.Count == 0 ? "hidden" : "")>
+                @* Flags that arrive live get a review form built by the monitor script, which reuses this token. *@
+                @Html.AntiForgeryToken()
+                <div class="table-wrap" @(Model.Overview.RecentFlags.Count == 0 ? "hidden" : "")>
+                <table class="table table--stack" id="flags-table">
                     <thead>
                         <tr>
                             <th scope="col">Time</th>
@@ -223,6 +226,7 @@ else if (Model.Overview is not null)
                         }
                     </tbody>
                 </table>
+                </div>
             </div>
         </section>
     </div>

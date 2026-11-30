@@ -97,5 +97,22 @@ public sealed class GradingWorkflowTests : IDisposable
         Assert.Empty(_world.Database.CreateContext().ResultEntries);
     }
 
+    [Fact]
+    public async Task GetForAppealAsync_ExamOfficer_SeesTheMarkedPaperButOthersDoNot()
+    {
+        await TwoEssayPapersAsync();
+        await _world.Grading().GradeEssayAsync(_alicePaper.Id, EssayOf(_alicePaper), [new(0, 2m), new(1, 1m)], "Explain the second point.", CancellationToken.None);
+
+        var asLecturer = await _world.Grading().GetForAppealAsync(_sessionId, _world.Alice.Id, CancellationToken.None);
+        _world.SignInAs(_world.Officer);
+        var asOfficer = await _world.Grading().GetForAppealAsync(_sessionId, _world.Alice.Id, CancellationToken.None);
+
+        Assert.Null(asLecturer);
+        var essay = asOfficer!.Questions.Single(q => q.Type == QuestionType.Essay);
+        Assert.Equal(3m, essay.Score);
+        Assert.Equal("Explain the second point.", essay.Feedback);
+        Assert.Equal("An answer.", essay.AnswerText);
+    }
+
     public void Dispose() => _world.Dispose();
 }

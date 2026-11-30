@@ -32,7 +32,8 @@ public static class DependencyInjection
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
             })
             .AddEntityFrameworkStores<AppDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddPasswordValidator<SettingsPasswordValidator>();
 
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddSingleton<ITranscriptPdfRenderer, TranscriptPdfRenderer>();

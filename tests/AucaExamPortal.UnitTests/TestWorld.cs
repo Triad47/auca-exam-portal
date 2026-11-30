@@ -166,6 +166,8 @@ public sealed class TestWorld : IDisposable
 
     public IntegrityDefaultsService IntegrityDefaults() => new(Database.Context, CurrentUser, AuditLog());
 
+    public Application.Settings.PortalSettingsService PortalSettings() => new(Database.Context, CurrentUser, AuditLog(), Clock);
+
     public ExamMonitoringService ExamMonitoring() =>
         new(Database.Context, Schedule(), Courses(), AuditLog(), Attempts(), Clock);
 

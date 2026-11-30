@@ -1,0 +1,51 @@
+@inject AucaExamPortal.Application.Settings.PortalSettingsService PortalSettings
+@{
+    var portal = await PortalSettings.GetAsync(Context.RequestAborted);
+    var logoUrl = portal.HasCustomLogo ? $"/branding/logo?v={portal.LogoVersion}" : "/images/auca-logo-256.png";
+    var portalName = $"{portal.ShortName} Exam Portal";
+    var fullTitle = ViewData["Title"] is string title ? $"{title} | {portalName}" : portalName;
+    var statusMessage = TempData["StatusMessage"] as string;
+}
+@* Pages people reach before signing in: sign in, and the public transcript check. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@fullTitle</title>
+    <link rel="icon" href="@(portal.HasCustomLogo ? logoUrl : "/images/auca-logo-64.png")" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" />
+    <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/shell.css" asp-append-version="true" />
+</head>
+<body class="public-body">
+    <div class="public">
+        <section class="public__brand" aria-label="@portalName">
+            <a class="brand brand--large" href="/">
+                <img class="brand__logo" src="@logoUrl" alt="" width="64" height="64" />
+                <span class="brand__text"><b>@portal.ShortName</b><span>Exam Portal</span></span>
+            </a>
+            <div class="public__pitch">
+                <img class="public__seal" src="@logoUrl" alt="@portal.InstitutionName logo" width="160" height="160" />
+                <h2>Examinations at the @portal.InstitutionName</h2>
+                <p>Write, sit, mark and publish exams in one place. Every mark is kept in a record that cannot be changed without a trace, so any transcript can be checked.</p>
+            </div>
+            <p class="public__foot">Kigali, Rwanda</p>
+        </section>
+        <main id="main" class="public__main">
+            <div class="public__card">
+                @if (statusMessage is not null)
+                {
+                    <p class="status-message" role="status">@statusMessage</p>
+                }
+                @RenderBody()
+            </div>
+        </main>
+    </div>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

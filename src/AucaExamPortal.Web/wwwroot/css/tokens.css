@@ -47,6 +47,13 @@
     /* Borders that outline a control a person must find and use: at least 3:1 against page and surface. */
     --color-border-control: #76808f;
     --color-backdrop: rgb(15 43 74 / 55%);
+    /* App shell: the sidebar sits on the brand navy, so its text colours are measured against it (all above 5:1). */
+    --color-sidebar: #0f2b4a;
+    --color-sidebar-text: #c9d4e2;
+    --color-sidebar-muted: #8ea3bd;
+    --color-sidebar-hover: #173658;
+    --color-sidebar-active: #1d3d62;
+    --color-table-head: #f6f8fb;
 
     /* Status. Text colors pass 4.5:1 on their subtle backgrounds. */
     --color-success: #1b6b40;
@@ -59,6 +66,7 @@
     /* Type */
     --font-sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
     --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --text-xs: 0.8125rem;
     --text-sm: 0.9375rem;
     --text-base: 1.0625rem;
     --text-md: 1.125rem;
@@ -80,6 +88,10 @@
     /* Shape */
     --radius-sm: 3px;
     --radius-md: 5px;
+    --radius-lg: 8px;
+    --radius-full: 999px;
+    --shadow-sm: 0 1px 2px rgb(15 43 74 / 6%);
+    --shadow-md: 0 8px 24px rgb(15 43 74 / 14%);
     --border-width: 1px;
     --border-width-accent: 3px;
     --underline-thickness: 2px;
@@ -92,6 +104,18 @@
 
     /* Layout */
     --content-width: 72rem;
+    --app-width: 90rem;
+    --sidebar-width: 16.5rem;
+    --topbar-height: 4rem;
+    --avatar-size: 2.25rem;
+    --control-height: 2.5rem;
+    --control-height-lg: 3rem;
+    --icon-size-sm: 1rem;
+    --public-card-width: 26rem;
+    --seal-size: 10rem;
+    --logo-preview-size: 6rem;
+    --switch-width: 2.5rem;
+    --icon-size: 1.25rem;
     --narrow-width: 32rem;
     --measure: 44rem;
     --short-field-width: 12rem;

@@ -1,0 +1,29 @@
+@model IntegrityLevelChoice
+@{
+    var idPrefix = Model.InputName.Replace(".", "-");
+}
+<div class="level-choice" role="radiogroup" aria-label="Integrity level">
+    @foreach (var (level, name, use) in IntegrityLevelChoice.Levels)
+    {
+        var id = $"{idPrefix}-{level}";
+        <label class="level-card" for="@id">
+            <span class="level-card__head">
+                <input type="radio" class="form-check-input" id="@id" name="@Model.InputName" value="@level"
+                       checked="@(Model.Selected == level)" disabled="@Model.Disabled" />
+                <span>
+                    <b class="level-card__name">@name</b>
+                    <span class="level-card__use">@use</span>
+                </span>
+            </span>
+            <ul class="level-card__features">
+                @foreach (var (text, on) in IntegrityLevelChoice.Features(level))
+                {
+                    <li class="@(on ? "is-on" : "is-off")">
+                        <svg class="icon icon--sm" aria-hidden="true"><use href="@(on ? "#i-check" : "#i-close")" /></svg>
+                        <span>@text<span class="visually-hidden">@(on ? ": on" : ": off")</span></span>
+                    </li>
+                }
+            </ul>
+        </label>
+    }
+</div>
