@@ -7,4 +7,5 @@ public enum IntegrityEventType
     CopyPasteAttempted = 3,
     IpMismatch = 4,
     InvigilatorWarning = 5,
+    DeveloperToolsOpened = 6,
 }

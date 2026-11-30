@@ -64,6 +64,27 @@ public sealed class IntegrityServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RecordEventAsync_DeveloperToolsOpened_IsRecordedForTheInvigilatorWithItsId()
+    {
+        var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA, _world.InvigilatorOne);
+        await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        _world.SignInAs(_world.Alice);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        var recorded = await _world.Integrity().RecordEventAsync(
+            new RecordIntegrityEventRequest(session.Id, started.Value.AttemptId, started.Value.SessionToken,
+                IntegrityEventType.DeveloperToolsOpened, "Pressed F12, the shortcut for developer tools."),
+            CancellationToken.None);
+
+        Assert.True(recorded.Succeeded, recorded.Error);
+        _world.SignInAs(_world.InvigilatorOne);
+        var flag = Assert.Single(await _world.Integrity().ListEventsForSessionAsync(session.Id, CancellationToken.None));
+        Assert.Equal(IntegrityEventType.DeveloperToolsOpened, flag.EventType);
+        Assert.Equal(recorded.Value, flag.Id);
+    }
+
+    [Fact]
     public async Task RecordEventAsync_ValidStudentAttempt_RecordsIntegrityFlag()
     {
         var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA, _world.InvigilatorOne);

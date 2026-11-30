@@ -46,6 +46,7 @@ The exam officer sets each session's **integrity level** on the session page, un
 | Questions and options shuffled for each student | | Yes | Yes |
 | Student number watermark across the screen | Yes | Yes | Yes |
 | Copy, paste and right click blocked and flagged | | Yes | Yes |
+| Developer tools (Inspect element) shortcuts blocked, and opening them flagged | | Yes | Yes |
 | Tab switches recorded, with a limit | | 5 | 3 |
 | Full screen required, exits flagged | | | Yes |
 | Connections from outside an allowed network flagged | | Optional | Optional |

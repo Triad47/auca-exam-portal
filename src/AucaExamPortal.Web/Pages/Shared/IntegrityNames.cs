@@ -11,6 +11,7 @@ public static class IntegrityNames
         IntegrityEventType.CopyPasteAttempted => "Tried to copy or paste",
         IntegrityEventType.IpMismatch => "Outside allowed network",
         IntegrityEventType.InvigilatorWarning => "Invigilator warning",
+        IntegrityEventType.DeveloperToolsOpened => "Opened developer tools",
         _ => type.ToString(),
     };
 

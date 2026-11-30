@@ -238,7 +238,7 @@ Invigilators run the exam room on the day.
 * **Extend time:** add minutes for one student, with a reason, for example after a power cut.
 * **Force submit:** submit a student's saved answers, for example if they must leave. Use it with care; it cannot be undone.
 
-**Flags.** When the exam room notices something, such as a student leaving the exam page or trying to paste text, it appears under *Recent integrity flags*. Flags are for you to judge, not punishments. Write a short note if useful and select **Mark reviewed**. Nothing changes a student's mark automatically.
+**Flags.** When the exam room notices something, such as a student leaving the exam page, trying to paste text or opening developer tools (Inspect element), it appears under *Recent integrity flags*. Flags are for you to judge, not punishments. Write a short note if useful and select **Mark reviewed**. Nothing changes a student's mark automatically.
 
 **Attendance.** Select **Attendance** from your session list or the monitor (it opens one hour before the exam). Mark each student *Present*, *Late* or *Absent*. Students who opened the exam are already marked present. Check each one against their ID card, then select **Save attendance**.
 
@@ -266,7 +266,7 @@ You can open an exam's page early with **Read the rules** to see how long it is,
 * Your answers save automatically as you go. If the connection drops or the page closes, sign in again and open the exam: your answers are waiting.
 * Select **N of M answered** to see every question number. Filled squares are answered; select a number to go to that question.
 * Messages from the invigilator appear in the bar at the top.
-* Depending on the exam's rules, leaving the exam page, copying or pasting may be recorded for the invigilator. They are not punishments; the invigilator reviews them.
+* Depending on the exam's rules, leaving the exam page, copying, pasting or opening the browser's developer tools (Inspect element) may be recorded for the invigilator. They are not punishments; the invigilator reviews them.
 * Use only one device. Opening the exam on a second device ends it on the first.
 
 **To finish:** select **Review and submit** at the bottom. The portal shows how many questions you answered and lists any you have not. Select a question to go back to it, or **Submit exam** to finish. After submitting you cannot change any answer. **Keep the reference code on your receipt.**
@@ -303,11 +303,14 @@ The page says whether the transcript is genuine and matches the university's rec
 | Questions and options in a different order for each student | | Yes | Yes |
 | Student number shown faintly behind the questions | Yes | Yes | Yes |
 | Copy, paste and right click blocked and recorded | | Yes | Yes |
+| Opening developer tools (Inspect element) blocked and recorded | | Yes | Yes |
 | Leaving the exam page recorded | | Flagged after 5 times | Flagged after 3 times |
 | Full screen required, leaving it recorded | | | Yes |
 | Connections from outside the campus network recorded | | If a network is set | If a network is set |
 
 Suggested use: **Low** for practice tests and open book quizzes, **Medium** for most continuous assessment, **High** for final exams in a supervised computer lab.
+
+**About developer tools (Inspect element).** On Medium and High the portal blocks the keyboard shortcuts that open them, and notices when a tools panel opens inside the browser window. Both are recorded as *Opened developer tools*. A tools window opened separately, a second device or a phone cannot be detected by any website, which is why the invigilator still watches the room. Like every flag, it goes to the invigilator to judge and never changes a mark by itself.
 
 ---
 
