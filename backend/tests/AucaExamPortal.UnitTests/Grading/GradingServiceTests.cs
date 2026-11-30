@@ -45,6 +45,7 @@ public sealed class GradingServiceTests : IDisposable
         _world.SignInAs(_world.Lecturer);
         Assert.True((await _world.Grading().FinalizeAsync(bobsPaper.Id, CancellationToken.None)).Succeeded);
         _world.SignInAs(_world.Officer);
+        _world.Clock.Now = TestWorld.Today.AddDays(1);
         Assert.True((await _world.Results().PublishAsync(exam.SessionId, CancellationToken.None)).Succeeded);
         _world.SignInAs(_world.Alice);
         Assert.Equal(27.5m, Assert.Single(await _world.Results().ListPublishedForCurrentStudentAsync(CancellationToken.None)).Score);

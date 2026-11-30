@@ -164,5 +164,18 @@ public sealed class InvigilationServiceTests : IDisposable
         _world.SignInAs(admin);
     }
 
+    [Fact]
+    public async Task SaveAttendanceAsync_ThreeDaysAfterTheEnd_IsClosed()
+    {
+        _world.SignInAs(_world.InvigilatorOne);
+        _world.Clock.Now = _session.StartsAt.AddMinutes(120).AddDays(3).AddMinutes(1);
+
+        var saved = await _world.Invigilation().SaveAttendanceAsync(_session.Id,
+            [new AttendanceMark(_world.Alice.Id, AttendanceStatus.Present)], CancellationToken.None);
+
+        Assert.False(saved.Succeeded);
+        Assert.Contains("closed three days after", saved.Error);
+    }
+
     public void Dispose() => _world.Dispose();
 }

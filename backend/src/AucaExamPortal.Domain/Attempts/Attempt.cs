@@ -122,7 +122,7 @@ public sealed class Attempt
 
     public void Submit(string submissionReference, DateTimeOffset submittedAt)
     {
-        if (Status != AttemptStatus.InProgress)
+        if (Status is not (AttemptStatus.InProgress or AttemptStatus.EndedByNewSession))
         {
             throw new InvalidOperationException($"Cannot submit an attempt that is {Status}.");
         }

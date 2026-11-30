@@ -146,7 +146,7 @@ Settings lock when the exam starts, so every student sits under the same rules. 
 ### Rooms and extra time
 
 * **Rooms:** add each exam room and its number of seats.
-* **Extra time:** enter a student number, the extra time as a percentage (for example 25 for a quarter more time) and a reason or reference, then **Save extra time**. It applies automatically to every exam that student sits, and their end time includes it.
+* **Extra time:** enter a student number, the extra time as a percentage (for example 25 for a quarter more time) and a reason or reference, then **Save extra time**. It applies automatically to every exam that student sits, and their end time includes it. Extra time lengthens the exam for a student who started; nobody can begin an exam after its scheduled end, when classmates have already left.
 
 ### During the exam
 
@@ -156,7 +156,7 @@ Open the session from **Exam sessions** to see its details. The invigilator runs
 
 1. Open the session, then **Results**. The home page also shows *Marks ready to publish* when grading is finished.
 2. Check the marks. Students without a mark are listed first, with the reason: *Absent*, *Did not open the exam*, *Still writing*, *Submitted, waiting for grading*, *Essays not graded yet*, or *Graded, total not recorded*.
-3. Select **Publish N results**.
+3. Select **Publish N results**. The button appears once the exam is over: its end time has passed and no student on extra time is still writing. Publishing earlier would let marks spread while classmates are still answering.
 
 Students with a mark can then see it (and are emailed, if that setting is on). Students without a mark see nothing. If their mark is recorded later, for example after a make up exam, it shows to them straight away.
 
@@ -165,6 +165,9 @@ Marks cannot be edited on this page. Every mark and correction is kept in a tamp
 ### Integrity reports: flags, incidents and decisions
 
 During an exam the exam room records *flags* automatically (leaving the exam page, copying or pasting, opening developer tools, leaving full screen, connecting from outside the campus network), and invigilators write *incident reports*. The exam office reviews them and decides what happens.
+
+
+Decisions open once the exam is over (every student has finished), so each decision is made on the complete report.
 
 1. Open **Integrity reports**. Every exam where something was recorded is listed, with how many students are **waiting for a decision**. Your home page also shows *Conduct waiting for a decision*.
 2. Open an exam. At the top: how many students have something recorded, how many flags, how many the invigilator has not reviewed, incident reports, and decisions still to make. Use the box to find a student by name or number.
@@ -257,7 +260,7 @@ You cannot review questions you wrote yourself; they go to another moderator.
 Invigilators run the exam room on the day.
 
 1. Open **Live sessions**. Your sessions are listed in date order.
-2. Select **Monitor session** for the exam. Every enrolled student is listed with their status (*Not started*, *In progress*, *Submitted*), time left and flags.
+2. Select **Monitor session** for the exam. Before the start the button says **Class list**: the page lists the students, and the warn, extend and announcement controls appear once the session starts. After the end it says the session is over and lists who did not sit. Every enrolled student is listed with their status (*Not started*, *In progress*, *Submitted*), time left and flags.
 
 **During the exam you can:**
 
@@ -268,7 +271,7 @@ Invigilators run the exam room on the day.
 
 **Flags.** When the exam room notices something, such as a student leaving the exam page, trying to paste text or opening developer tools (Inspect element), it appears under *Recent integrity flags*. Flags are for you to judge, not punishments. Write a short note if useful and select **Mark reviewed**. Nothing changes a student's mark automatically.
 
-**Attendance.** Select **Attendance** from your session list or the monitor (it opens one hour before the exam). Mark each student *Present*, *Late* or *Absent*. Students who opened the exam are already marked present. Check each one against their ID card, then select **Save attendance**.
+**Attendance.** Select **Attendance** from your session list or the monitor (it opens one hour before the exam and closes three days after it ends, as do incident reports). Mark each student *Present*, *Late* or *Absent*. Students who opened the exam are already marked present. Check each one against their ID card, then select **Save attendance**.
 
 **After the exam.** **Live sessions** also lists sessions that ended in the last 30 days. Open **Integrity report** to see every flag and incident report for that exam, and the exam office's decisions. You can read it; the exam office decides.
 

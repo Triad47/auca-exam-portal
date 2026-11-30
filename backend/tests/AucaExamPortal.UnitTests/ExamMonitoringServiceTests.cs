@@ -30,6 +30,21 @@ public sealed class ExamMonitoringServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetMonitoringOverview_BeforeTheStart_SaysSoAndRefusesAnnouncements()
+    {
+        var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        _world.SignInAs(_world.InvigilatorOne);
+        var service = _world.ExamMonitoring();
+
+        var overview = await service.GetMonitoringOverviewAsync(session.Id, CancellationToken.None);
+        var announcement = await service.BroadcastAnnouncementAsync(new BroadcastAnnouncementRequest(session.Id, "Good luck"), CancellationToken.None);
+
+        Assert.False(overview.Value.HasStarted);
+        Assert.False(announcement.Succeeded);
+        Assert.Contains("not started yet", announcement.Error);
+    }
+
+    [Fact]
     public async Task GetMonitoringOverview_AfterTheSessionEnded_SaysItIsOverAndRefusesAnnouncements()
     {
         var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
@@ -239,6 +254,7 @@ public sealed class ExamMonitoringServiceTests : IDisposable
     public async Task BroadcastAnnouncement_WhenAssigned_SucceedsAndAudits()
     {
         var session = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(2), 60, _world.HallA, _world.InvigilatorOne);
+        _world.Clock.Now = session.StartsAt.AddMinutes(5);
 
         _world.SignInAs(_world.InvigilatorOne);
         var service = _world.ExamMonitoring();

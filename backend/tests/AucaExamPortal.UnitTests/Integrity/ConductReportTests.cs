@@ -46,7 +46,9 @@ public sealed class ConductReportTests : IDisposable
         Assert.Equal(2, alice.Flags.Count);
         Assert.Single(alice.Incidents);
         Assert.True(alice.NeedsDecision);
-        Assert.True(report.CanDecide);
+        // The exam is still running here, so the officer reads the report but cannot decide yet.
+        Assert.False(report.IsOver);
+        Assert.False(report.CanDecide);
         Assert.Equal(1, report.AwaitingDecision);
     }
 
@@ -83,6 +85,13 @@ public sealed class ConductReportTests : IDisposable
     public async Task DecideAsync_ExamOfficer_RecordsThenChangesTheDecisionWithoutTouchingMarks()
     {
         await FlaggedExamAsync();
+        _world.SignInAs(_world.Officer);
+        var tooEarly = await _world.ConductReports().DecideAsync(
+            new DecideConductRequest(_session.Id, _world.Alice.Id, IntegrityOutcome.Warning, "Phone visible; warned."), CancellationToken.None);
+        Assert.False(tooEarly.Succeeded);
+        _world.Clock.Now = NineAm.AddMinutes(121);
+        // The background job submits exams whose time ran out within seconds; this is that job's run.
+        await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None);
         _world.SignInAs(_world.Officer);
 
         await _world.ConductReports().DecideAsync(

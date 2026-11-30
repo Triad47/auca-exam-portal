@@ -8,7 +8,7 @@
         .Select(g => $"{g.Count()} {ResultNames.Missing(g.Key).ToLowerInvariant()}").ToList();
     // Students without a mark go first: they are the ones the exam office has to look at.
     var rows = r.Rows.OrderBy(row => row.Score is not null).ThenBy(row => row.StudentNumber).ToList();
-    var canPublish = r.PublishedAt is null && r.MarkedCount > 0;
+    var canPublish = r.PublishedAt is null && r.MarkedCount > 0 && r.IsOver;
 }
 
 <p class="breadcrumb-link"><a asp-page="../Sessions/Details" asp-route-id="@r.SessionId">@r.CourseCode @r.SessionTitle</a></p>
@@ -39,6 +39,10 @@
     else if (r.Rows.Count == 0)
     {
         <p class="results-summary__lead">No students are enrolled in this course.</p>
+    }
+    else if (!r.IsOver)
+    {
+        <p class="results-summary__lead">This exam is still running, or a student on extra time is still writing. Publishing opens once everyone has finished.</p>
     }
     else if (r.MarkedCount == 0)
     {

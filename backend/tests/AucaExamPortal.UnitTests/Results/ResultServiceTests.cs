@@ -154,6 +154,20 @@ public sealed class ResultServiceTests : IDisposable
         Assert.Equal(2, await _world.Database.CreateContext().EmailMessages.CountAsync());
     }
 
+    [Fact]
+    public async Task PublishAsync_WhileTheExamIsStillRunning_IsRefused()
+    {
+        var running = _world.AddSession(_world.Programming, TestWorld.Today.AddHours(-1), 120, _world.HallA);
+        _world.SignInAs(_world.Lecturer);
+        await _world.Results().RecordAsync(new RecordResultRequest(running.Id, _world.Alice.Id, 70, 100, "Graded"), CancellationToken.None);
+        _world.SignInAs(_world.Officer);
+
+        var published = await _world.Results().PublishAsync(running.Id, CancellationToken.None);
+
+        Assert.False(published.Succeeded);
+        Assert.Contains("still running", published.Error);
+    }
+
     public void Dispose() => _world.Dispose();
 
     private Task<Application.Result<long>> Record(string studentId, decimal score, string reason = "Graded") =>

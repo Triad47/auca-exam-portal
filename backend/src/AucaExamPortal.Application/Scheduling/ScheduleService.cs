@@ -43,6 +43,15 @@ public sealed class ScheduleService(
 {
     public const int MaxDurationMinutes = 360;
 
+    // A session is over once its scheduled end has passed and nobody is still writing it. Students with extra time
+    // can still be writing after the scheduled end, and until they finish nothing that depends on the end may happen.
+    public async Task<bool> IsOverAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        return await db.ExamSessions.AnyAsync(s => s.Id == sessionId && s.EndsAt <= now, cancellationToken)
+            && !await db.Attempts.AnyAsync(a => a.ExamSessionId == sessionId && a.Status == Domain.Attempts.AttemptStatus.InProgress, cancellationToken);
+    }
+
     // No exam lasts longer than six hours, even with double time, so a 12 hour look back finds every possible overlap.
     private static readonly TimeSpan ClashSearchWindow = TimeSpan.FromHours(12);
 
@@ -224,7 +233,8 @@ public sealed class ScheduleService(
         var from = now.AddDays(-days);
         return await db.ExamSessions
             .AsNoTracking()
-            .Where(s => s.EndsAt < now && s.EndsAt >= from && (everySession || s.Invigilators.Any(i => i.InvigilatorId == invigilatorId)))
+            .Where(s => s.EndsAt < now && s.EndsAt >= from && (everySession || s.Invigilators.Any(i => i.InvigilatorId == invigilatorId))
+                && !db.Attempts.Any(a => a.ExamSessionId == s.Id && a.Status == Domain.Attempts.AttemptStatus.InProgress))
             .OrderByDescending(s => s.StartsAt)
             .Select(s => new MySessionDto(s.Id, s.Course!.Code, s.Title, s.StartsAt, s.EndsAt, s.Room!.Name, 0))
             .ToListAsync(cancellationToken);
@@ -237,7 +247,8 @@ public sealed class ScheduleService(
         var now = clock.GetUtcNow();
         return await db.ExamSessions
             .AsNoTracking()
-            .Where(s => s.EndsAt >= now && (everySession || s.Invigilators.Any(i => i.InvigilatorId == invigilatorId)))
+            .Where(s => (s.EndsAt >= now || db.Attempts.Any(a => a.ExamSessionId == s.Id && a.Status == Domain.Attempts.AttemptStatus.InProgress))
+                && (everySession || s.Invigilators.Any(i => i.InvigilatorId == invigilatorId)))
             .OrderBy(s => s.StartsAt)
             .Select(s => new MySessionDto(s.Id, s.Course!.Code, s.Title, s.StartsAt, s.EndsAt, s.Room!.Name, 0))
             .ToListAsync(cancellationToken);

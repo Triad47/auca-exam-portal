@@ -36,6 +36,8 @@ public sealed class InvigilationService(
 {
     private const string AccessError = "This session is unavailable. Choose one of the sessions assigned to you.";
     private static readonly TimeSpan OpensBeforeStart = TimeSpan.FromHours(1);
+    // Long enough to write up what happened; after that the exam office has decided on these records and they stay as they are.
+    private static readonly TimeSpan ClosesAfterEnd = TimeSpan.FromDays(3);
 
     public async Task<Result<AttendanceSheetDto>> GetAttendanceAsync(int sessionId, CancellationToken cancellationToken)
     {
@@ -55,6 +57,11 @@ public sealed class InvigilationService(
         if (now < session.StartsAt - OpensBeforeStart)
         {
             return Result.Failure($"Attendance opens one hour before the exam, at {KigaliTime.FormatTime(session.StartsAt - OpensBeforeStart)}.");
+        }
+
+        if (now > session.EndsAt + ClosesAfterEnd)
+        {
+            return Result.Failure("Attendance for this exam closed three days after it ended. Ask the exam office if a mark is wrong.");
         }
 
         var enrolled = await EnrolledStudentIdsAsync(sessionId, cancellationToken);
@@ -107,6 +114,11 @@ public sealed class InvigilationService(
         if (now < session.StartsAt - OpensBeforeStart)
         {
             return Result.Failure("Incident reports open one hour before the exam starts.");
+        }
+
+        if (now > session.EndsAt + ClosesAfterEnd)
+        {
+            return Result.Failure("Incident reports for this exam closed three days after it ended. Tell the exam office directly.");
         }
 
         if (!Enum.IsDefined(request.Category))

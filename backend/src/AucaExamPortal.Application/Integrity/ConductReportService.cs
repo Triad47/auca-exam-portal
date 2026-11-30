@@ -27,7 +27,7 @@ public sealed record ConductStudentDto(
 
 public sealed record ConductReportDto(
     int SessionId, string CourseCode, string Title, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Room, int Enrolled,
-    bool CanDecide, IReadOnlyList<ConductStudentDto> Students, IReadOnlyList<ConductIncidentDto> RoomIncidents)
+    bool CanDecide, IReadOnlyList<ConductStudentDto> Students, IReadOnlyList<ConductIncidentDto> RoomIncidents, bool IsOver = true)
 {
     public int FlagCount => Students.Sum(s => s.Flags.Count);
 
@@ -102,9 +102,10 @@ public sealed class ConductReportService(
             .OrderBy(s => !s.NeedsDecision).ThenByDescending(s => s.Flags.Count + (s.Incidents.Count * 2)).ThenBy(s => s.Name)
             .ToList();
 
+        var isOver = await scheduling.IsOverAsync(session.Id, cancellationToken);
         return new ConductReportDto(session.Id, session.CourseCode, session.Title, session.StartsAt, session.StartsAt.AddMinutes(session.DurationMinutes),
-            session.Room, session.Enrolled, currentUser.IsInRole(Roles.ExamOfficer), students,
-            incidents.Where(i => i.StudentId == null).Select(Incident).ToList());
+            session.Room, session.Enrolled, currentUser.IsInRole(Roles.ExamOfficer) && isOver, students,
+            incidents.Where(i => i.StudentId == null).Select(Incident).ToList(), isOver);
     }
 
     public async Task<Result> DecideAsync(DecideConductRequest request, CancellationToken cancellationToken)
@@ -115,6 +116,11 @@ public sealed class ConductReportService(
         }
 
         if (!Enum.IsDefined(request.Outcome)) { return Result.Failure("Choose an outcome."); }
+        // A decision is about the whole sitting, so it waits until every student has finished and every flag is in.
+        if (!await scheduling.IsOverAsync(request.SessionId, cancellationToken))
+        {
+            return Result.Failure("This exam has not finished yet. Record a decision once every student has finished, when the full report is in.");
+        }
         var notes = request.Notes?.Trim() ?? string.Empty;
         if (notes.Length == 0 || notes.Length > IntegrityCase.MaxNotesLength)
         {

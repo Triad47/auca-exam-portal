@@ -146,7 +146,7 @@ public sealed class TestWorld : IDisposable
     }
 
     public ResultService Results() =>
-        new(Database.Context, CurrentUser, Users, AuditLog(), new Notifier(Database.Context, Clock), Clock);
+        new(Database.Context, CurrentUser, Users, AuditLog(), new Notifier(Database.Context, Clock), Schedule(), Clock);
 
     public AppealService Appeals() =>
         new(Database.Context, CurrentUser, Users, Results(), AuditLog(), new Notifier(Database.Context, Clock), Clock);

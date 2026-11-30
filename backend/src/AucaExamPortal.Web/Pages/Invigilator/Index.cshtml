@@ -1,5 +1,6 @@
 @page
 @model AucaExamPortal.Web.Pages.Invigilator.IndexModel
+@inject TimeProvider Clock
 @{
     ViewData["Title"] = "Live sessions";
 }
@@ -39,7 +40,7 @@ else
                         <td data-label="Room">@session.RoomName</td>
                         <td data-label="Monitor">
                             <span class="monitor-actions">
-                                <a asp-page="/Invigilator/Monitor" asp-route-id="@session.Id" class="btn btn-sm btn-outline-primary">Monitor session</a>
+                                <a asp-page="/Invigilator/Monitor" asp-route-id="@session.Id" class="btn btn-sm btn-outline-primary">@(session.StartsAt <= Clock.GetUtcNow() ? "Monitor session" : "Class list")</a>
                                 <a asp-page="/Invigilator/Attendance" asp-route-id="@session.Id" class="btn btn-sm btn-link">Attendance</a>
                                 <a asp-page="/Invigilator/Incidents" asp-route-id="@session.Id" class="btn btn-sm btn-link">Incidents</a>
                                 <a asp-page="/Conduct/Report" asp-route-id="@session.Id" class="btn btn-sm btn-link">Integrity report</a>

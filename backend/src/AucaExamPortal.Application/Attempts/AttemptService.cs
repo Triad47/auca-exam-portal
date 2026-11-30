@@ -170,10 +170,12 @@ public sealed class AttemptService(
                 attempt.Status));
         }
 
-        if (now >= scheduledEnd)
+        // Extra time lengthens the exam for someone who started; it does not let anyone begin after classmates have
+        // finished and left the room, when the questions may already be known.
+        if (now >= session.StartsAt.AddMinutes(session.DurationMinutes))
         {
             return Result<StartAttemptOutcomeDto>.Failure(
-                "This exam session has ended. Submissions are no longer accepted.");
+                "This exam session has ended, so it can no longer be started. Contact the exam office if you were prevented from sitting it.");
         }
 
         // The Exams feature creates this student's own shuffled paper, or returns it if it already exists.
@@ -423,7 +425,8 @@ public sealed class AttemptService(
         var activeAttempts = await (
             from attempt in db.Attempts.Include(a => a.Answers)
             join session in db.ExamSessions on attempt.ExamSessionId equals session.Id
-            where attempt.Status == AttemptStatus.InProgress
+            // An attempt ended because the student opened another exam still holds saved answers, so it is submitted too.
+            where attempt.Status == AttemptStatus.InProgress || attempt.Status == AttemptStatus.EndedByNewSession
             select new { Attempt = attempt, Session = session })
             .ToListAsync(cancellationToken);
 

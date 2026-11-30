@@ -20,7 +20,8 @@ public sealed record SessionMonitoringOverviewDto(
     string RoomName,
     IReadOnlyList<StudentMonitoringDto> Students,
     IReadOnlyList<MonitoringFlagDto> RecentFlags,
-    bool HasEnded = false);
+    bool HasEnded = false,
+    bool HasStarted = true);
 
 public sealed record MonitoringFlagDto(
     long Id,
@@ -152,7 +153,8 @@ public sealed class ExamMonitoringService(
             rows,
             recentFlags,
             // Over once the scheduled end has passed and nobody is still writing, for example with extra time.
-            HasEnded: clock.GetUtcNow() >= session.EndsAt && !rows.Any(r => r.IsActive)));
+            HasEnded: clock.GetUtcNow() >= session.EndsAt && !rows.Any(r => r.IsActive),
+            HasStarted: clock.GetUtcNow() >= session.StartsAt));
     }
 
     public async Task<Result> WarnStudentAsync(
@@ -263,10 +265,14 @@ public sealed class ExamMonitoringService(
             return Result.Failure($"Enter an announcement of {MaxMessageLength} characters or fewer.");
         }
 
+        // Announcements reach students who have the exam open, so before the start and after the end nobody would see them.
         var session = await scheduling.GetSessionAsync(request.ExamSessionId, cancellationToken);
-        var stillWriting = (await attempts.ListForSessionAsync(request.ExamSessionId, cancellationToken))
-            .Any(a => a.Status == Domain.Attempts.AttemptStatus.InProgress);
-        if (session is not null && clock.GetUtcNow() >= session.EndsAt && !stillWriting)
+        if (session is not null && clock.GetUtcNow() < session.StartsAt)
+        {
+            return Result.Failure($"This session has not started yet. Announcements reach students once they open the exam, from {KigaliTime.FormatTime(session.StartsAt)}.");
+        }
+
+        if (await scheduling.IsOverAsync(request.ExamSessionId, cancellationToken))
         {
             return Result.Failure("This session has ended and nobody is still writing, so there is no one to send an announcement to.");
         }

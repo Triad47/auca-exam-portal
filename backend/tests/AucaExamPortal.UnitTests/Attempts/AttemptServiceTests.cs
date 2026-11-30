@@ -73,15 +73,32 @@ public sealed class AttemptServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task StartOrResumeAttemptAsync_AfterStandardEndButWithinAccommodation_Succeeds()
+    public async Task StartOrResumeAttemptAsync_FirstStartAfterStandardEnd_IsRefusedEvenWithExtraTime()
     {
         var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
         _world.Database.Context.Accommodations.Add(new Accommodation(_world.Alice.Id, 50, "Extra time"));
         _world.Database.Context.SaveChanges();
 
-        // 120 mins + 50% = 180 mins (ends at 12:00). At 11:30 (150 mins), student can still resume/start.
+        // Classmates finished at 11:00 and may already have shared the questions, so nobody can begin at 11:30.
         _world.Clock.Now = NineAm.AddMinutes(150);
 
+        var outcome = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("can no longer be started", outcome.Error);
+    }
+
+    [Fact]
+    public async Task StartOrResumeAttemptAsync_ResumeAfterStandardEndWithinAccommodation_Succeeds()
+    {
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
+        _world.Database.Context.Accommodations.Add(new Accommodation(_world.Alice.Id, 50, "Extra time"));
+        _world.Database.Context.SaveChanges();
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        Assert.True((await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None)).Succeeded);
+
+        // 120 mins + 50% = 180 mins, so a student who started on time can come back at 11:30 after losing connection.
+        _world.Clock.Now = NineAm.AddMinutes(150);
         var outcome = await _world.Attempts().StartOrResumeAttemptAsync(session.Id, "10.0.0.1", CancellationToken.None);
 
         Assert.True(outcome.Succeeded, outcome.Error);
@@ -444,6 +461,23 @@ public sealed class AttemptServiceTests : IDisposable
             started.AttemptId, started.SessionToken, CancellationToken.None);
         var question = attempt.Value.Paper!.Sections.Single().Questions.Single();
         return (question.Id, question.Options.Single(option => option.Text == "Atomicity").Id);
+    }
+
+    [Fact]
+    public async Task SubmitExpiredAttemptsAsync_AttemptEndedByOpeningAnotherExam_IsStillSubmitted()
+    {
+        var first = await SessionWithPaperAsync(_world.Programming, 60, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(5);
+        var started = await _world.Attempts().StartOrResumeAttemptAsync(first.Id, "10.0.0.1", CancellationToken.None);
+        var attempt = await _world.Database.Context.Attempts.SingleAsync(a => a.Id == started.Value.AttemptId);
+        attempt.EndForNewSession();
+        await _world.Database.Context.SaveChangesAsync();
+
+        _world.Clock.Now = NineAm.AddMinutes(61);
+        var outcome = await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None);
+
+        Assert.Equal(started.Value.AttemptId, Assert.Single(outcome.Submitted).AttemptId);
+        Assert.Equal(AttemptStatus.Submitted, (await _world.Database.CreateContext().Attempts.SingleAsync(a => a.Id == attempt.Id)).Status);
     }
 
     public void Dispose() => _world.Dispose();

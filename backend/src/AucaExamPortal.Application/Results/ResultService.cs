@@ -28,7 +28,8 @@ public sealed record SessionResultRowDto(
     MissingMarkReason? Missing = null);
 
 public sealed record SessionResultsDto(
-    int SessionId, string CourseCode, string SessionTitle, DateTimeOffset StartsAt, DateTimeOffset? PublishedAt, IReadOnlyList<SessionResultRowDto> Rows)
+    int SessionId, string CourseCode, string SessionTitle, DateTimeOffset StartsAt, DateTimeOffset? PublishedAt, IReadOnlyList<SessionResultRowDto> Rows,
+    bool IsOver = true)
 {
     public int MissingCount => Rows.Count(r => r.Score is null);
 
@@ -54,6 +55,7 @@ public sealed class ResultService(
     IUserDirectory userDirectory,
     AuditLog auditLog,
     Notifier notifier,
+    Scheduling.ScheduleService scheduling,
     TimeProvider clock)
 {
     // The chain needs entries appended one at a time. The app runs as a single server (see docs/decisions),
@@ -162,7 +164,8 @@ public sealed class ResultService(
             .OrderBy(r => r.StudentNumber)
             .ToList();
 
-        return new SessionResultsDto(session.Id, session.CourseCode, session.Title, session.StartsAt, publishedAt, rows);
+        return new SessionResultsDto(session.Id, session.CourseCode, session.Title, session.StartsAt, publishedAt, rows,
+            await scheduling.IsOverAsync(session.Id, cancellationToken));
     }
 
     // Lecturers read the marks for their own courses. Publishing stays with the exam office.
@@ -214,6 +217,12 @@ public sealed class ResultService(
         if (results.PublishedAt is not null)
         {
             return Result.Failure("These results are already published.");
+        }
+
+        // Publishing while classmates are still writing would let marks, and so answers, spread before they finish.
+        if (!await scheduling.IsOverAsync(sessionId, cancellationToken))
+        {
+            return Result.Failure("This exam is still running, or a student on extra time is still writing. Publish once everyone has finished.");
         }
 
         // Students without a mark (absent, or still being graded) do not hold up the rest of the class.

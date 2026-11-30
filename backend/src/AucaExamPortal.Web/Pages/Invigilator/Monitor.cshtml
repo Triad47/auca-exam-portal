@@ -40,7 +40,13 @@ else if (Model.Overview is not null)
             </div>
         </div>
 
-        @if (Model.Overview.HasEnded)
+        @if (!Model.Overview.HasStarted)
+        {
+            <p class="status-message" role="status">
+                This session starts on @KigaliTime.FormatDate(Model.Overview.StartsAt) at @KigaliTime.FormatTime(Model.Overview.StartsAt). Students appear here as in progress when they open the exam; until then this is the class list. Attendance opens one hour before the start.
+            </p>
+        }
+        else if (Model.Overview.HasEnded)
         {
             <p class="status-message" role="status">
                 This session ended on @KigaliTime.FormatDate(Model.Overview.EndsAt) at @KigaliTime.FormatTime(Model.Overview.EndsAt). Nobody is writing it now. The list below is the final record: who submitted, who did not sit, and every flag.
@@ -57,7 +63,7 @@ else if (Model.Overview is not null)
 
         <div id="monitor-announcement-banner" class="alert alert-warning d-none" role="status" aria-live="polite"></div>
 
-        @if (!Model.Overview.HasEnded)
+        @if (Model.Overview.HasStarted && !Model.Overview.HasEnded)
         {
         <section aria-labelledby="announce-heading">
             <h2 id="announce-heading">Send announcement</h2>

@@ -46,6 +46,11 @@ else
     <div><dt>Waiting for a decision</dt><dd>@r.AwaitingDecision</dd></div>
 </dl>
 
+@if (!r.IsOver && User.IsInRole(AucaExamPortal.Domain.Users.Roles.ExamOfficer))
+{
+    <p class="status-message" role="status">This exam has not finished yet. Decisions open once every student has finished, so the report is complete.</p>
+}
+
 <p class="lead-text">Flags are things the exam room noticed automatically. They are not proof of cheating: a student may leave the page because of a phone call or a technical fault. Read them with the invigilator's notes and incident reports. @(officer ? "Record a decision for each student; it never changes a mark." : "The exam office records the decision.")</p>
 
 @if (r.Students.Count == 0)
