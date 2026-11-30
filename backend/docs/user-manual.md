@@ -83,7 +83,7 @@ The administrator sets the portal up and manages people. An administrator can al
 1. Open **Users**, then **Add user**.
 2. Enter the full name, email address and role. For a student, enter the student number too.
 3. Enter a starting password and select **Add user**.
-4. Give the person the password privately and ask them to change it in **Account settings** after their first sign-in.
+4. Give the person the password privately. At their first sign in the portal asks them to choose their own password before anything else.
 
 Each person has one role: administrator, exam officer, lecturer, moderator, invigilator or student.
 
@@ -242,7 +242,7 @@ The exam office must have scheduled the session first.
 1. Open **Exam builder**, then **Create exam**. Choose the session and enter a title, then **Create exam**.
 2. Select **Add section** and give it a title, for example *Part A: Short answers*.
 3. Fill the section in either or both ways:
-   * **Add question:** pick specific approved questions.
+   * **Add approved questions:** tick the approved questions you want (use the box to find them by wording) and select **Add selected questions**.
    * **Add rule:** let the portal pick at random, for example *3 medium questions on Transactions, 2 marks each*. Every student gets different questions from the pool but the same total marks.
 4. Select **Publish exam**. The portal checks that every question is approved and that each pool has enough questions.
 

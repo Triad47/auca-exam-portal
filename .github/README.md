@@ -28,22 +28,66 @@ This is a class project. The scope is split into a **core** we commit to deliver
 
 ## Features
 
-### Question Bank
-* Question types: multiple choice, multiple response, true or false, fill in the blank, numeric (with tolerance), short answer and essay
-* Tagging by course, topic, difficulty and marks
-* Moderator approval before a question can be used
-* Import many questions at once from a spreadsheet (CSV), with a downloadable template and a row by row check before anything is saved
+What the portal does today, grouped by area. Step by step instructions for each role are in the [user manual](../backend/docs/user-manual.md).
 
-### Exams
-* Exam builder with sections, duration and random selection rules
-* A unique paper for every student (shuffled questions and options)
+### Everyday use, for every role
 
-### Scheduling
-* Exam sessions with room and invigilator allocation
-* Clash detection for rooms, invigilators and students, counting each student's extra time
-* Extra time per student, applied automatically to their end time
+* **A home page for each role** with one **next step** box (the most important thing waiting, with a button to do it), a **Needs you** list of other tasks and a **Coming up** list of upcoming exams. For example, the exam office sees *Marks ready to publish*, *Session without an invigilator* and *Conduct waiting for a decision*; a lecturer sees *Essays to grade* and exams whose paper is not published yet; a student sees an exam that is open now.
+* **Search** in the top bar finds what each role may open, and nothing else: the exam office finds students by name or number and exams by course code; administrators also find staff and courses; lecturers find their own courses and exams; students and invigilators find their own exams. A single match opens straight away.
+* **Bulk actions:** lists you can act on have a tick box on every row and a bar above them. Select rows, or select every row shown (after a search, only the matching rows), then choose the action. Each item passes the same checks and gets its own audit entry as if done alone; items already in that state are skipped and named; failures are listed with their reasons; actions that are hard to undo ask once first.
+
+  | Page | Bulk actions |
+  | --- | --- |
+  | Users (administrator) | Deactivate, reactivate |
+  | Question bank (lecturer) | Submit drafts for review |
+  | Questions to review (moderator) | Approve; return with one reason |
+  | Exam builder (lecturer) | Add several approved questions; remove entries from a section |
+  | Grading (lecturer) | Record the totals of papers ready to record |
+  | Extra time (exam office) | Remove extra time |
+  | Integrity report (exam office) | One decision and reason for every selected student |
+  | Live monitor (invigilator) | Warn, extend time, force submit; mark flags reviewed with one note |
+  | Attendance (invigilator) | Mark present, late or absent |
+
+* **Announcement banner** set by the administrator, shown at the top of every page (never inside the exam room).
+* **Account settings:** see your details, change your password, and turn on **two step sign in**.
+* **Works on phones and tablets.** Tables turn into cards on a small screen and nothing scrolls sideways. Every page works with the keyboard and a screen reader: visible labels, focus rings, landmarks, and timers and save messages that are read aloud.
+
+### Question bank (lecturers and moderators)
+
+* **Seven question types:** multiple choice, multiple response, true or false, fill in the blank, numeric (with a tolerance), short answer (several accepted answers) and essay (marking guidance and a rubric whose criteria add up to the question's marks).
+* Every question has a course, topic, difficulty (easy, medium, hard) and marks.
+* **Moderation before use:** a lecturer submits a question; a moderator approves it or returns it with a comment saying what to change. **Nobody can approve a question they wrote.** Only approved questions can go into an exam, and editing an approved question sends it back to draft.
+* **Import from a spreadsheet:** download a CSV template with one worked example of each type, fill one question per row and upload it. Every row is checked with the same rules as the form; one mistake imports nothing and the page lists each row to fix. Imported questions arrive as drafts, ready for bulk submit. Up to 500 questions per file; files from Excel in French (semicolons, decimal commas) work too.
+
+### Exam papers (lecturers)
+
+* **Exam builder** with sections. Fill a section with chosen approved questions, with **random selection rules** (for example *3 medium questions on Transactions, 2 marks each*), or both.
+* **Publishing checks** that every question is approved and that every random pool has enough questions. A published paper is frozen: later edits to a question never change a paper students have seen. Before the session starts it can be moved back to draft, changed and published again.
+* **A unique paper for every student:** questions drawn from the pools and the order of questions and options are shuffled per student, once, and kept on every reload.
+
+### Scheduling, rooms and extra time (exam office)
+
+* **Exam sessions** with course, name, start time (Kigali time), duration, room and at least one invigilator.
+* **Clash detection:** the portal refuses a booking, and says why, when the room, an invigilator or an enrolled student is already busy, counting each student's extra time.
+* **Rooms** with their number of seats.
+* **Extra time per student** as a percentage with a reason. It applies to every exam the student sits and is already included in every end time they see. The students enrolled in the course are emailed when an exam is scheduled.
+
+### Before the exam (students)
+
+* **My exams** and the home page list upcoming exams with date, time, room and the student's own end time.
+* **Briefing page** (**Read the rules**): how long the exam is, how many questions and marks, and that exam's integrity rules, readable before the start.
+
+### Taking an exam (students)
+
+* **Server controlled timer:** the deadline is kept by the server, so changing the computer's clock or reloading gives no extra time. When time runs out the saved answers are submitted automatically, even if the laptop was closed.
+* **Answers save as the student works:** a choice at once, typing 0.8 seconds after the student stops. Without a connection the page keeps retrying, and answers typed while offline survive a reload: they are put back and saved, and the page returns to the question the student was on. Leaving the page with an answer still unsaved asks first.
+* **Question list** with filled squares for answered questions; **Review and submit** lists unanswered questions before the final submit.
+* **One device at a time:** opening the exam on a second device ends it on the first.
+* **Messages from the invigilator** (warnings and announcements) appear in the bar at the top.
+* **Submission receipt** with a reference code.
 
 ### Integrity (configurable per exam)
+
 The exam officer sets each session's **integrity level** on the session page, under Integrity settings: **Low**, **Medium** or **High**.
 
 | Feature | Low | Medium | High |
@@ -56,36 +100,73 @@ The exam officer sets each session's **integrity level** on the session page, un
 | Full screen required, exits flagged | | | Yes |
 | Connections from outside an allowed network flagged | | Optional | Optional |
 
-The administrator chooses the default level and the campus network range under Settings; they apply to every session the exam office has not configured itself. The settings lock once the session starts and every change is recorded in the audit log. Integrity signals are flagged for **human review** on the invigilator's live monitor, where each flag can be marked as reviewed with a note. The system never punishes a student automatically.
+The administrator chooses the default level and the campus network range under Settings; they apply to every session the exam office has not configured itself. The settings lock once the session starts, so every student sits under the same rules, and every change is recorded in the audit log. Integrity signals are flagged for **human review**. The system never punishes a student automatically, and lecturers never see flags, so marking stays separate from conduct.
 
-### Taking an Exam
-* Server controlled timer: the deadline is kept by the server, so a browser clock or a reload gives no extra time
-* Each answer saves as it changes (typing saves 0.8 seconds after the student stops). Without a connection the page keeps retrying, and answers typed meanwhile survive a reload: they are put back and saved, and the page returns to the question the student was on
-* Single active session per student: opening the exam on a second device ends the first
-* Submission receipt with a reference code
+### Live monitoring (invigilators)
 
-### Live Monitoring
-* Invigilator dashboard powered by SignalR showing each student's status and live flags
-* Warn, extend time, force submit and broadcast announcements
-* Attendance sheet per session, preselected from who opened the exam, and incident reports written by the invigilator. The exam office reads both on the session page
+* **Live monitor** powered by SignalR: every enrolled student with their status (not started, in progress, submitted), time left and number of flags, updated as it happens.
+* **Actions during the exam:** send an announcement to the whole room, send a private warning, extend one student's time with a reason (up to 120 minutes at a time and 240 in total), or force submit. Each works for one student or for several selected at once.
+* **Recent integrity flags** appear live; each can be marked reviewed with a note, one at a time or together.
+* **Attendance sheet** preselected from who opened the exam, checked against ID cards.
+* **Incident reports** for misconduct, a technical problem, a health issue or a disruption, about one student or the whole room. They go to the exam office and cannot be edited once saved.
+* Sessions that ended in the last 30 days stay listed, with their integrity report.
 
-### Grading and Results
-* Instant grading of objective questions
-* Manual essay grading against a rubric
-* Append only results chained by hash, with a record check page that finds any mark changed or deleted outside the portal
-* Results published by the exam officer once grading is finished. Students without a mark (absent, or still being graded) are listed with the reason and see their mark as soon as it is recorded
-* Student appeals, decided by the exam officer, with corrected marks added to the chain (at most two appeals per student per exam)
-* Integrity reports per exam: every flag, review note, incident report and attendance mark per student, with the exam office's recorded decision (no action, warning, or referral). Decisions never change marks
-* PDF transcripts with a QR code and a public page that says whether a transcript is genuine, out of date or tampered with
-* Email notifications sent in the background from an outbox
+### Session timing rules
+
+The portal follows the life of a session, so nothing happens at the wrong moment:
+
+| Before the start | During | After everyone has finished |
+| --- | --- | --- |
+| The monitor is a **class list**; attendance and incident reports open one hour before | Students start and resume; invigilator actions and announcements work | The monitor shows the final record, with students who **did not sit** |
+| The paper can be edited and republished; integrity settings can change | Integrity settings are locked; **nobody can start after the scheduled end**, even with extra time (students who started on time keep theirs) | **Results can be published** and **conduct decisions recorded** |
+| Announcements are refused, as nobody would see them | A session with a student on extra time stays live until they finish | Attendance and incident reports close three days after the end |
+
+### Grading (lecturers)
+
+* **Automatic marking** of multiple choice, multiple response (partial credit), true or false, fill in the blank, numeric and short answer questions the moment a paper is submitted.
+* **Essay grading queue:** **Grade next essay** opens the next ungraded answer beside its rubric, with student names hidden so every paper is read the same way. Scores per criterion, optional feedback, and **Save and grade next**.
+* **Recording totals** adds them to the results record: all finished totals at once, selected papers, or one paper after review. A recorded total can only change through an appeal.
+* **Results** and **Appeals** pages for each lecturer's own courses: marks, class average, grade spread, and the exam office's decisions.
+
+### Results, appeals and transcripts
+
+* **Publishing** by the exam office once the exam is over. Students without a mark are listed with the reason (absent, did not open the exam, still writing, waiting for grading, essays not graded, total not recorded) and see their mark as soon as it is recorded later.
+* **Grades** follow the AUCA Academic Regulations: A from 80%, B from 70%, C from 60%, Pass from 50%, Fail below 50%.
+* **Append only results chained by hash:** a corrected mark is a new entry with its reason; the old one stays. **Record check** finds any mark changed or deleted in the database.
+* **Appeals:** a student explains which questions they think were marked wrongly; the exam office sees the reason beside the marked paper and rejects it or upholds it with a corrected mark. An optional deadline after publication, and at most two appeals per student per exam, one at a time.
+* **PDF transcripts** with a QR code and a 12 character verification code. The public **Verify** page, open to anyone without an account, says whether a transcript is genuine, out of date or tampered with.
+* **Emails** from a background outbox when an exam is scheduled, results are published and an appeal is decided (results and appeal emails can be turned off in Settings).
+
+### Conduct (exam office)
+
+* **Integrity reports** per exam: one card per student with every flag and its time, the invigilator's review notes, incident reports and attendance; students waiting for a decision first.
+* **Decisions:** no action needed, warning given, or referred to the disciplinary committee, each with a written reason, changeable later and kept in the audit log. Decisions never change marks. **Print report** gives a paper copy for a disciplinary meeting.
+* The **Conduct** column on results shows each student's flags or decision beside their mark.
+
+### Records and oversight
+
+* **Student record** (exam office and administrators): courses, extra time, and every exam with attendance, mark and whether it is published, flags, incident reports, the decision and any appeal.
+* **Audit log** (exam office and administrators): every change with old and new values, every sign in, failed sign in and sign out, every time staff open a student's record, answers or conduct report, and attack warnings, each with the network address. Searchable by action, person, details or address.
+* **Record check** verifies both the results chain and the audit log chain, and names the first entry that no longer matches.
+
+### Administration (administrators)
+
+* **Users:** add, search, edit, change between staff roles, reset passwords (a temporary password shown once, which the person must replace at their next sign in), deactivate and reactivate. Nobody can change their own role or deactivate themselves.
+* **Academic structure:** faculties, departments and courses; assign lecturers to courses; enrol students by pasting a list of student numbers.
+* **Settings:** university logo (checked by file content, up to 1 MB), institution name, academic year and semester, default integrity level and campus network, appeal deadline, result and appeal emails, minimum password length, announcement banner, and the grade scale for reference.
 
 ### Security and accountability
+
 * **Two step sign in** with an authenticator app, required for administrators and the exam office outside Development, with one time recovery codes
 * **Sealed audit log:** every change (with old and new values), sign in, failed sign in, sign out, password change, and every time staff open a student's record, answers or conduct report, with the network address. A background job seals each entry into a hash chain within seconds, and **Record check** finds any entry changed or deleted in the database. The exam office reads it, so administrators are reviewed by someone else
 * **Passwords:** a password set by an administrator must be changed at the next sign in. Passwords containing "AUCA", the person's name or number, or a common word such as *Password@2026* are refused
 * **Sign in limits:** 5 wrong passwords pause one account on one network for 10 minutes, 50 failures pause a network for 15 minutes (2,000 on the campus network, where every student shares an address), and 20 lock the account. Bursts of failures raise an alert in the log and the audit log. An unknown email takes as long to answer as a real one
 * **Limits on scripts:** per person limits on answer saves, transcript downloads and search; caps on flags per attempt and total extra time; requests over 2 MB refused
 * Strict Content Security Policy, anti forgery tokens on every form and API call, role checks on every page and again in every service
+
+### New web frontend (in progress)
+
+The interface is moving to **Next.js with TypeScript** one screen at a time. Sign in and the administrator's course list and course creation already run in Next.js, against the new Web API; every other page is still served by the backend's Razor Pages and passed through, so the whole portal works from the frontend's address. See the [migration guide](../backend/docs/next-migration.md).
 
 ## Tech Stack
 
