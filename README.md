@@ -194,6 +194,15 @@ dotnet run --project src/AucaExamPortal.Web
 
 Or open `AucaExamPortal.sln` in Visual Studio and press **F5**.
 
+**In VS Code:**
+
+1. Open the `auca-exam-portal` folder (**File**, then **Open Folder**).
+2. Install the recommended extensions when VS Code offers them (**C# Dev Kit** and **C#**). If it does not ask, open the Extensions view and search `@recommended`.
+3. Press **F5** (or **Run**, then **Start Debugging**) and choose **AUCA Exam Portal** if asked. VS Code builds the solution, starts the portal and opens https://localhost:5001 in your browser. Breakpoints work.
+4. Press **Shift+F5** to stop.
+
+Other tasks are under **Terminal**, then **Run Task**: **test** runs every test, and **watch** runs the portal and reloads it as you edit files.
+
 Open **https://localhost:5001** and sign in with one of the [default accounts](#default-accounts). In Development the database is filled on first start with demo accounts for every role, three courses, past and upcoming exams, essays to grade, published results and appeals, so every page has something to show. A **Practice test** is open straight away: sign in as a student and select **Open exam**. The full list of accounts is in [Accounts and sign-in](docs/accounts.md), and how to use each role is in the [user manual](docs/user-manual.md).
 
 ### Trying a full exam
