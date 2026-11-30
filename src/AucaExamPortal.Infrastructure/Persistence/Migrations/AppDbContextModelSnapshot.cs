@@ -657,6 +657,50 @@ namespace AucaExamPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("IncidentReports");
                 });
 
+            modelBuilder.Entity("AucaExamPortal.Domain.Integrity.IntegrityCase", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecidedById")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("ExamSessionId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StudentId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecidedById");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("ExamSessionId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("IntegrityCases");
+                });
+
             modelBuilder.Entity("AucaExamPortal.Domain.Integrity.IntegrityDefaults", b =>
                 {
                     b.Property<int>("Id")
@@ -1690,6 +1734,27 @@ namespace AucaExamPortal.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("AucaExamPortal.Domain.Integrity.IntegrityCase", b =>
+                {
+                    b.HasOne("AucaExamPortal.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AucaExamPortal.Domain.Scheduling.ExamSession", null)
+                        .WithMany()
+                        .HasForeignKey("ExamSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AucaExamPortal.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AucaExamPortal.Domain.Integrity.IntegrityEvent", b =>

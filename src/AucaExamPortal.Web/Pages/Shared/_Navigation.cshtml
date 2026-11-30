@@ -23,6 +23,7 @@
         [
             ("Exam sessions", "/ExamOfficer/Index", "calendar", currentPage is "/ExamOfficer/Index" || Starts("/ExamOfficer/Sessions") || Starts("/ExamOfficer/Results")),
             ("Appeals", "/ExamOfficer/Appeals/Index", "message", Starts("/ExamOfficer/Appeals")),
+            ("Integrity reports", "/ExamOfficer/Reports/Index", "eye", Starts("/ExamOfficer/Reports") || Starts("/Conduct") || Starts("/ExamOfficer/Students")),
             ("Rooms", "/ExamOfficer/Rooms", "door", Starts("/ExamOfficer/Rooms")),
             ("Extra time", "/ExamOfficer/Accommodations", "clock", Starts("/ExamOfficer/Accommodations")),
             ("Record check", "/ExamOfficer/Integrity", "shield", Starts("/ExamOfficer/Integrity")),

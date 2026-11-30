@@ -216,6 +216,20 @@ public sealed class ScheduleService(
             .ToList();
     }
 
+    public async Task<IReadOnlyList<MySessionDto>> ListRecentForCurrentInvigilatorAsync(int days, CancellationToken cancellationToken)
+    {
+        var invigilatorId = currentUser.UserId;
+        var everySession = currentUser.IsInRole(Roles.Administrator);
+        var now = clock.GetUtcNow();
+        var from = now.AddDays(-days);
+        return await db.ExamSessions
+            .AsNoTracking()
+            .Where(s => s.EndsAt < now && s.EndsAt >= from && (everySession || s.Invigilators.Any(i => i.InvigilatorId == invigilatorId)))
+            .OrderByDescending(s => s.StartsAt)
+            .Select(s => new MySessionDto(s.Id, s.Course!.Code, s.Title, s.StartsAt, s.EndsAt, s.Room!.Name, 0))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<MySessionDto>> ListAssignedToCurrentInvigilatorAsync(CancellationToken cancellationToken)
     {
         var invigilatorId = currentUser.UserId;

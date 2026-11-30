@@ -37,8 +37,19 @@ public sealed class FakeUserDirectory(AppDbContext db) : IUserDirectory
     public Task<Result<string>> CreateAsync(NewUser user, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Account creation is covered by Identity, not these tests.");
 
-    public Task<PagedList<UserListItemDto>> ListAsync(int page, string? role, string? search, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("Not used by these tests.");
+    public async Task<PagedList<UserListItemDto>> ListAsync(int page, string? role, string? search, CancellationToken cancellationToken)
+    {
+        var term = search?.Trim().ToLowerInvariant();
+        var all = await db.Users.AsNoTracking().ToListAsync(cancellationToken);
+        var items = all
+            .Where(u => _roles.ContainsKey(u.Id) && (role is null || _roles[u.Id] == role))
+            .Where(u => term is null || u.FullName.ToLowerInvariant().Contains(term) || u.Email!.ToLowerInvariant().Contains(term)
+                || (u.StudentNumber?.ToLowerInvariant().Contains(term) ?? false))
+            .OrderBy(u => u.FullName)
+            .Select(u => new UserListItemDto(u.Id, u.FullName, u.Email!, u.StudentNumber, _roles[u.Id]))
+            .ToList();
+        return new PagedList<UserListItemDto>(items, 1, items.Count + 1, items.Count);
+    }
 
     public Task<UserDetailsDto?> GetDetailsAsync(string userId, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Account management is covered by Identity, not these tests.");

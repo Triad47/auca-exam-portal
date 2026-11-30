@@ -142,6 +142,21 @@ public sealed class HomeService(IAppDbContext db, ICurrentUser currentUser, IUse
         var soon = sessions.Where(s => s.StartsAt > now && s.StartsAt < now.AddDays(14)).ToList();
 
         var tasks = new List<HomeTask>();
+        var concerned = await db.IntegrityEvents.AsNoTracking()
+            .Where(e => e.EventType != Domain.Integrity.IntegrityEventType.InvigilatorWarning)
+            .Select(e => new { e.ExamSessionId, e.StudentId })
+            .Union(db.IncidentReports.AsNoTracking().Where(i => i.StudentId != null).Select(i => new { i.ExamSessionId, StudentId = i.StudentId! }))
+            .Where(x => !db.IntegrityCases.Any(c => c.ExamSessionId == x.ExamSessionId && c.StudentId == x.StudentId))
+            .ToListAsync(cancellationToken);
+        var endedIds = sessions.Where(s => s.EndsAt <= now).Select(s => s.Id).ToHashSet();
+        var waiting = concerned.Where(c => endedIds.Contains(c.ExamSessionId)).ToList();
+        if (waiting.Count > 0)
+        {
+            tasks.Add(new HomeTask(waiting.Count, "Conduct waiting for a decision",
+                $"{Plural(waiting.Select(w => w.ExamSessionId).Distinct().Count(), "exam has", "exams have")} flags or incident reports nobody has decided on yet.",
+                "Review", HomeTone.Warning, new HomeLink(HomeDestination.ConductReports)));
+        }
+
         if (appeals.Count > 0)
         {
             tasks.Add(new HomeTask(appeals.Count, "Appeals waiting for a decision", "Students are waiting. Corrected marks are added to the results record.",

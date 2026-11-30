@@ -24,6 +24,7 @@ public enum HomeDestination
     Courses,
     Users,
     AuditLog,
+    ConductReports,
 }
 
 public enum HomeTone

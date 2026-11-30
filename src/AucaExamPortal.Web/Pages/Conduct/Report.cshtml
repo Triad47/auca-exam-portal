@@ -1,0 +1,191 @@
+@page "{id:int}"
+@model AucaExamPortal.Web.Pages.Conduct.ReportModel
+@using AucaExamPortal.Domain.Integrity
+@{
+    var r = Model.Report;
+    ViewData["Title"] = $"Integrity report for {r.CourseCode} {r.Title}";
+    var officer = User.IsInRole(Roles.ExamOfficer);
+    var outcomes = new[] { IntegrityOutcome.NoAction, IntegrityOutcome.Warning, IntegrityOutcome.Referred };
+    var calm = r.Enrolled - r.Students.Count;
+}
+
+@if (officer)
+{
+    <p class="breadcrumb-link"><a asp-page="/ExamOfficer/Reports/Index">Integrity reports</a></p>
+}
+else
+{
+    <p class="breadcrumb-link"><a asp-page="/Invigilator/Index">Live sessions</a></p>
+}
+
+<div class="page-header">
+    <div>
+        <h1>Integrity report</h1>
+        <p class="home-date">@r.CourseCode @r.Title, @KigaliTime.FormatDay(r.StartsAt), @KigaliTime.FormatTime(r.StartsAt) to @KigaliTime.FormatTime(r.EndsAt), @r.Room</p>
+    </div>
+    <div class="page-header__actions">
+        @if (officer)
+        {
+            <a class="btn btn-outline-primary" asp-page="/ExamOfficer/Sessions/Details" asp-route-id="@r.SessionId">Session details</a>
+        }
+        @if (User.IsInRole(Roles.Invigilator))
+        {
+            <a class="btn btn-outline-primary" asp-page="/Invigilator/Monitor" asp-route-id="@r.SessionId">Live monitor</a>
+        }
+        <button type="button" class="btn btn-outline-primary" data-print>Print report</button>
+    </div>
+</div>
+
+<partial name="_FormErrors" />
+
+<dl class="stat-strip">
+    <div><dt>Students with something recorded</dt><dd>@r.Students.Count <span>of @r.Enrolled</span></dd></div>
+    <div><dt>Flags</dt><dd>@r.FlagCount</dd></div>
+    <div><dt>Flags not reviewed</dt><dd>@r.Unreviewed</dd></div>
+    <div><dt>Incident reports</dt><dd>@(r.Students.Sum(s => s.Incidents.Count) + r.RoomIncidents.Count)</dd></div>
+    <div><dt>Waiting for a decision</dt><dd>@r.AwaitingDecision</dd></div>
+</dl>
+
+<p class="lead-text">Flags are things the exam room noticed automatically. They are not proof of cheating: a student may leave the page because of a phone call or a technical fault. Read them with the invigilator's notes and incident reports. @(officer ? "Record a decision for each student; it never changes a mark." : "The exam office records the decision.")</p>
+
+@if (r.Students.Count == 0)
+{
+    <div class="empty-state"><p>Nothing was recorded for any student in this exam: no flags and no incident reports.</p></div>
+}
+else
+{
+    <div class="toolbar">
+        <div class="toolbar__search">
+            <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+            <label for="conduct-filter" class="visually-hidden">Find a student</label>
+            <input id="conduct-filter" class="form-control" placeholder="Find a student by name or number" data-filter-target="#conduct-list" data-filter-items=".conduct-card" data-filter-empty="#conduct-filter-empty" autocomplete="off" />
+        </div>
+    </div>
+
+    <div id="conduct-list" class="conduct-list">
+        @foreach (var s in r.Students)
+        {
+            <article class="conduct-card" id="student-@s.StudentId" data-filter-text="@s.Name @s.StudentNumber">
+                <header class="conduct-card__head">
+                    <div>
+                        <h2>@s.Name <span class="code">@s.StudentNumber</span></h2>
+                        <p class="conduct-card__facts">
+                            @if (s.Attendance is { } attendance)
+                            {
+                                <span>@IntegrityNames.Attendance(attendance)</span>
+                            }
+                            <span>@(s.Flags.Count == 1 ? "1 flag" : $"{s.Flags.Count} flags")@(s.Unreviewed > 0 ? $", {s.Unreviewed} not reviewed" : "")</span>
+                            @if (s.Incidents.Count > 0)
+                            {
+                                <span>@(s.Incidents.Count == 1 ? "1 incident report" : $"{s.Incidents.Count} incident reports")</span>
+                            }
+                        </p>
+                    </div>
+                    @if (s.Case is { } c)
+                    {
+                        <span class="status-pill @IntegrityNames.OutcomeTone(c.Outcome)">@IntegrityNames.Outcome(c.Outcome)</span>
+                    }
+                    else
+                    {
+                        <span class="status-pill status-pill--warn">Waiting for a decision</span>
+                    }
+                </header>
+
+                <ol class="conduct-timeline">
+                    @foreach (var f in s.Flags)
+                    {
+                        <li>
+                            <span class="conduct-timeline__time">@KigaliTime.FormatTime(f.At)</span>
+                            <div>
+                                <b>@IntegrityNames.Event(f.Type)</b>
+                                <p>@f.Details</p>
+                                @if (f.Reviewed)
+                                {
+                                    <p class="hint">Reviewed by @f.ReviewedBy@(string.IsNullOrWhiteSpace(f.ReviewNotes) ? "." : $": {f.ReviewNotes}")</p>
+                                }
+                                else
+                                {
+                                    <p class="hint">Not reviewed by the invigilator.</p>
+                                }
+                            </div>
+                        </li>
+                    }
+                    @foreach (var i in s.Incidents)
+                    {
+                        <li class="conduct-timeline__incident">
+                            <span class="conduct-timeline__time">@KigaliTime.FormatTime(i.At)</span>
+                            <div>
+                                <b>Incident report: @IntegrityNames.Incident(i.Category)</b>
+                                <p>@i.Description</p>
+                                <p class="hint">Written by @i.ReportedBy.</p>
+                            </div>
+                        </li>
+                    }
+                </ol>
+
+                @if (s.Case is { } decided)
+                {
+                    <p class="conduct-decision">
+                        <b>Decision by @decided.DecidedBy, @KigaliTime.Format(decided.DecidedAt):</b> @decided.Notes
+                    </p>
+                }
+
+                @if (r.CanDecide)
+                {
+                    <details class="conduct-decide" open="@(s.Case is null)">
+                        <summary>@(s.Case is null ? "Record a decision" : "Change the decision")</summary>
+                        <form method="post" asp-page-handler="Decide" novalidate class="inline-form">
+                            <input type="hidden" name="Decision.StudentId" value="@s.StudentId" />
+                            <fieldset class="conduct-outcomes">
+                                <legend class="visually-hidden">Outcome</legend>
+                                @foreach (var o in outcomes)
+                                {
+                                    <label class="conduct-outcome">
+                                        <input type="radio" class="form-check-input" name="Decision.Outcome" value="@o" checked="@(s.Case?.Outcome == o)" />
+                                        <span>@IntegrityNames.Outcome(o)</span>
+                                    </label>
+                                }
+                            </fieldset>
+                            <label for="notes-@s.StudentId">Reason</label>
+                            <textarea id="notes-@s.StudentId" name="Decision.Notes" class="form-control" rows="2" maxlength="1000" placeholder="What you found and why you decided this">@s.Case?.Notes</textarea>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Save decision</button>
+                                <a class="btn btn-link" asp-page="/ExamOfficer/Students/Details" asp-route-id="@s.StudentId">Open student record</a>
+                            </div>
+                        </form>
+                    </details>
+                }
+            </article>
+        }
+    </div>
+    <p class="hint" id="conduct-filter-empty" hidden>No student matches that search.</p>
+}
+
+@if (r.RoomIncidents.Count > 0)
+{
+    <section class="section" aria-labelledby="room-heading">
+        <h2 id="room-heading">Incidents affecting the whole room</h2>
+        <ol class="conduct-timeline panel">
+            @foreach (var i in r.RoomIncidents)
+            {
+                <li class="conduct-timeline__incident">
+                    <span class="conduct-timeline__time">@KigaliTime.FormatTime(i.At)</span>
+                    <div>
+                        <b>@IntegrityNames.Incident(i.Category)</b>
+                        <p>@i.Description</p>
+                        <p class="hint">Written by @i.ReportedBy.</p>
+                    </div>
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@if (calm > 0)
+{
+    <p class="hint section">@(calm == 1 ? "1 other enrolled student" : $"{calm} other enrolled students") had nothing recorded.</p>
+}
+
+@section Scripts {
+    <script type="module" src="~/js/list-filter.js" asp-append-version="true"></script>
+}

@@ -27,10 +27,19 @@ public sealed class AuditLog(IAppDbContext db, ICurrentUser currentUser, TimePro
         db.AuditEntries.Remove(entry);
     }
 
-    public Task<PagedList<AuditEntryDto>> ListAsync(int page, CancellationToken cancellationToken) =>
-        db.AuditEntries
-            .AsNoTracking()
+    public Task<PagedList<AuditEntryDto>> ListAsync(int page, CancellationToken cancellationToken, string? search = null)
+    {
+        var entries = db.AuditEntries.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            entries = entries.Where(e => e.Action.ToLower().Contains(term) || (e.UserName != null && e.UserName.ToLower().Contains(term))
+                || (e.Details != null && e.Details.ToLower().Contains(term)) || e.EntityType.ToLower().Contains(term));
+        }
+
+        return entries
             .OrderByDescending(e => e.Id)
             .Select(e => new AuditEntryDto(e.OccurredAt, e.UserName, e.Action, e.EntityType, e.EntityId, e.Details))
             .ToPagedListAsync(page, cancellationToken);
+    }
 }

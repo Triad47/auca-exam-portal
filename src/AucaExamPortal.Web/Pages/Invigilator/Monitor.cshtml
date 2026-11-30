@@ -35,6 +35,7 @@ else if (Model.Overview is not null)
             </div>
             <div class="page-header__actions">
                 <a class="btn btn-outline-primary" asp-page="Attendance" asp-route-id="@Model.Overview.ExamSessionId">Attendance</a>
+                <a class="btn btn-outline-primary" asp-page="/Conduct/Report" asp-route-id="@Model.Overview.ExamSessionId">Integrity report</a>
                 <a class="btn btn-outline-primary" asp-page="Incidents" asp-route-id="@Model.Overview.ExamSessionId">Report incident</a>
             </div>
         </div>
@@ -74,6 +75,13 @@ else if (Model.Overview is not null)
             }
             else
             {
+                <div class="toolbar">
+                    <div class="toolbar__search">
+                        <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+                        <label for="student-filter" class="visually-hidden">Find a student by name or number</label>
+                        <input id="student-filter" class="form-control" placeholder="Find a student by name or number" data-filter-target="#students-table" data-filter-empty="#student-filter-empty" autocomplete="off" />
+                    </div>
+                </div>
                 <div class="table-wrap">
                     <table class="table table--stack" id="students-table">
                         <thead>
@@ -232,6 +240,7 @@ else if (Model.Overview is not null)
     </div>
 
     @section Scripts {
+        <script type="module" src="~/js/list-filter.js" asp-append-version="true"></script>
         <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
         <script type="module" src="~/js/exam/invigilator-monitor.js" asp-append-version="true"></script>
     }

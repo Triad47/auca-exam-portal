@@ -26,6 +26,9 @@ public static class DependencyInjection
         services.AddScoped<ExamService>();
         services.AddScoped<ExamPaperService>();
         services.AddScoped<Settings.PortalSettingsService>();
+        services.AddScoped<Integrity.ConductReportService>();
+        services.AddScoped<Students.StudentRecordService>();
+        services.AddScoped<Search.SearchService>();
         services.AddScoped<GradingService>();
         services.AddScoped<UserService>();
         services.AddScoped<Notifier>();

@@ -69,6 +69,7 @@ The administrator chooses the default level and the campus network range under S
 * Append only results chained by hash, with a record check page that finds any mark changed or deleted outside the portal
 * Results published by the exam officer once grading is finished. Students without a mark (absent, or still being graded) are listed with the reason and see their mark as soon as it is recorded
 * Student appeals, decided by the exam officer, with corrected marks added to the chain
+* Integrity reports per exam: every flag, review note, incident report and attendance mark per student, with the exam office's recorded decision (no action, warning, or referral). Decisions never change marks
 * PDF transcripts with a QR code and a public page that says whether a transcript is genuine, out of date or tampered with
 * Email notifications sent in the background from an outbox
 

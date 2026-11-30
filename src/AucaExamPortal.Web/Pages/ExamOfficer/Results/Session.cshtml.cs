@@ -4,9 +4,12 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AucaExamPortal.Web.Pages.ExamOfficer.Results;
 
-public sealed class SessionModel(ResultService resultService) : PageModel
+public sealed class SessionModel(ResultService resultService, Application.Integrity.ConductReportService conduct) : PageModel
 {
     public SessionResultsDto Results { get; private set; } = null!;
+
+    public IReadOnlyDictionary<string, Application.Integrity.ConductMarkDto> Conduct { get; private set; } =
+        new Dictionary<string, Application.Integrity.ConductMarkDto>();
 
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken) =>
         await LoadAsync(id, cancellationToken) ? Page() : NotFound();
@@ -33,6 +36,7 @@ public sealed class SessionModel(ResultService resultService) : PageModel
         }
 
         Results = results;
+        Conduct = await conduct.MarksForSessionAsync(id, cancellationToken);
         return true;
     }
 }

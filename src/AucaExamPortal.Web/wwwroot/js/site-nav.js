@@ -63,3 +63,8 @@ document.addEventListener("keydown", (event) => {
         openButton?.focus();
     }
 });
+
+// Print buttons. Kept here so pages need no inline script.
+for (const button of document.querySelectorAll("[data-print]")) {
+    button.addEventListener("click", () => window.print());
+}

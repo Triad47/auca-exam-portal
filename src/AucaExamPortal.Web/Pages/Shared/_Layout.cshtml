@@ -25,6 +25,11 @@
         : User.IsInRole(Roles.Moderator) ? "Moderator"
         : User.IsInRole(Roles.Invigilator) ? "Invigilator"
         : User.IsInRole(Roles.Student) ? "Student" : string.Empty;
+    // Tells each role what the search box can find for them.
+    var searchHint = User.IsInRole(Roles.Administrator) ? "Search people, courses and exams"
+        : User.IsInRole(Roles.ExamOfficer) ? "Search students and exams"
+        : User.IsInRole(Roles.Lecturer) ? "Search your courses and exams"
+        : "Search your exams";
     var area = currentPage.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() switch
     {
         "Admin" => "Administration",
@@ -76,7 +81,7 @@
 
         <div class="app__main">
             <header class="topbar">
-                <button type="button" class="topbar__menu" aria-controls="sidebar" aria-expanded="false" hidden>
+                <button type="button" class="topbar__menu" aria-controls="sidebar" aria-expanded="false" aria-label="Open menu" hidden>
                     <svg class="icon" aria-hidden="true"><use href="#i-menu" /></svg><span>Menu</span>
                 </button>
                 <a class="brand topbar__brand" href="/" aria-label="@portalName home">
@@ -84,6 +89,11 @@
                 </a>
                 <p class="topbar__area">@area</p>
                 <p class="topbar__term">@portal.AcademicYear, semester @portal.Semester</p>
+                <form class="topbar__search" action="/Search" method="get" role="search">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+                    <label for="site-search" class="visually-hidden">@searchHint</label>
+                    <input id="site-search" name="q" type="search" class="form-control" placeholder="@searchHint" value="@Context.Request.Query["q"]" autocomplete="off" minlength="2" />
+                </form>
                 <details class="usermenu">
                     <summary class="usermenu__toggle">
                         <span class="avatar" aria-hidden="true">@initials</span>

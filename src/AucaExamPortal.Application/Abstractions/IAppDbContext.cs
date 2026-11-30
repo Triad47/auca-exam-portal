@@ -59,6 +59,8 @@ public interface IAppDbContext
 
     DbSet<Domain.Settings.PortalSettings> PortalSettings { get; }
 
+    DbSet<IntegrityCase> IntegrityCases { get; }
+
     DatabaseFacade Database { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

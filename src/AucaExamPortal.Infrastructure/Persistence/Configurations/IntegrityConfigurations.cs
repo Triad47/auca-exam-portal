@@ -82,3 +82,19 @@ internal sealed class IntegrityDefaultsConfiguration : IEntityTypeConfiguration<
         builder.Property(d => d.CampusNetworkRange).HasMaxLength(ExamIntegrityPolicy.MaxAllowedIpRangeLength);
     }
 }
+
+internal sealed class IntegrityCaseConfiguration : IEntityTypeConfiguration<IntegrityCase>
+{
+    public void Configure(EntityTypeBuilder<IntegrityCase> builder)
+    {
+        builder.Property(c => c.Notes).HasMaxLength(IntegrityCase.MaxNotesLength).IsRequired();
+        builder.Property(c => c.Outcome).HasConversion<string>().HasMaxLength(20);
+
+        // One decision per student per exam. Changing it later updates the row; the audit log keeps every version.
+        builder.HasIndex(c => new { c.ExamSessionId, c.StudentId }).IsUnique();
+
+        builder.HasOne<ExamSession>().WithMany().HasForeignKey(c => c.ExamSessionId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.StudentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.DecidedById).OnDelete(DeleteBehavior.Restrict);
+    }
+}

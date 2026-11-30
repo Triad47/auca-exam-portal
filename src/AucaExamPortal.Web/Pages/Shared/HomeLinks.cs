@@ -28,6 +28,7 @@ public static class HomeLinks
         HomeDestination.Courses => ("/Admin/Courses/Index", null),
         HomeDestination.Users => ("/Admin/Users/Index", new { role = link.Id }),
         HomeDestination.AuditLog => ("/Admin/AuditLog", null),
+        HomeDestination.ConductReports => ("/ExamOfficer/Reports/Index", null),
         _ => ("/Index", null),
     };
 

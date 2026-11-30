@@ -1,0 +1,126 @@
+@page "{id}"
+@model AucaExamPortal.Web.Pages.ExamOfficer.Students.DetailsModel
+@using AucaExamPortal.Application.Students
+@{
+    var r = Model.Record;
+    var s = r.Student;
+    ViewData["Title"] = s.FullName;
+    string StatusText(StudentExamStatus status) => status switch
+    {
+        StudentExamStatus.Upcoming => "Upcoming",
+        StudentExamStatus.OpenNotStarted => "Open, not started",
+        StudentExamStatus.Writing => "Writing now",
+        StudentExamStatus.Submitted => "Submitted",
+        _ => "Did not sit",
+    };
+    string StatusTone(StudentExamStatus status) => status switch
+    {
+        StudentExamStatus.Submitted => "status-pill--ok",
+        StudentExamStatus.Writing => "status-pill--info",
+        StudentExamStatus.DidNotSit => "status-pill--warn",
+        _ => "status-pill--neutral",
+    };
+    var flagged = r.Exams.Where(e => e.Flags > 0 || e.Incidents > 0).ToList();
+}
+
+<p class="breadcrumb-link"><a asp-page="/ExamOfficer/Reports/Index">Integrity reports</a></p>
+<div class="page-header">
+    <div class="user-heading">
+        <span class="avatar avatar--lg" aria-hidden="true">@Initials.For(s.FullName)</span>
+        <div>
+            <h1>@s.FullName</h1>
+            <p class="home-date">Student number @s.StudentNumber. @s.Email</p>
+        </div>
+    </div>
+    @if (User.IsInRole(Roles.Administrator))
+    {
+        <a class="btn btn-outline-primary" asp-page="/Admin/Users/Details" asp-route-id="@s.Id">Manage account</a>
+    }
+</div>
+
+<dl class="stat-strip">
+    <div><dt>Courses</dt><dd>@r.Courses.Count</dd></div>
+    <div><dt>Exams sat</dt><dd>@r.Exams.Count(e => e.Status == StudentExamStatus.Submitted)</dd></div>
+    <div><dt>Missed</dt><dd>@r.Exams.Count(e => e.Status == StudentExamStatus.DidNotSit)</dd></div>
+    <div><dt>Exams with flags or incidents</dt><dd>@flagged.Count</dd></div>
+    <div><dt>Extra time</dt><dd>@(r.ExtraTimePercent > 0 ? $"{r.ExtraTimePercent}%" : "None")</dd></div>
+</dl>
+
+@if (r.ExtraTimePercent > 0 && !string.IsNullOrWhiteSpace(r.ExtraTimeReason))
+{
+    <p class="hint">Extra time reference: @r.ExtraTimeReason</p>
+}
+
+<section class="section" aria-labelledby="exams-heading">
+    <h2 id="exams-heading">Exams</h2>
+    @if (r.Exams.Count == 0)
+    {
+        <div class="empty-state"><p>No exams have been scheduled for this student's courses yet.</p></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table table--stack">
+                <thead>
+                    <tr>
+                        <th scope="col">Exam</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Attendance</th>
+                        <th scope="col" class="num">Mark</th>
+                        <th scope="col">Conduct</th>
+                        <th scope="col">Appeal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in r.Exams)
+                    {
+                        <tr>
+                            <td data-label="Exam"><a asp-page="/ExamOfficer/Sessions/Details" asp-route-id="@e.SessionId">@e.CourseCode @e.Title</a></td>
+                            <td data-label="Date" class="nowrap">@KigaliTime.FormatDay(e.StartsAt), @KigaliTime.FormatTime(e.StartsAt)</td>
+                            <td data-label="Status"><span class="status-pill @StatusTone(e.Status)">@StatusText(e.Status)</span></td>
+                            <td data-label="Attendance">@(e.Attendance is { } a ? IntegrityNames.Attendance(a) : "")</td>
+                            <td data-label="Mark" class="num">
+                                @if (e.Percentage is { } pct)
+                                {
+                                    @($"{pct:0.0}%, {e.Grade}")
+                                    @if (!e.Published)
+                                    {
+                                        <span class="hint">not published</span>
+                                    }
+                                }
+                            </td>
+                            <td data-label="Conduct">
+                                @if (e.Flags > 0 || e.Incidents > 0 || e.Outcome is not null)
+                                {
+                                    <a asp-page="/Conduct/Report" asp-route-id="@e.SessionId" asp-fragment="student-@s.Id">
+                                        @(e.Outcome is { } o ? IntegrityNames.Outcome(o) : "Waiting for a decision")
+                                    </a>
+                                    <span class="hint">@(e.Flags == 1 ? "1 flag" : $"{e.Flags} flags")@(e.Incidents > 0 ? $", {e.Incidents} incident" + (e.Incidents == 1 ? "" : "s") : "")</span>
+                                }
+                            </td>
+                            <td data-label="Appeal">@(e.Appeal is { } ap ? ap.ToString() : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="section" aria-labelledby="courses-heading">
+    <h2 id="courses-heading">Courses</h2>
+    @if (r.Courses.Count == 0)
+    {
+        <p class="hint">Not enrolled in any course.</p>
+    }
+    else
+    {
+        <ul class="chip-list">
+            @foreach (var c in r.Courses)
+            {
+                <li><span class="code">@c.Code</span> @c.Title</li>
+            }
+        </ul>
+    }
+</section>

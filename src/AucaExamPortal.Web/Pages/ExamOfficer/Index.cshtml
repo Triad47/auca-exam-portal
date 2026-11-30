@@ -22,8 +22,15 @@
 }
 else
 {
+    <div class="toolbar">
+        <div class="toolbar__search">
+            <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+            <label for="session-filter" class="visually-hidden">Filter by course, exam, room or date</label>
+            <input id="session-filter" class="form-control" placeholder="Filter by course, exam, room or date" data-filter-target="#sessions-table" data-filter-empty="#session-filter-empty" autocomplete="off" />
+        </div>
+    </div>
     <div class="table-wrap">
-        <table class="table">
+        <table class="table" id="sessions-table">
             <thead>
                 <tr>
                     <th scope="col">Date</th>
@@ -57,5 +64,10 @@ else
             </tbody>
         </table>
     </div>
+    <p class="hint" id="session-filter-empty" hidden>No session matches that filter.</p>
     <partial name="_Pager" model="Model.Pager" />
+}
+
+@section Scripts {
+    <script type="module" src="~/js/list-filter.js" asp-append-version="true"></script>
 }

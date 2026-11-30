@@ -1,0 +1,69 @@
+@page
+@model AucaExamPortal.Web.Pages.ExamOfficer.Reports.IndexModel
+@{
+    ViewData["Title"] = "Integrity reports";
+    var waiting = Model.Exams.Sum(e => e.AwaitingDecision);
+}
+
+<div class="page-header">
+    <div>
+        <h1>Integrity reports</h1>
+        <p class="home-date">Every exam where the exam room flagged something or an invigilator wrote an incident report.@(waiting > 0 ? $" {waiting} {(waiting == 1 ? "student is" : "students are")} waiting for a decision." : "")</p>
+    </div>
+</div>
+
+@if (Model.Exams.Count == 0)
+{
+    <div class="empty-state"><p>Nothing has been recorded in any exam yet. Reports appear here as soon as an exam room flags something or an invigilator writes an incident report.</p></div>
+}
+else
+{
+    <div class="toolbar">
+        <div class="toolbar__search">
+            <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+            <label for="report-filter" class="visually-hidden">Filter exams</label>
+            <input id="report-filter" class="form-control" placeholder="Filter by course or exam" data-filter-target="#reports-table" data-filter-empty="#reports-empty" autocomplete="off" />
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="table table--stack" id="reports-table">
+            <thead>
+                <tr>
+                    <th scope="col">Exam</th>
+                    <th scope="col">Held</th>
+                    <th scope="col" class="num">Students</th>
+                    <th scope="col" class="num">Flags</th>
+                    <th scope="col" class="num">Incidents</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var e in Model.Exams)
+                {
+                    <tr>
+                        <td data-label="Exam"><a asp-page="/Conduct/Report" asp-route-id="@e.SessionId">@e.CourseCode @e.Title</a></td>
+                        <td data-label="Held" class="nowrap">@KigaliTime.FormatDay(e.StartsAt), @KigaliTime.FormatTime(e.StartsAt)</td>
+                        <td data-label="Students" class="num">@e.StudentsConcerned</td>
+                        <td data-label="Flags" class="num">@e.Flags@(e.Unreviewed > 0 ? $" ({e.Unreviewed} not reviewed)" : "")</td>
+                        <td data-label="Incidents" class="num">@e.Incidents</td>
+                        <td data-label="Status">
+                            @if (e.AwaitingDecision > 0)
+                            {
+                                <span class="status-pill status-pill--warn">@e.AwaitingDecision waiting for a decision</span>
+                            }
+                            else
+                            {
+                                <span class="status-pill status-pill--ok">All decided</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="hint" id="reports-empty" hidden>No exam matches that filter.</p>
+}
+
+@section Scripts {
+    <script type="module" src="~/js/list-filter.js" asp-append-version="true"></script>
+}

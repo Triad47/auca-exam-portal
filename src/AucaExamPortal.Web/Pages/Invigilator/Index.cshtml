@@ -25,6 +25,7 @@ else
                     <th scope="col">Course</th>
                     <th scope="col">Exam</th>
                     <th scope="col">Room</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -41,6 +42,7 @@ else
                                 <a asp-page="/Invigilator/Monitor" asp-route-id="@session.Id" class="btn btn-sm btn-outline-primary">Monitor session</a>
                                 <a asp-page="/Invigilator/Attendance" asp-route-id="@session.Id" class="btn btn-sm btn-link">Attendance</a>
                                 <a asp-page="/Invigilator/Incidents" asp-route-id="@session.Id" class="btn btn-sm btn-link">Incidents</a>
+                                <a asp-page="/Conduct/Report" asp-route-id="@session.Id" class="btn btn-sm btn-link">Integrity report</a>
                             </span>
                         </td>
                     </tr>
@@ -50,3 +52,42 @@ else
     </div>
     <p class="hint">Students with extra time may stay after the end time shown.</p>
 }
+
+<section class="section" aria-labelledby="recent-heading">
+    <h2 id="recent-heading">Ended in the last 30 days</h2>
+    @if (Model.Recent.Count == 0)
+    {
+        <p class="hint">No sessions you invigilated have ended in the last 30 days.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table table--stack">
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Exam</th>
+                        <th scope="col">Room</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var session in Model.Recent)
+                    {
+                        <tr>
+                            <td class="nowrap" data-label="Date">@KigaliTime.FormatDay(session.StartsAt), @KigaliTime.FormatTime(session.StartsAt)</td>
+                            <td data-label="Exam"><span class="code">@session.CourseCode</span> @session.Title</td>
+                            <td data-label="Room">@session.RoomName</td>
+                            <td data-label="Actions">
+                                <span class="monitor-actions">
+                                    <a asp-page="/Conduct/Report" asp-route-id="@session.Id" class="btn btn-sm btn-outline-primary">Integrity report</a>
+                                    <a asp-page="/Invigilator/Incidents" asp-route-id="@session.Id" class="btn btn-sm btn-link">Incidents</a>
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

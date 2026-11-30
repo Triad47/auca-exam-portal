@@ -66,6 +66,7 @@
                     <th scope="col" class="num">Mark</th>
                     <th scope="col" class="num">Percent</th>
                     <th scope="col">Grade</th>
+                    <th scope="col">Conduct</th>
                     <th scope="col">Notes</th>
                 </tr>
             </thead>
@@ -85,6 +86,12 @@
                             <td class="num" data-label="Percent">@row.Percentage!.Value.ToString("0.0")%</td>
                             <td data-label="Grade">@row.Grade</td>
                         }
+                        <td data-label="Conduct">
+                            @if (Model.Conduct.TryGetValue(row.StudentId, out var conduct))
+                            {
+                                <a asp-page="/Conduct/Report" asp-route-id="@r.SessionId" asp-fragment="student-@row.StudentId">@(conduct.Outcome is { } outcome ? IntegrityNames.Outcome(outcome) : conduct.Flags == 1 ? "1 flag" : $"{conduct.Flags} flags")</a>
+                            }
+                        </td>
                         <td data-label="Notes">
                             @if (row.Missing is { } missing)
                             {

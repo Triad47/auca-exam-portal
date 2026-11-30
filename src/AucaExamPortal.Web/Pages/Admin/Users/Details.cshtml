@@ -23,6 +23,10 @@
             </p>
         </div>
     </div>
+    @if (isStudent)
+    {
+        <a class="btn btn-outline-primary" asp-page="/ExamOfficer/Students/Details" asp-route-id="@a.Id">Open student record</a>
+    }
 </div>
 
 <partial name="_FormErrors" />

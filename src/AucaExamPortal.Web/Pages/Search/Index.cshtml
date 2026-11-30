@@ -1,0 +1,47 @@
+@page
+@model AucaExamPortal.Web.Pages.Search.IndexModel
+@{
+    ViewData["Title"] = Model.TooShort ? "Search" : $"Search for {Model.Query}";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Search</h1>
+        <p class="home-date">
+            @if (Model.TooShort)
+            {
+                @:Type at least two letters in the search box at the top: a name, student number, course code or exam.
+            }
+            else
+            {
+                @($"{(Model.Hits.Count == 1 ? "1 result" : $"{Model.Hits.Count} results")} for “{Model.Query!.Trim()}”")
+            }
+        </p>
+    </div>
+</div>
+
+@if (!Model.TooShort && Model.Hits.Count == 0)
+{
+    <div class="empty-state">
+        <p>Nothing matches. Check the spelling, or try part of a name, a student number such as 25124, or a course code such as SENG 2111. You only see what your role can open.</p>
+    </div>
+}
+
+@foreach (var group in Model.Hits.GroupBy(h => h.Group))
+{
+    <section class="search-group" aria-labelledby="group-@group.Key">
+        <h2 id="group-@group.Key">@group.Key</h2>
+        <ul class="search-results">
+            @foreach (var hit in group)
+            {
+                var (page, route) = AucaExamPortal.Web.Pages.Search.IndexModel.Target(hit);
+                <li>
+                    <a href="@Url.Page(page, route)">
+                        <b>@hit.Title</b>
+                        <span>@hit.Detail</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </section>
+}

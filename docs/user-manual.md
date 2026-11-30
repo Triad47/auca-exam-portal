@@ -15,6 +15,7 @@ To find the accounts you can sign in with, see [Accounts and sign-in](accounts.m
 * [Invigilator](#invigilator)
 * [Student](#student)
 * [Checking a transcript (anyone)](#checking-a-transcript-anyone)
+* [Who sees flags, incidents and decisions](#who-sees-flags-incidents-and-decisions)
 * [Questions people often ask](#questions-people-often-ask)
 * [Words used in the portal](#words-used-in-the-portal)
 
@@ -49,6 +50,7 @@ Every exam passes through the same steps. Each step belongs to one role, so no s
 * **Menu on the left:** the pages you can use. On a phone, select **Menu** at the top to open it.
 * **Top bar:** the current academic year and semester, and your name. Select your name for **Account settings** and **Sign out**.
 * **Home:** every role starts here. The dark box at the top is your **next step**: the most important thing waiting for you, with one button to do it. Below it, **Needs you** lists other tasks and **Coming up** lists upcoming exams.
+* **Search:** the box at the top finds what your role can open. The exam office finds students by name or student number and exams by course code; administrators also find staff and courses; lecturers find their courses and exams; students and invigilators find their own exams. If there is exactly one match, it opens straight away.
 * **Announcements:** when the administrator posts a notice, such as planned maintenance, it shows across the top of every page.
 
 **Your account**
@@ -81,6 +83,8 @@ Each person has one role: administrator, exam officer, lecturer, moderator, invi
 
 You cannot change your own role or deactivate yourself. Ask another administrator.
 
+For a student, **Open student record** shows their courses, every exam, marks, flags and decisions (see the exam officer section).
+
 ### Set up faculties, departments and courses
 
 1. Open **Faculties** to add faculties and the departments inside them.
@@ -105,7 +109,7 @@ Open **Settings**. Changes apply from the next page anyone opens. Select **Save 
 
 ### Audit log
 
-**Audit log** lists every important action: who did it, when, and what changed. For example: accounts created, settings changed, questions approved, marks recorded, results published and appeals decided. Nobody can edit or delete it.
+**Audit log** lists every important action: who did it, when, and what changed. Use the search box to find entries by action, person or details, for example *Appeal* or a person's name. For example: accounts created, settings changed, questions approved, marks recorded, results published and appeals decided. Nobody can edit or delete it.
 
 ---
 
@@ -150,6 +154,23 @@ Open the session from **Exam sessions** to see its details. The invigilator runs
 Students with a mark can then see it (and are emailed, if that setting is on). Students without a mark see nothing. If their mark is recorded later, for example after a make up exam, it shows to them straight away.
 
 Marks cannot be edited on this page. Every mark and correction is kept in a tamper evident record; **Record check** confirms that nothing was changed outside the portal.
+
+### Integrity reports: flags, incidents and decisions
+
+During an exam the exam room records *flags* automatically (leaving the exam page, copying or pasting, opening developer tools, leaving full screen, connecting from outside the campus network), and invigilators write *incident reports*. The exam office reviews them and decides what happens.
+
+1. Open **Integrity reports**. Every exam where something was recorded is listed, with how many students are **waiting for a decision**. Your home page also shows *Conduct waiting for a decision*.
+2. Open an exam. At the top: how many students have something recorded, how many flags, how many the invigilator has not reviewed, incident reports, and decisions still to make. Use the box to find a student by name or number.
+3. Each student has a card listing every flag with its time and details, the invigilator's review note, any incident report about them, and their attendance. Students waiting for a decision come first.
+4. Read it all, then choose **No action needed**, **Warning given** or **Referred to the disciplinary committee**, write the reason, and select **Save decision**. You can change it later with **Change the decision**.
+
+A decision never changes a mark. A referral is handled by the university's disciplinary process outside the portal. Every decision, and every change to it, is kept in the audit log. Use **Print report** for a paper copy for a disciplinary meeting.
+
+You can also open a report from the session page (**Integrity report**), and on the results page the **Conduct** column shows each student's flags or decision beside their mark.
+
+### A student's record
+
+Search for a student by name or student number with the box at the top, or select **Open student record** on an integrity report. The record shows their courses, extra time, and every exam: whether they sat it, attendance, mark (and whether it is published), flags, incident reports, the decision and any appeal.
 
 ### Decide an appeal
 
@@ -242,6 +263,8 @@ Invigilators run the exam room on the day.
 
 **Attendance.** Select **Attendance** from your session list or the monitor (it opens one hour before the exam). Mark each student *Present*, *Late* or *Absent*. Students who opened the exam are already marked present. Check each one against their ID card, then select **Save attendance**.
 
+**After the exam.** **Live sessions** also lists sessions that ended in the last 30 days. Open **Integrity report** to see every flag and incident report for that exam, and the exam office's decisions. You can read it; the exam office decides.
+
 **Incident reports.** Open **Report incident** to record anything that happened: suspected misconduct, a technical problem, a health issue or a disruption. Choose the student involved, or leave it for something affecting the whole room. Reports go to the exam office and cannot be edited once saved.
 
 ---
@@ -296,6 +319,16 @@ The page says whether the transcript is genuine and matches the university's rec
 
 ---
 
+## Who sees flags, incidents and decisions
+
+| Who | What they see |
+| --- | --- |
+| Invigilator of that exam | Every flag live on the monitor, and the full integrity report during and after the exam. Can review flags and write incident reports. Cannot decide. |
+| Exam office | Every integrity report, every student's record, and the Conduct column on results. Records the decision. |
+| Administrator | Everything the exam office and invigilators see. |
+| Lecturer | Nothing about flags or decisions. Marking stays separate from conduct. |
+| Student | Only the warning on their own screen at the moment something is recorded. |
+
 ## Integrity levels
 
 | Protection | Low | Medium | High |
@@ -329,6 +362,8 @@ Suggested use: **Low** for practice tests and open book quizzes, **Medium** for 
 **Results are published but a student sees nothing.** They have no mark yet, for example because they were absent. Their mark appears as soon as it is recorded.
 
 **Someone left the university.** Deactivate their account under **Users**. Their history stays.
+
+**Who decides whether a student cheated?** The exam office, after reading the integrity report. Flags alone are not proof: they are signals for a person to judge.
 
 **Someone forgot their password.** The administrator opens them under **Users** and selects **Reset password**.
 

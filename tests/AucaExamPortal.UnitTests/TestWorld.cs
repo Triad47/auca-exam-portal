@@ -168,6 +168,12 @@ public sealed class TestWorld : IDisposable
 
     public Application.Settings.PortalSettingsService PortalSettings() => new(Database.Context, CurrentUser, AuditLog(), Clock);
 
+    public ConductReportService ConductReports() => new(Database.Context, CurrentUser, Users, Schedule(), AuditLog(), Clock);
+
+    public Application.Students.StudentRecordService StudentRecords() => new(Database.Context, CurrentUser, Users, Clock);
+
+    public Application.Search.SearchService Search() => new(Database.Context, CurrentUser, Users, Clock);
+
     public ExamMonitoringService ExamMonitoring() =>
         new(Database.Context, Schedule(), Courses(), AuditLog(), Attempts(), Clock);
 

@@ -10,6 +10,7 @@
     <div class="page-header__actions">
         <a asp-page="Integrity" asp-route-id="@Model.Session.Id" class="btn btn-outline-primary">Integrity settings</a>
         <a asp-page="../Results/Session" asp-route-id="@Model.Session.Id" class="btn btn-outline-primary">Results</a>
+        <a asp-page="/Conduct/Report" asp-route-id="@Model.Session.Id" class="btn btn-outline-primary">Integrity report</a>
     </div>
 </div>
 <p class="lead-text">@Model.Session.CourseTitle</p>
