@@ -151,9 +151,9 @@ These steps run the portal on your own computer. They are written for Windows an
 
 * [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). Visual Studio 2022 with the "ASP.NET and web development" workload already includes it.
 * [Git](https://git-scm.com/downloads)
-* PostgreSQL 16, in one of two ways (pick one):
+* PostgreSQL 16 or newer, in one of two ways (pick one):
   * **Option A, Docker:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/). The project starts the database for you.
-  * **Option B, no Docker:** install [PostgreSQL 16 for Windows](https://www.postgresql.org/download/windows/). During setup, set the `postgres` user's password to `postgres` and keep port `5432`. Untick Stack Builder at the end.
+  * **Option B, no Docker:** install [PostgreSQL for Windows](https://www.postgresql.org/download/windows/) (16 or newer). During setup, set the `postgres` user's password to `postgres` and keep port `5432`. Untick Stack Builder at the end.
 * An editor: Visual Studio 2022, VS Code or JetBrains Rider.
 
 Check .NET is installed with `dotnet --version`. It should print 8.0 or higher.
@@ -194,7 +194,7 @@ dotnet run --project src/AucaExamPortal.Web
 
 Or open `AucaExamPortal.sln` in Visual Studio and press **F5**.
 
-Open **https://localhost:5001** and sign in with one of the [default accounts](#default-accounts). In Development the database is filled on first start with roles, accounts, courses, three exam sessions and some results, so every page has something to show.
+Open **https://localhost:5001** and sign in with one of the [default accounts](#default-accounts). In Development the database is filled on first start with demo accounts for every role, three courses, past and upcoming exams, essays to grade, published results and appeals, so every page has something to show. A **Practice test** is open straight away: sign in as a student and select **Open exam**. The full list of accounts is in [Accounts and sign-in](docs/accounts.md), and how to use each role is in the [user manual](docs/user-manual.md).
 
 ### Trying a full exam
 
@@ -214,6 +214,9 @@ The demo data usually has a **Practice test** open (see [Accounts and sign-in](d
 | `password authentication failed for user "postgres"` | Your PostgreSQL password is not `postgres`. Set yours without editing any file: `cd src/AucaExamPortal.Web` then `dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=auca_exam_portal;Username=postgres;Password=YOUR_PASSWORD"` |
 | Port 5432 is already in use when starting Docker | PostgreSQL is already installed on your computer. Use Option B and skip Docker. |
 | Errors about missing tables or columns after pulling new code | Your database is older than the code. Start clean: with Docker run `docker compose down -v` then `docker compose up -d`. Without Docker, delete the `auca_exam_portal` database in pgAdmin. Then run the app again. |
+| `Filename too long` when cloning | Windows limits path length. Run `git config --global core.longpaths true`, or clone into a short folder such as `C:\dev`. |
+| `Failed to bind to address https://127.0.0.1:5001` or port 5000 already in use | Another program uses that port. Pick free ports: `dotnet run --project src/AucaExamPortal.Web --urls "https://localhost:5101;http://localhost:5100"` and open https://localhost:5101. |
+| The font looks different with no internet | The interface font loads from Google Fonts. Offline, the portal uses the system font and works normally. |
 | The browser warns the connection is not private | Run `dotnet dev-certs https --trust` and restart the browser. |
 | Visual Studio does not start the website | Right click `AucaExamPortal.Web` in Solution Explorer and choose **Set as Startup Project**. |
 
