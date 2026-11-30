@@ -82,8 +82,19 @@ else if (Model.Overview is not null)
 <partial name="_FormErrors" />
         <p id="monitor-error" class="form-error" role="alert" hidden></p>
 
-        <section aria-labelledby="students-heading">
+        <section aria-labelledby="students-heading" data-bulk id="students-bulk">
             <h2 id="students-heading">Students (@Model.Overview.Students.Count)</h2>
+            @if (Model.Overview.HasStarted && !Model.Overview.HasEnded && Model.Overview.Students.Count > 0)
+            {
+                <div class="bulk-bar" role="group" aria-label="Act on selected students">
+                    <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bulk-action data-bulk-monitor="warn">Warn selected</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bulk-action data-bulk-monitor="extend">Extend time for selected</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-bulk-action data-bulk-monitor="force">Force submit selected</button>
+                    <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+                    <span class="hint">Only students still writing can be selected.</span>
+                </div>
+            }
 
             @if (Model.Overview.Students.Count == 0)
             {
@@ -104,6 +115,7 @@ else if (Model.Overview is not null)
                     <table class="table table--stack" id="students-table">
                         <thead>
                             <tr>
+                                <th scope="col" class="bulk-col"><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select every student still writing" /></th>
                                 <th scope="col">Student</th>
                                 <th scope="col">Status</th>
                                 <th scope="col">Time left</th>
@@ -118,6 +130,10 @@ else if (Model.Overview is not null)
                                     data-attempt-id="@student.AttemptId"
                                     data-student-id="@student.StudentId"
                                     data-student-name="@student.FullName">
+                                    <td class="bulk-col" data-label="Select">
+                                        <input type="checkbox" class="form-check-input" value="@(student.Status == AttemptStatus.InProgress && student.IsActive ? student.AttemptId : null)" data-bulk-item
+                                               aria-label="Select @student.FullName" disabled="@(!(student.Status == AttemptStatus.InProgress && student.IsActive) || Model.Overview.HasEnded)" />
+                                    </td>
                                     <td data-label="Student">
                                         <span class="monitor-name">@student.FullName</span>
                                         @if (!string.IsNullOrWhiteSpace(student.StudentNumber))
@@ -203,8 +219,17 @@ else if (Model.Overview is not null)
             }
         </section>
 
-        <section aria-labelledby="flags-heading">
+        <section aria-labelledby="flags-heading" data-bulk>
             <h2 id="flags-heading">Recent integrity flags</h2>
+            <form method="post" id="bulk-flags" asp-page-handler="BulkReview" asp-route-id="@Model.Overview.ExamSessionId" class="bulk-bar" aria-label="Review selected flags">
+                <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+                <div class="field">
+                    <label for="bulk-review-notes" class="visually-hidden">Review note for the selected flags</label>
+                    <input id="bulk-review-notes" name="notes" class="form-control" maxlength="1000" placeholder="Optional note for all of them" />
+                </div>
+                <button type="submit" class="btn btn-sm btn-outline-primary" data-bulk-action>Mark selected reviewed</button>
+                <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+            </form>
             <div id="flags-feed">
                 @if (Model.Overview.RecentFlags.Count == 0)
                 {
@@ -218,6 +243,7 @@ else if (Model.Overview is not null)
                 <table class="table table--stack" id="flags-table">
                     <thead>
                         <tr>
+                            <th scope="col" class="bulk-col"><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select every flag waiting for review" /></th>
                             <th scope="col">Time</th>
                             <th scope="col">Student</th>
                             <th scope="col">Event</th>
@@ -229,6 +255,12 @@ else if (Model.Overview is not null)
                         @foreach (var flag in Model.Overview.RecentFlags)
                         {
                             <tr>
+                                <td class="bulk-col" data-label="Select">
+                                    @if (!flag.Reviewed && flag.EventType != AucaExamPortal.Domain.Integrity.IntegrityEventType.InvigilatorWarning)
+                                    {
+                                        <input type="checkbox" class="form-check-input" name="eventIds" value="@flag.Id" form="bulk-flags" data-bulk-item aria-label="Select flag: @IntegrityNames.Event(flag.EventType), @flag.StudentName" />
+                                    }
+                                </td>
                                 <td data-label="Time" class="nowrap">@KigaliTime.FormatTime(flag.Timestamp)</td>
                                 <td data-label="Student">@flag.StudentName</td>
                                 <td data-label="Event">@IntegrityNames.Event(flag.EventType)</td>

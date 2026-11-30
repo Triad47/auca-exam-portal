@@ -1,3 +1,5 @@
+using AucaExamPortal.Web.Pages.Shared;
+using AucaExamPortal.Application;
 using System.ComponentModel.DataAnnotations;
 using AucaExamPortal.Application.Integrity;
 using AucaExamPortal.Domain.Integrity;
@@ -36,6 +38,22 @@ public sealed class ReportModel(ConductReportService reports) : PageModel
 
         TempData["StatusMessage"] = "Decision recorded. It is in the audit log and does not change any mark.";
         return Redirect(Url.Page("Report", new { id })! + "#student-" + Decision.StudentId);
+    }
+
+    public async Task<IActionResult> OnPostBulkDecideAsync(
+        int id, string[] studentIds, IntegrityOutcome? outcome, string? notes, CancellationToken cancellationToken)
+    {
+        if (outcome is null)
+        {
+            TempData["ProblemMessage"] = "Choose an outcome for the selected students, then try again.";
+            return RedirectToPage(new { id });
+        }
+
+        var outcomeChosen = outcome.Value;
+        var bulk = await Bulk.RunAsync(studentIds, studentId =>
+            reports.DecideAsync(new DecideConductRequest(id, studentId, outcomeChosen, notes ?? string.Empty), cancellationToken));
+        TempData.Report(bulk, "decision", "decisions", "recorded. They are in the audit log and do not change any mark");
+        return RedirectToPage(new { id });
     }
 
     private async Task<bool> LoadAsync(int id, CancellationToken cancellationToken, bool opening = false)

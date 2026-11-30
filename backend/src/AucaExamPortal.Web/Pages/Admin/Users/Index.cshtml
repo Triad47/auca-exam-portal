@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Users";
     var users = Model.Users;
+    var me = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 }
 
 <div class="page-header">
@@ -42,10 +43,19 @@
 }
 else
 {
+    <div data-bulk>
+    <form method="post" id="bulk-users" class="bulk-bar" aria-label="Act on selected accounts" asp-route-role="@Model.Role" asp-route-search="@Model.Search">
+        <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+        <button type="submit" asp-page-handler="BulkActive" asp-route-active="false" asp-route-role="@Model.Role" asp-route-search="@Model.Search" class="btn btn-sm btn-outline-danger" data-bulk-action
+                data-bulk-confirm="Deactivate {count} accounts? They are signed out within a minute and cannot sign in until reactivated.">Deactivate selected</button>
+        <button type="submit" asp-page-handler="BulkActive" asp-route-active="true" asp-route-role="@Model.Role" asp-route-search="@Model.Search" class="btn btn-sm btn-outline-primary" data-bulk-action>Reactivate selected</button>
+        <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+    </form>
     <div class="table-wrap">
         <table class="table table--stack">
             <thead>
                 <tr>
+                    <th scope="col" class="bulk-col"><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select every account on this page" /></th>
                     <th scope="col">Name</th>
                     <th scope="col">Email</th>
                     <th scope="col">Role</th>
@@ -57,6 +67,10 @@ else
                 @foreach (var user in users.Items)
                 {
                     <tr>
+                        <td class="bulk-col" data-label="Select">
+                            <input type="checkbox" class="form-check-input" name="ids" value="@user.Id" form="bulk-users" data-bulk-item aria-label="Select @user.FullName"
+                                   disabled="@(user.Id == me)" title="@(user.Id == me ? "You cannot deactivate your own account" : null)" />
+                        </td>
                         <td data-label="Name">
                             <a class="user-cell" asp-page="Details" asp-route-id="@user.Id">
                                 <span class="avatar avatar--sm" aria-hidden="true">@Initials.For(user.FullName)</span>@user.FullName
@@ -72,6 +86,7 @@ else
                 }
             </tbody>
         </table>
+    </div>
     </div>
     @if (users.TotalPages > 1)
     {

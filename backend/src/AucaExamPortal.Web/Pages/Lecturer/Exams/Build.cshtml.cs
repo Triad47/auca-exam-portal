@@ -2,6 +2,7 @@ using AucaExamPortal.Application;
 using AucaExamPortal.Application.Exams;
 using AucaExamPortal.Application.QuestionBank;
 using AucaExamPortal.Domain.QuestionBank;
+using AucaExamPortal.Web.Pages.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -37,8 +38,26 @@ public sealed class BuildModel(ExamService exams) : PageModel
         await RespondAsync(id, ModelState.IsValid ? await exams.AddRuleAsync(id, Input.SectionId,
             new(Input.Topic, Input.Difficulty, Input.Count, Input.QuestionMarks, Input.Type), cancellationToken) : BindingFailure(), cancellationToken);
 
-    public async Task<IActionResult> OnPostQuestionAsync(int id, CancellationToken cancellationToken) =>
-        await RespondAsync(id, ModelState.IsValid ? await exams.AddQuestionAsync(id, Input.SectionId, Input.QuestionId, cancellationToken) : BindingFailure(), cancellationToken);
+    public async Task<IActionResult> OnPostQuestionsAsync(int id, int sectionId, int[] questionIds, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(questionIds, questionId => exams.AddQuestionAsync(id, sectionId, questionId, cancellationToken));
+        TempData.Report(outcome, "question", "questions", "added");
+        return RedirectToPage(new { id });
+    }
+
+    // Each entry arrives as "question:12" or "rule:3", so questions and random selections can be removed together.
+    public async Task<IActionResult> OnPostBulkRemoveAsync(int id, int sectionId, string[] entries, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(entries, entry =>
+        {
+            var parts = entry.Split(':');
+            return parts.Length == 2 && parts[0] is "question" or "rule" && int.TryParse(parts[1], out var entryId)
+                ? exams.RemoveAsync(id, sectionId, parts[0], entryId, cancellationToken)
+                : Task.FromResult(Result.Failure("Reload the page and select the entries again."));
+        });
+        TempData.Report(outcome, "entry", "entries", "removed");
+        return RedirectToPage(new { id });
+    }
 
     public async Task<IActionResult> OnPostRemoveAsync(int id, int sectionId, string entryType, int entryId, CancellationToken cancellationToken) =>
         await RespondAsync(id, ModelState.IsValid ? await exams.RemoveAsync(id, sectionId, entryType, entryId, cancellationToken) : BindingFailure(), cancellationToken);
@@ -69,7 +88,6 @@ public sealed class BuildModel(ExamService exams) : PageModel
     {
         public string Title { get; set; } = string.Empty;
         public int SectionId { get; set; }
-        public int QuestionId { get; set; }
         public string Topic { get; set; } = string.Empty;
         public QuestionDifficulty Difficulty { get; set; } = QuestionDifficulty.Medium;
         public int Count { get; set; } = 1;

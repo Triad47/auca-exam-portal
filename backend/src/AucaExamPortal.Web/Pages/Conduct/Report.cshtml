@@ -59,6 +59,31 @@ else
 }
 else
 {
+    <div data-bulk>
+    @if (r.CanDecide)
+    {
+        <form method="post" id="bulk-conduct" asp-page-handler="BulkDecide" asp-route-id="@r.SessionId" class="bulk-bar" aria-label="One decision for the selected students" novalidate>
+            <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+            <div class="field">
+                <label for="bulk-outcome" class="visually-hidden">Outcome</label>
+                <select id="bulk-outcome" name="outcome" class="form-select">
+                    <option value="">Choose an outcome</option>
+                    @foreach (var o in outcomes)
+                    {
+                        <option value="@o">@IntegrityNames.Outcome(o)</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="bulk-notes" class="visually-hidden">Reason, the same for every selected student</label>
+                <input id="bulk-notes" name="notes" class="form-control" maxlength="1000" placeholder="Reason, the same for every selected student" />
+            </div>
+            <button type="submit" class="btn btn-sm btn-outline-primary" data-bulk-action
+                    data-bulk-confirm="Record the same decision for {count} students? Each one is recorded separately in the audit log.">Decide for selected</button>
+            <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+            <label class="hint"><input type="checkbox" class="form-check-input" data-bulk-all /> Select all shown</label>
+        </form>
+    }
     <div class="toolbar">
         <div class="toolbar__search">
             <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
@@ -73,6 +98,10 @@ else
             <article class="conduct-card" id="student-@s.StudentId" data-filter-text="@s.Name @s.StudentNumber">
                 <header class="conduct-card__head">
                     <div>
+                        @if (r.CanDecide)
+                        {
+                            <input type="checkbox" class="form-check-input" name="studentIds" value="@s.StudentId" form="bulk-conduct" data-bulk-item aria-label="Select @s.Name" />
+                        }
                         <h2>@s.Name <span class="code">@s.StudentNumber</span></h2>
                         <p class="conduct-card__facts">
                             @if (s.Attendance is { } attendance)
@@ -164,6 +193,7 @@ else
         }
     </div>
     <p class="hint" id="conduct-filter-empty" hidden>No student matches that search.</p>
+    </div>
 }
 
 @if (r.RoomIncidents.Count > 0)

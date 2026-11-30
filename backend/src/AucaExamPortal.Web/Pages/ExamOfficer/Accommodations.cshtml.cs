@@ -1,3 +1,5 @@
+using AucaExamPortal.Web.Pages.Shared;
+using AucaExamPortal.Application;
 using System.ComponentModel.DataAnnotations;
 using AucaExamPortal.Application.Scheduling;
 using AucaExamPortal.Domain.Scheduling;
@@ -40,6 +42,17 @@ public sealed class AccommodationsModel(AccommodationService accommodationServic
     {
         await accommodationService.RemoveAsync(studentId, cancellationToken);
         TempData["StatusMessage"] = "Extra time removed.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostBulkRemoveAsync(string[] ids, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(ids, async id =>
+        {
+            await accommodationService.RemoveAsync(id, cancellationToken);
+            return Result.Success();
+        });
+        TempData.Report(outcome, "student", "students", "no longer given extra time");
         return RedirectToPage();
     }
 

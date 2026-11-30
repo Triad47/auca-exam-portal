@@ -31,4 +31,11 @@ public sealed class IndexModel(QuestionBankService questions) : PageModel
         TempData["StatusMessage"] = "Question submitted for moderation.";
         return RedirectToPage(new { courseId });
     }
+
+    public async Task<IActionResult> OnPostBulkSubmitAsync(int courseId, int[] ids, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(ids, id => questions.SubmitAsync(id, cancellationToken));
+        TempData.Report(outcome, "question", "questions", "submitted for moderation");
+        return RedirectToPage(new { courseId });
+    }
 }

@@ -32,6 +32,7 @@ if (container) {
 
         row.id = `student-row-${attemptId}`;
         row.dataset.attemptId = String(attemptId);
+        setSelectable(row, attemptId);
         const statusPill = row.querySelector("[data-label='Status'] .status-pill");
         if (statusPill) {
             statusPill.textContent = status === "InProgress" ? "In progress" : status;
@@ -89,6 +90,7 @@ if (container) {
             if (actionsCell) {
                 actionsCell.textContent = "";
             }
+            setSelectable(row, null);
             const timerCell = row.querySelector(".monitor-timer");
             if (timerCell) {
                 delete timerCell.dataset.endsAt;
@@ -154,29 +156,32 @@ if (container) {
         warn: {
             heading: (name) => `Send a warning to ${name}`,
             hint: "The student sees this message at once. It is also recorded as a flag.",
+            many: (count) => `Send the same warning to ${count} students`,
             submit: "Send warning",
             fields: ["message"],
         },
         extend: {
             heading: (name) => `Give ${name} extra time`,
             hint: "The minutes are added to this student's deadline only.",
+            many: (count) => `Give ${count} students the same extra time`,
             submit: "Add time",
             fields: ["minutes", "reason"],
         },
         force: {
             heading: (name) => `Force submit the exam for ${name}`,
             hint: "The exam is submitted now with the answers already saved. This cannot be undone.",
+            many: (count) => `Force submit the exam for ${count} students`,
             submit: "Force submit exam",
             fields: ["reason"],
         },
     };
     let current = null;
 
-    function openPanel(kind, attemptId) {
+    function openPanel(kind, attemptIds) {
         const action = actions[kind];
-        current = { kind, attemptId };
+        current = { kind, attemptIds };
         panelForm.reset();
-        panelHeading.textContent = action.heading(studentName(attemptId));
+        panelHeading.textContent = attemptIds.length === 1 ? action.heading(studentName(attemptIds[0])) : action.many(attemptIds.length);
         panelHint.textContent = action.hint;
         panelSubmit.textContent = action.submit;
         panelSubmit.className = kind === "force" ? "btn btn-danger" : "btn btn-primary";
@@ -214,8 +219,33 @@ if (container) {
         const attemptId = parseInt(button.dataset.attemptId || "0", 10);
         const kind = button.classList.contains("monitor-btn-warn") ? "warn"
             : button.classList.contains("monitor-btn-extend") ? "extend" : "force";
-        openPanel(kind, attemptId);
+        openPanel(kind, [attemptId]);
     });
+
+    // The bulk bar above the student list opens the same panel for every selected student.
+    document.querySelectorAll("[data-bulk-monitor]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const ids = [...document.querySelectorAll("#students-bulk [data-bulk-item]:checked")]
+                .map((item) => parseInt(item.value, 10))
+                .filter((id) => Number.isInteger(id) && id > 0);
+            if (ids.length > 0) {
+                openPanel(button.dataset.bulkMonitor, ids);
+            }
+        });
+    });
+
+    function setSelectable(row, attemptId) {
+        const pick = row.querySelector("[data-bulk-item]");
+        if (!pick) {
+            return;
+        }
+        pick.value = attemptId ? String(attemptId) : "";
+        pick.disabled = !attemptId;
+        if (!attemptId) {
+            pick.checked = false;
+        }
+        pick.dispatchEvent(new Event("change", { bubbles: true }));
+    }
 
     document.getElementById("student-action-cancel")?.addEventListener("click", closePanel);
 
@@ -228,13 +258,13 @@ if (container) {
         const message = document.getElementById("action-message").value.trim();
         const minutes = parseInt(document.getElementById("action-minutes").value, 10);
         const reason = document.getElementById("action-reason").value.trim();
-        let call;
+        let send;
         if (current.kind === "warn") {
             if (!message) {
                 showPanelError("Enter the message to send to the student.");
                 return;
             }
-            call = connection.invoke("WarnStudent", sessionId, current.attemptId, message);
+            send = (attemptId) => connection.invoke("WarnStudent", sessionId, attemptId, message);
         } else if (current.kind === "extend") {
             if (!Number.isInteger(minutes) || minutes < 1) {
                 showPanelError("Enter a whole number of minutes, 1 or more.");
@@ -244,21 +274,37 @@ if (container) {
                 showPanelError("Enter the reason for the extra time.");
                 return;
             }
-            call = connection.invoke("ExtendStudentTime", sessionId, current.attemptId, minutes, reason);
+            send = (attemptId) => connection.invoke("ExtendStudentTime", sessionId, attemptId, minutes, reason);
         } else {
             if (!reason) {
                 showPanelError("Enter the reason for submitting this exam.");
                 return;
             }
-            call = connection.invoke("ForceSubmitStudent", sessionId, current.attemptId, reason);
+            send = (attemptId) => connection.invoke("ForceSubmitStudent", sessionId, attemptId, reason);
         }
 
+        // One student at a time, through the same checks as a single action, so each one is recorded on its own.
         panelSubmit.disabled = true;
-        call.then(closePanel)
-            .catch((err) => showPanelError(serverMessage(err)))
-            .finally(() => {
-                panelSubmit.disabled = false;
-            });
+        const ids = current.attemptIds;
+        const failures = [];
+        (async () => {
+            for (const attemptId of ids) {
+                try {
+                    await send(attemptId);
+                } catch (err) {
+                    failures.push(`${studentName(attemptId)}: ${serverMessage(err)}`);
+                }
+            }
+        })().then(() => {
+            if (failures.length === 0) {
+                closePanel();
+                document.querySelector("#students-bulk [data-bulk-clear]")?.click();
+                return;
+            }
+            showPanelError(`${ids.length - failures.length} of ${ids.length} done. Not done for ${failures.join(" ")}`);
+        }).finally(() => {
+            panelSubmit.disabled = false;
+        });
     });
 
     document.getElementById("btn-announce")?.addEventListener("click", () => {
@@ -332,6 +378,21 @@ if (container) {
             empty.hidden = true;
         }
         const tr = document.createElement("tr");
+        const pickCell = document.createElement("td");
+        pickCell.className = "bulk-col";
+        pickCell.dataset.label = "Select";
+        if (flag.eventId && flag.eventType !== "Invigilator warning") {
+            const pick = document.createElement("input");
+            pick.type = "checkbox";
+            pick.className = "form-check-input";
+            pick.name = "eventIds";
+            pick.value = String(flag.eventId);
+            pick.setAttribute("form", "bulk-flags");
+            pick.dataset.bulkItem = "";
+            pick.setAttribute("aria-label", `Select flag: ${flag.eventType || ""}, ${studentName(flag.attemptId)}`);
+            pickCell.append(pick);
+        }
+        tr.append(pickCell);
         const time = flag.timestamp
             ? new Date(flag.timestamp).toLocaleTimeString("en-GB", { timeZone: "Africa/Kigali", hour: "2-digit", minute: "2-digit" })
             : "";

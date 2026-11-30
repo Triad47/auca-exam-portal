@@ -48,11 +48,22 @@ else
         }
         else
         {
+            <div data-bulk>
+            <div class="bulk-bar" role="group" aria-label="Mark selected students">
+                <label class="hint"><input type="checkbox" class="form-check-input" data-bulk-all /> Select all</label>
+                <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-bulk-action data-bulk-check="Present">Mark selected present</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-bulk-action data-bulk-check="Late">Mark selected late</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-bulk-action data-bulk-check="Absent">Mark selected absent</button>
+                <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+                <span class="hint">Then save attendance.</span>
+            </div>
             <ul class="attendance-list">
                 @for (var i = 0; i < sheet.Rows.Count; i++)
                 {
                     var row = sheet.Rows[i];
                     <li class="attendance-row">
+                        <input type="checkbox" class="form-check-input" value="@i" data-bulk-item aria-label="Select @row.StudentName" />
                         <input type="hidden" name="Marks[@i].StudentId" value="@row.StudentId" />
                         <div class="attendance-row__who">
                             <span class="attendance-row__name">@row.StudentName</span>
@@ -74,6 +85,7 @@ else
                     </li>
                 }
             </ul>
+            </div>
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Save attendance</button>

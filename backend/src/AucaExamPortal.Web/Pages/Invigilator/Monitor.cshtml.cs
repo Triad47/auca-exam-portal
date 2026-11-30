@@ -1,4 +1,6 @@
+using AucaExamPortal.Application;
 using AucaExamPortal.Application.Integrity;
+using AucaExamPortal.Web.Pages.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -33,6 +35,13 @@ public sealed class MonitorModel(ExamMonitoringService monitoringService, Integr
         }
 
         TempData["StatusMessage"] = "Flag marked as reviewed.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostBulkReviewAsync(int id, long[] eventIds, string? notes, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(eventIds, eventId => integrityService.ReviewEventAsync(eventId, notes, cancellationToken));
+        TempData.Report(outcome, "flag", "flags", "marked as reviewed");
         return RedirectToPage(new { id });
     }
 }

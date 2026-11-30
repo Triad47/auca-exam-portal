@@ -1,5 +1,6 @@
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Users;
+using AucaExamPortal.Web.Pages.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -20,5 +21,13 @@ public sealed class IndexModel(UserService userService) : PageModel
         Role = string.IsNullOrEmpty(Role) ? null : Role;
         Search = string.IsNullOrWhiteSpace(Search) ? null : Search.Trim();
         Users = await userService.ListAsync(page, Role, Search, cancellationToken);
+    }
+
+    public async Task<IActionResult> OnPostBulkActiveAsync(bool active, string[] ids, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(ids, id => userService.SetActiveAsync(id, active, cancellationToken),
+            async id => (await userService.GetAsync(id, cancellationToken))?.IsActive == active);
+        TempData.Report(outcome, "account", "accounts", active ? "reactivated" : "deactivated", active ? "already active" : "already deactivated");
+        return RedirectToPage(new { Role, Search });
     }
 }

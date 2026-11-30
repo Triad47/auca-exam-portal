@@ -14,12 +14,21 @@
 }
 else
 {
+    <div data-bulk>
+    <form method="post" id="bulk-questions" class="bulk-bar" aria-label="Act on selected questions">
+        <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+        <button type="submit" asp-page-handler="BulkSubmit" class="btn btn-sm btn-outline-primary" data-bulk-action>Submit selected for review</button>
+        <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+        <span class="hint">Only drafts and returned questions can be selected.</span>
+    </form>
     <div class="table-wrap"><table class="table">
-        <thead><tr><th scope="col">Question</th><th scope="col">Topic</th><th scope="col">Type</th><th scope="col">Difficulty</th><th scope="col">Marks</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <thead><tr><th scope="col" class="bulk-col"><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select every draft on this page" /></th><th scope="col">Question</th><th scope="col">Topic</th><th scope="col">Type</th><th scope="col">Difficulty</th><th scope="col">Marks</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
         <tbody>
         @foreach (var question in Model.Questions.Items)
         {
             <tr>
+                <td class="bulk-col"><input type="checkbox" class="form-check-input" name="ids" value="@question.Id" form="bulk-questions" data-bulk-item aria-label="Select question: @question.Text"
+                    disabled="@(question.Status is not (QuestionStatus.Draft or QuestionStatus.Returned))" /></td>
                 <td><a asp-page="Edit" asp-route-id="@question.Id">@question.Text</a></td>
                 <td>@question.Topic</td><td>@QuestionNames.Type(question.Type)</td><td>@question.Difficulty</td><td>@question.Marks</td><td>@question.Status</td>
                 <td>
@@ -35,5 +44,6 @@ else
         }
         </tbody>
     </table></div>
+    </div>
     <partial name="_Pager" model="Model.Pager" />
 }

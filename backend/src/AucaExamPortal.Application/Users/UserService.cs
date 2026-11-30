@@ -91,6 +91,7 @@ public sealed class UserService(IUserDirectory directory, AuditLog auditLog, IAp
         if (currentUser.UserId == userId) { return Result.Failure("You cannot deactivate your own account."); }
         var user = await directory.GetDetailsAsync(userId, cancellationToken);
         if (user is null) { return Result.Failure("This account no longer exists."); }
+        if (user.IsActive == active) { return Result.Success(); }
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var changed = await directory.SetActiveAsync(userId, active, cancellationToken);
         if (!changed.Succeeded) { return changed; }

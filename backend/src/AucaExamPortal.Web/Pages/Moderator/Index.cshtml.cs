@@ -13,4 +13,12 @@ public sealed class IndexModel(QuestionModerationService moderation) : PageModel
 
     public async Task OnGetAsync([FromQuery(Name = "pageNumber")] int page, CancellationToken cancellationToken) =>
         Questions = await moderation.ListAsync(page, cancellationToken);
+
+    // Returning needs one written reason, which goes to the lecturer on every question returned together.
+    public async Task<IActionResult> OnPostBulkDecideAsync(bool approve, string? comment, int[] ids, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(ids, id => moderation.DecideAsync(id, approve, comment, cancellationToken));
+        TempData.Report(outcome, "question", "questions", approve ? "approved" : "returned to the lecturer");
+        return RedirectToPage();
+    }
 }

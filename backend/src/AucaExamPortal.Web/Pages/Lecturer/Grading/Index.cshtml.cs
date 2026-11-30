@@ -1,3 +1,5 @@
+using AucaExamPortal.Web.Pages.Shared;
+using AucaExamPortal.Application;
 using AucaExamPortal.Application.Grading;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -24,6 +26,13 @@ public sealed class IndexModel(GradingService grading) : PageModel
         TempData["StatusMessage"] = recorded.Value == 1
             ? "1 total recorded. Results stay hidden until the exam office publishes them."
             : $"{recorded.Value} totals recorded. Results stay hidden until the exam office publishes them.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostBulkRecordAsync(Guid[] ids, CancellationToken cancellationToken)
+    {
+        var outcome = await Bulk.RunAsync(ids, id => grading.FinalizeAsync(id, cancellationToken));
+        TempData.Report(outcome, "total", "totals", "recorded. Results stay hidden until the exam office publishes them");
         return RedirectToPage();
     }
 }

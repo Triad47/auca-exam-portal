@@ -18,9 +18,17 @@
 else
 {
     <div class="table-wrap">
+        <div data-bulk>
+        <form method="post" id="bulk-extra" class="bulk-bar" aria-label="Act on selected students">
+            <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+            <button type="submit" asp-page-handler="BulkRemove" class="btn btn-sm btn-outline-danger" data-bulk-action
+                    data-bulk-confirm="Remove extra time from {count} students? Their next exams use the standard time.">Remove extra time from selected</button>
+            <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+        </form>
         <table class="table table--stack">
             <thead>
                 <tr>
+                    <th scope="col" class="bulk-col"><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select every student with extra time" /></th>
                     <th scope="col">Student number</th>
                     <th scope="col">Name</th>
                     <th scope="col" class="num">Extra time</th>
@@ -32,6 +40,7 @@ else
                 @foreach (var accommodation in Model.Accommodations)
                 {
                     <tr>
+                        <td class="bulk-col" data-label="Select"><input type="checkbox" class="form-check-input" name="ids" value="@accommodation.StudentId" form="bulk-extra" data-bulk-item aria-label="Select @accommodation.StudentName" /></td>
                         <td class="code" data-label="Student number">@accommodation.StudentNumber</td>
                         <td data-label="Name">@accommodation.StudentName</td>
                         <td class="num" data-label="Extra time">@accommodation.ExtraTimePercent%</td>
@@ -45,6 +54,7 @@ else
                 }
             </tbody>
         </table>
+        </div>
     </div>
 }
 

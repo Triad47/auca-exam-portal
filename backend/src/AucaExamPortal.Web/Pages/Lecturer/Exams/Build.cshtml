@@ -21,21 +21,33 @@ else
 @if (Model.Exam.Sections.Count == 0) { <div class="empty-state"><p>No sections yet. Add a section, then choose approved questions or selection rules.</p></div> }
 @foreach (var examSection in Model.Exam.Sections)
 {
-    <section class="section">
+    <section class="section" data-bulk>
         <h2>@examSection.Title</h2>
+        @if (editable)
+        {
+            <form method="post" id="bulk-section-@examSection.Id" class="bulk-bar" aria-label="Act on selected entries in @examSection.Title">
+                <input type="hidden" name="sectionId" value="@examSection.Id" />
+                <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+                <button type="submit" asp-page-handler="BulkRemove" class="btn btn-sm btn-outline-danger" data-bulk-action
+                        data-bulk-confirm="Remove {count} entries from this section?">Remove selected</button>
+                <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+            </form>
+        }
         <div class="table-wrap"><table class="table">
-            <thead><tr><th scope="col">Selection</th><th scope="col">Details</th><th scope="col">Action</th></tr></thead>
+            <thead><tr>@if (editable) { <th scope="col" class="bulk-col"><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select every entry in @examSection.Title" /></th> }<th scope="col">Selection</th><th scope="col">Details</th><th scope="col">Action</th></tr></thead>
             <tbody>
             @foreach (var questionId in examSection.QuestionIds)
             {
                 var question = Model.Questions.FirstOrDefault(q => q.Id == questionId);
-                <tr><td>Chosen question</td><td>@(question?.Content.Text ?? "This question was edited after publication. The published wording is kept for students.")</td><td>
+                <tr>@if (editable) { <td class="bulk-col"><input type="checkbox" class="form-check-input" name="entries" value="question:@questionId" form="bulk-section-@examSection.Id" data-bulk-item aria-label="Select question: @(question?.Content.Text)" /></td> }
+                <td>Chosen question</td><td>@(question?.Content.Text ?? "This question was edited after publication. The published wording is kept for students.")</td><td>
                 @if (editable) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="sectionId" value="@examSection.Id" /><input type="hidden" name="entryType" value="question" /><input type="hidden" name="entryId" value="@questionId" /><button class="btn btn-link btn-inline" type="submit">Remove question</button></form> }
                 </td></tr>
             }
             @foreach (var selection in examSection.Rules)
             {
-                <tr><td>Random selection</td><td>@selection.Rule.Count questions, @selection.Rule.Topic, @selection.Rule.Difficulty, @selection.Rule.QuestionMarks marks each, @(selection.Rule.Type is { } type ? QuestionNames.Type(type) : "any type")</td><td>
+                <tr>@if (editable) { <td class="bulk-col"><input type="checkbox" class="form-check-input" name="entries" value="rule:@selection.Id" form="bulk-section-@examSection.Id" data-bulk-item aria-label="Select random selection: @selection.Rule.Count questions, @selection.Rule.Topic" /></td> }
+                <td>Random selection</td><td>@selection.Rule.Count questions, @selection.Rule.Topic, @selection.Rule.Difficulty, @selection.Rule.QuestionMarks marks each, @(selection.Rule.Type is { } type ? QuestionNames.Type(type) : "any type")</td><td>
                 @if (editable) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="sectionId" value="@examSection.Id" /><input type="hidden" name="entryType" value="rule" /><input type="hidden" name="entryId" value="@selection.Id" /><button class="btn btn-link btn-inline" type="submit">Remove rule</button></form> }
                 </td></tr>
             }
@@ -58,11 +70,29 @@ else
     @if (Model.Exam.Sections.Count > 0)
     {
         <section class="section form-grid">
-        <div><h2>Add approved question</h2>
-            <form method="post" asp-page-handler="Question">
-                <div class="field"><label for="question-section">Section</label><select name="Input.SectionId" id="question-section" class="form-select">@foreach (var examSection in Model.Exam.Sections) { <option value="@examSection.Id">@examSection.Title</option> }</select></div>
-                <div class="field"><label asp-for="Input.QuestionId">Question</label><select asp-for="Input.QuestionId" class="form-select"><option value="">Choose a question</option>@foreach (var question in Model.AvailableQuestions) { <option value="@question.Id">@question.Content.Text (@question.Content.Marks marks)</option> }</select></div>
-                <button class="btn btn-outline-primary" type="submit">Add question</button>
+        <div data-bulk><h2>Add approved questions</h2>
+            <form method="post" asp-page-handler="Questions" id="bulk-add">
+                <div class="field"><label for="question-section">Section</label><select name="sectionId" id="question-section" class="form-select">@foreach (var examSection in Model.Exam.Sections) { <option value="@examSection.Id">@examSection.Title</option> }</select></div>
+                @if (Model.AvailableQuestions.Count == 0)
+                {
+                    <p class="hint">Every approved question for this course is already in the exam.</p>
+                }
+                else
+                {
+                    <div class="field">
+                        <label for="question-filter">Find questions</label>
+                        <input id="question-filter" class="form-control" placeholder="Filter by wording" autocomplete="off" data-filter-target="#question-pick" data-filter-items="li" />
+                    </div>
+                    <p class="hint"><label><input type="checkbox" class="form-check-input" data-bulk-all /> Select every question shown</label> <span data-bulk-count role="status">None selected</span></p>
+                    <ul id="question-pick" class="bulk-pick">
+                        @foreach (var question in Model.AvailableQuestions)
+                        {
+                            <li><input type="checkbox" class="form-check-input" name="questionIds" value="@question.Id" id="pick-@question.Id" data-bulk-item />
+                                <label for="pick-@question.Id">@question.Content.Text (@question.Content.Marks marks)</label></li>
+                        }
+                    </ul>
+                    <button class="btn btn-outline-primary" type="submit" data-bulk-action>Add selected questions</button>
+                }
             </form>
         </div>
         <div><h2>Add selection rule</h2><p class="hint">Rules must use distinct pools. Questions explicitly selected above are excluded from random pools.</p>
@@ -78,4 +108,8 @@ else
         </div>
         </section>
     }
+}
+
+@section Scripts {
+    <script type="module" src="~/js/list-filter.js" asp-append-version="true"></script>
 }

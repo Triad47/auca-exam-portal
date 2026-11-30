@@ -6,6 +6,7 @@
     var portal = await PortalSettings.GetAsync(Context.RequestAborted);
     var logoUrl = portal.HasCustomLogo ? $"/branding/logo?v={portal.LogoVersion}" : "/images/auca-logo-256.png";
     var statusMessage = TempData["StatusMessage"] as string;
+    var problemMessage = TempData["ProblemMessage"] as string;
     var portalName = $"{portal.ShortName} Exam Portal";
     var fullTitle = ViewData["Title"] is string title ? $"{title} | {portalName}" : portalName;
     var signedIn = User.Identity?.IsAuthenticated == true;
@@ -127,6 +128,10 @@
                 {
                     <p class="status-message" role="status">@statusMessage</p>
                 }
+                @if (problemMessage is not null)
+                {
+                    <p class="form-error" role="alert">@problemMessage</p>
+                }
                 @RenderBody()
             </main>
         </div>
@@ -134,6 +139,7 @@
 
     <script type="module" src="~/js/site-nav.js" asp-append-version="true"></script>
     <script type="module" src="~/js/responsive-tables.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/bulk-select.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

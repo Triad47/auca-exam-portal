@@ -52,13 +52,23 @@ else
 
             <details class="grading-exam__papers" open="@(exam.ExamSessionId == firstWithWork)">
                 <summary>Papers</summary>
+                <div data-bulk>
+                <form method="post" id="bulk-papers-@exam.ExamSessionId" class="bulk-bar" aria-label="Record selected totals">
+                    <span class="bulk-bar__count" data-bulk-count role="status">None selected</span>
+                    <button type="submit" asp-page-handler="BulkRecord" class="btn btn-sm btn-outline-primary" data-bulk-action
+                            data-bulk-confirm="Record the totals of {count} papers? A recorded total can only be changed through an appeal.">Record selected totals</button>
+                    <button type="button" class="btn btn-sm btn-link" data-bulk-clear>Clear selection</button>
+                    <span class="hint">Only papers ready to record can be selected.</span>
+                </form>
                 <div class="table-wrap">
                     <table class="table table--stack">
-                        <thead><tr><th scope="col">Student</th><th scope="col">Essays left</th><th scope="col">Status</th></tr></thead>
+                        <thead><tr><th scope="col" class="bulk-col"><input type="checkbox" class="form-check-input" data-bulk-all aria-label="Select every paper ready to record" /></th><th scope="col">Student</th><th scope="col">Essays left</th><th scope="col">Status</th></tr></thead>
                         <tbody>
                             @foreach (var paper in exam.Papers)
                             {
                                 <tr>
+                                    <td class="bulk-col" data-label="Select"><input type="checkbox" class="form-check-input" name="ids" value="@paper.PaperId" form="bulk-papers-@exam.ExamSessionId" data-bulk-item
+                                        aria-label="Select @(paper.StudentName ?? "student")" disabled="@(paper.Recorded || paper.PendingEssays > 0)" /></td>
                                     <td data-label="Student"><a asp-page="Review" asp-route-id="@paper.PaperId">@(paper.StudentName ?? "Student")</a></td>
                                     <td data-label="Essays left">@paper.PendingEssays</td>
                                     <td data-label="Status">
@@ -79,6 +89,7 @@ else
                             }
                         </tbody>
                     </table>
+                </div>
                 </div>
             </details>
         </section>

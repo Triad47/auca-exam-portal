@@ -42,16 +42,31 @@ Every exam passes through the same steps. Each step belongs to one role, so no s
 
 1. Open the portal address in a web browser. It works on computers, tablets and phones.
 2. Enter your AUCA email address and password, then select **Sign in**.
-3. If you mistype your password 5 times, your account locks for 10 minutes. Wait, then try again.
+3. If you mistype your password 5 times on one computer, sign in to your account is paused there for 10 minutes. Wait, then try again.
 4. If you forget your password, ask the administrator to reset it. There is no self service reset. After a reset, or the first time you sign in to a new account, the portal asks you to choose your own password before anything else.
 
 **The screen**
 
 * **Menu on the left:** the pages you can use. On a phone, select **Menu** at the top to open it.
-* **Top bar:** the current academic year and semester, and your name. Select your name for **Account settings** and **Sign out**.
+* **Top bar:** the current academic year and semester, and your name. Select your name for **Account settings**, **Two step sign in** and **Sign out**.
 * **Home:** every role starts here. The dark box at the top is your **next step**: the most important thing waiting for you, with one button to do it. Below it, **Needs you** lists other tasks and **Coming up** lists upcoming exams.
 * **Search:** the box at the top finds what your role can open. The exam office finds students by name or student number and exams by course code; administrators also find staff and courses; lecturers find their courses and exams; students and invigilators find their own exams. If there is exactly one match, it opens straight away.
 * **Announcements:** when the administrator posts a notice, such as planned maintenance, it shows across the top of every page.
+* **Acting on several at once:** lists you can act on have a tick box on each row and a bar above them. Tick rows, or the box in the heading to select every row shown (after a search, only the rows that match), then choose the action in the bar. Each item is checked and recorded in the audit log as if you had done it on its own; the message afterwards says how many worked and why any did not. Actions that are hard to undo ask once before they run. Where bulk actions are:
+
+  | Page | Act on the selected rows |
+  | --- | --- |
+  | Users (administrator) | Deactivate, reactivate |
+  | Question bank (lecturer) | Submit for review (drafts and returned questions) |
+  | Questions to review (moderator) | Approve; return with one reason for all |
+  | Exam builder (lecturer) | Add several approved questions; remove entries from a section |
+  | Grading (lecturer) | Record the totals of papers ready to record |
+  | Extra time (exam office) | Remove extra time |
+  | Integrity report (exam office) | One decision and reason for every selected student |
+  | Live monitor (invigilator) | Warn, extend time, force submit; mark flags reviewed with one note |
+  | Attendance (invigilator) | Mark present, late or absent, then save |
+
+  Appeals stay one at a time, because each needs its own written decision.
 
 **Your account**
 
