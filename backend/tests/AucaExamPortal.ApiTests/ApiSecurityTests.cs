@@ -1,0 +1,261 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using AucaExamPortal.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AucaExamPortal.ApiTests;
+
+public sealed class ApiSecurityTests(PortalFactory factory) : IClassFixture<PortalFactory>
+{
+    private HttpClient Client() => factory.CreateClient(new WebApplicationFactoryClientOptions
+    {
+        BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false,
+    });
+
+    private static async Task<string> TokenAsync(HttpClient client)
+    {
+        var tokens = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/csrf");
+        return tokens.GetProperty("token").GetString()!;
+    }
+
+    private static async Task LoginAsync(HttpClient client, string email)
+    {
+        client.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = PortalFactory.TestPassword, rememberMe = false });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        client.DefaultRequestHeaders.Remove("RequestVerificationToken");
+    }
+
+    [Theory]
+    [InlineData("/api/v1/auth/session")]
+    [InlineData("/api/v1/presentation")]
+    [InlineData("/api/openapi/v1.json")]
+    [InlineData("/api/v1/courses")]
+    [InlineData("/api/v1/courses/departments")]
+    [InlineData("/api/v1/courses/1")]
+    public async Task ProtectedApi_Anonymous_Returns401WithoutRedirect(string path)
+    {
+        using var client = Client();
+        var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("auth.required", problem.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData("student@tests.auca.local")]
+    [InlineData("lecturer@tests.auca.local")]
+    public async Task Courses_NonAdministrator_Returns403(string email)
+    {
+        using var client = Client();
+        await LoginAsync(client, email);
+        var response = await client.GetAsync("/api/v1/courses/1");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Antiforgery_Https_IssuesSecureHttpOnlyCookieWithoutCaching()
+    {
+        using var client = Client();
+        var response = await client.GetAsync("/api/v1/auth/csrf");
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
+    public async Task Login_MissingAntiforgery_DoesNotAuthenticate()
+    {
+        using var client = Client();
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = "admin@tests.auca.local", password = PortalFactory.TestPassword });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/auth/session")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_AnotherBrowsersToken_DoesNotAuthenticate()
+    {
+        using var client = Client();
+        using var other = Client();
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(other));
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = "admin@tests.auca.local", password = PortalFactory.TestPassword });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_ValidCredentials_PreservesAdministratorStaffRoles()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        var session = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/session");
+        var roles = session.GetProperty("roles").EnumerateArray().Select(r => r.GetString()).ToList();
+        Assert.Contains("Administrator", roles);
+        Assert.Contains("Lecturer", roles);
+        Assert.Contains("Invigilator", roles);
+        Assert.DoesNotContain("Student", roles);
+        Assert.False(session.TryGetProperty("password", out _));
+    }
+
+    [Fact]
+    public async Task Logout_MissingToken_KeepsSessionUntilProtectedLogout()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/v1/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/auth/session")).StatusCode);
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/v1/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/auth/session")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CourseCreation_ValidRequest_NormalizesCodeAndRecordsAudit()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        var response = await client.PostAsJsonAsync("/api/v1/courses", new { departmentId = 1, code = " new   200 ", title = "New API course", credits = 4 });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var course = await client.GetFromJsonAsync<JsonElement>(response.Headers.Location!);
+        Assert.Equal("NEW 200", course.GetProperty("code").GetString());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await db.AuditEntries.AnyAsync(e => e.Action == "CourseCreated" && e.EntityId == course.GetProperty("id").GetInt32().ToString()));
+    }
+
+    [Fact]
+    public async Task CourseCreation_InvalidFields_ReturnsFieldErrorsWithoutSaving()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        var response = await client.PostAsJsonAsync("/api/v1/courses", new { departmentId = 0, code = "", title = "", credits = 31 });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").EnumerateObject().Count() >= 4);
+    }
+
+    [Fact]
+    public async Task CourseCreation_MissingToken_DoesNotSave()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        var response = await client.PostAsJsonAsync("/api/v1/courses", new { departmentId = 1, code = "NO CSRF", title = "Rejected course", credits = 3 });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Courses.AnyAsync(c => c.Code == "NO CSRF"));
+    }
+
+    [Fact]
+    public async Task UnknownApiRoute_Returns404ProblemInsteadOfHtml()
+    {
+        using var client = Client();
+        var response = await client.GetAsync("/api/v1/not-an-operation");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Branding_Anonymous_DoesNotExposePrivateSettings()
+    {
+        using var client = Client();
+        var branding = await client.GetFromJsonAsync<JsonElement>("/api/v1/branding");
+        Assert.Equal("AUCA", branding.GetProperty("shortName").GetString());
+        Assert.False(branding.TryGetProperty("minimumPasswordLength", out _));
+        Assert.False(branding.TryGetProperty("emailOnAppealDecided", out _));
+        Assert.False(branding.TryGetProperty("announcement", out _));
+    }
+
+    [Fact]
+    public async Task OpenApi_Administrator_DocumentsImplementedCoursesOperations()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        var document = await client.GetFromJsonAsync<JsonElement>("/api/openapi/v1.json");
+        var courses = document.GetProperty("paths").GetProperty("/api/v1/courses");
+        Assert.True(courses.TryGetProperty("get", out _));
+        Assert.True(courses.TryGetProperty("post", out _));
+    }
+
+    [Fact]
+    public async Task IntegrityReports_BurstLimit_DoesNotThrottleAnswersSubmissionsOrPageReads()
+    {
+        using var client = Client();
+        await LoginAsync(client, "student@tests.auca.local");
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        for (var request = 0; request < 20; request++)
+        {
+            var response = await client.PostAsJsonAsync("/Student/Attempt/1?handler=RecordIntegrityEvent", new
+            {
+                examSessionId = 1, attemptId = 1, sessionToken = "forged", eventType = 1, details = "Probe",
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync(
+            "/Student/Attempt/1?handler=RecordIntegrityEvent", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+            "/Student/Attempt/1?handler=SaveAnswer", new { attemptId = 1, sessionToken = "forged" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+            "/Student/Attempt/1?handler=Submit", new { attemptId = 1, sessionToken = "forged" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/Student/Attempt/1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CourseCreation_DuplicateCode_ReturnsBusinessErrorWithoutServerFailure()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        var response = await client.PostAsJsonAsync("/api/v1/courses", new
+        {
+            departmentId = 1, code = "TEST 100", title = "Duplicate", credits = 3,
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("course.creation_refused", problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Login_OversizedPassword_ReturnsValidationError()
+    {
+        using var client = Client();
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "admin@tests.auca.local", password = new string('x', 100_000), rememberMe = false,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty("Password", out _));
+    }
+
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(85_899_347)]
+    public async Task Courses_DistantPage_ReturnsEmptyPageWithoutIntegerOverflow(int page)
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        var response = await client.GetFromJsonAsync<JsonElement>($"/api/v1/courses?page={page}");
+        Assert.Empty(response.GetProperty("items").EnumerateArray());
+        Assert.Equal(page, response.GetProperty("page").GetInt32());
+        Assert.True(response.GetProperty("totalCount").GetInt32() > 0);
+    }
+
+    [Fact]
+    public void RuntimeUpgrade_ExistingSqlServerSchema_HasNoPendingModelChanges()
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true").Options);
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+}

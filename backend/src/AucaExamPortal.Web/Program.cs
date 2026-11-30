@@ -1,0 +1,204 @@
+using System.Globalization;
+using AucaExamPortal.Application;
+using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Domain.Users;
+using AucaExamPortal.Infrastructure;
+using AucaExamPortal.Infrastructure.Seeding;
+using AucaExamPortal.Infrastructure.Identity;
+using AucaExamPortal.Web;
+using AucaExamPortal.Web.Api;
+using AucaExamPortal.Web.Hubs;
+using AucaExamPortal.Web.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
+using Serilog;
+
+// Number fields post values like 1.5 whatever language the server runs in. Without one fixed culture,
+// a server set to French would read marks as 15 or reject them.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-GB");
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-GB");
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
+builder.Host.UseSerilog((context, logger) => logger.ReadFrom.Configuration(context.Configuration));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddTransient<IClaimsTransformation, AdministratorRoles>();
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddHostedService<ExpiredAttemptWorker>();
+builder.Services.AddPortalRateLimits();
+builder.Services.AddSingleton<FailedSignInLimiter>();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "RequestVerificationToken";
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
+builder.Services.AddScoped<ApiAntiforgeryFilter>();
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    context.ProblemDetails.Extensions.TryAdd("traceId", context.HttpContext.TraceIdentifier);
+    context.ProblemDetails.Extensions.TryAdd("code", context.ProblemDetails.Status switch
+    {
+        400 => "request.invalid", 401 => "auth.required", 403 => "access.denied", 404 => "resource.unavailable",
+        _ => "server.error",
+    });
+});
+var protection = builder.Services.AddDataProtection();
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+{
+    protection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+}
+if (builder.Configuration["DataProtection:ApplicationName"] is { Length: > 0 } applicationName)
+{
+    protection.SetApplicationName(applicationName);
+}
+
+// Role changes, password resets and deactivation reach signed-in sessions within a minute.
+builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.LogoutPath = "/Account/Logout";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        }
+        else
+        {
+            context.Response.Redirect(context.RedirectUri);
+        }
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        }
+        else
+        {
+            context.Response.Redirect(context.RedirectUri);
+        }
+        return Task.CompletedTask;
+    };
+});
+
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+    .AddPolicy(Roles.Administrator, policy => policy.RequireRole(Roles.Administrator))
+    .AddPolicy(Roles.ExamOfficer, policy => policy.RequireRole(Roles.ExamOfficer))
+    .AddPolicy(Roles.Lecturer, policy => policy.RequireRole(Roles.Lecturer))
+    .AddPolicy(Roles.Moderator, policy => policy.RequireRole(Roles.Moderator))
+    .AddPolicy(Roles.Invigilator, policy => policy.RequireRole(Roles.Invigilator))
+    .AddPolicy(Roles.Student, policy => policy.RequireRole(Roles.Student));
+
+builder.Services.AddRazorPages(options =>
+{
+    options.Conventions.AuthorizeFolder("/Admin", Roles.Administrator);
+    options.Conventions.AuthorizeFolder("/ExamOfficer", Roles.ExamOfficer);
+    options.Conventions.AuthorizeFolder("/Lecturer", Roles.Lecturer);
+    options.Conventions.AuthorizeFolder("/Moderator", Roles.Moderator);
+    options.Conventions.AuthorizeFolder("/Invigilator", Roles.Invigilator);
+    options.Conventions.AuthorizeFolder("/Student", Roles.Student);
+    options.Conventions.AllowAnonymousToPage("/Account/Login");
+    options.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
+    options.Conventions.AllowAnonymousToPage("/Error");
+    options.Conventions.AllowAnonymousToFolder("/Verify");
+});
+
+builder.Services.AddSignalR();
+
+var app = builder.Build();
+
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    using var scope = app.Services.CreateScope();
+    if (app.Environment.IsDevelopment())
+    {
+        await scope.ServiceProvider.GetRequiredService<DevelopmentSeeder>().SeedAsync(app.Lifetime.ApplicationStopping);
+    }
+    else
+    {
+        await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(app.Lifetime.ApplicationStopping);
+    }
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error");
+    app.UseHsts();
+}
+
+// Behind a reverse proxy (see docs/deployment.md) the real client address and scheme arrive in forwarded headers.
+// Rate limits and HTTPS redirects need them. Only proxies listed in settings are believed, because anyone can send
+// these headers; by default that is a proxy on the same machine.
+var forwarded = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+};
+foreach (var proxy in app.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+{
+    forwarded.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+}
+foreach (var network in app.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>() ?? [])
+{
+    forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+}
+app.UseForwardedHeaders(forwarded);
+
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
+{
+    api.UseExceptionHandler();
+    api.UseStatusCodePages();
+    api.Use(async (context, next) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        await next();
+    });
+});
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api"), pages =>
+    pages.UseStatusCodePagesWithReExecute("/Error", "?statusCode={0}"));
+app.UseSecurityHeaders(app.Environment);
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseSerilogRequestLogging();
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.MapRazorPages();
+app.MapControllers();
+app.MapOpenApi("/api/openapi/{documentName}.json").RequireAuthorization(Roles.Administrator);
+app.MapPortalIdentity<ApplicationUser>();
+app.Map("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This API operation does not exist."))
+    .AllowAnonymous();
+app.MapHub<ExamMonitoringHub>("/hubs/exam-monitoring").RequireAuthorization();
+
+// The logo an administrator uploaded in Settings, or the AUCA seal shipped with the portal. Public, because the
+// sign-in page shows it. The page adds ?v= with the upload time, so a new logo replaces the cached one at once.
+app.MapGet("/branding/logo", async (HttpContext context, AucaExamPortal.Application.Settings.PortalSettingsService settings, CancellationToken cancellationToken) =>
+{
+    var logo = await settings.GetLogoAsync(cancellationToken);
+    context.Response.Headers.CacheControl = "public, max-age=86400";
+    return logo is null
+        ? Results.Redirect("/images/auca-logo-256.png")
+        : Results.File(logo.Bytes, logo.ContentType);
+}).AllowAnonymous();
+
+app.Run();
+
+public partial class Program;

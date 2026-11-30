@@ -1,0 +1,73 @@
+@page
+@model AucaExamPortal.Web.Pages.Admin.AuditLogModel
+@{
+    ViewData["Title"] = "Audit log";
+}
+
+<div class="page-header">
+    <h1>Audit log</h1>
+</div>
+<p class="lead-text">Every change staff make to courses, exams, policies and results is recorded here. Entries cannot be edited or deleted.</p>
+
+<form method="get" class="toolbar" role="search" aria-label="Search the audit log">
+    <div class="toolbar__search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+        <label for="audit-search" class="visually-hidden">Search by action, person or details</label>
+        <input id="audit-search" name="search" value="@Model.Search" class="form-control" placeholder="Search by action, person or details, for example Appeal or grace" autocomplete="off" />
+    </div>
+    <button type="submit" class="btn btn-outline-primary">Search</button>
+    @if (Model.Search is not null)
+    {
+        <a asp-page="/Admin/AuditLog" class="btn btn-link">Clear</a>
+    }
+</form>
+
+@if (Model.Entries.TotalCount == 0)
+{
+    <div class="empty-state">
+        <p>@(Model.Search is null ? "Nothing has been recorded yet. Entries appear here as soon as staff start making changes." : "No entry matches that search. Try one word, such as a person's name or Appeal.")</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Audit entries">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Who</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Record</th>
+                    <th scope="col">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in Model.Entries.Items)
+                {
+                    <tr>
+                        <td class="nowrap">@KigaliTime.Format(entry.OccurredAt)</td>
+                        <td>@(entry.UserName ?? "System")</td>
+                        <td>@entry.Action</td>
+                        <td class="code">@entry.EntityType #@entry.EntityId</td>
+                        <td>@entry.Details</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.Entries.TotalPages > 1)
+    {
+        <nav class="pager" aria-label="Pages">
+            @if (Model.Entries.Page > 1)
+            {
+                <a asp-page="/Admin/AuditLog" asp-route-pageNumber="@(Model.Entries.Page - 1)" asp-route-search="@Model.Search">Previous page</a>
+            }
+            <span>Page @Model.Entries.Page of @Model.Entries.TotalPages (@Model.Entries.TotalCount entries)</span>
+            @if (Model.Entries.Page < Model.Entries.TotalPages)
+            {
+                <a asp-page="/Admin/AuditLog" asp-route-pageNumber="@(Model.Entries.Page + 1)" asp-route-search="@Model.Search">Next page</a>
+            }
+        </nav>
+    }
+}

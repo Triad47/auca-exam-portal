@@ -5,7 +5,7 @@
             "label": "build",
             "type": "process",
             "command": "dotnet",
-            "args": ["build", "${workspaceFolder}/AucaExamPortal.sln", "-nologo", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+            "args": ["build", "${workspaceFolder}/backend/AucaExamPortal.sln", "-nologo", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
             "group": { "kind": "build", "isDefault": true },
             "problemMatcher": "$msCompile"
         },
@@ -13,7 +13,7 @@
             "label": "test",
             "type": "process",
             "command": "dotnet",
-            "args": ["test", "${workspaceFolder}/AucaExamPortal.sln", "-nologo"],
+            "args": ["test", "${workspaceFolder}/backend/AucaExamPortal.sln", "-nologo"],
             "group": { "kind": "test", "isDefault": true },
             "problemMatcher": "$msCompile"
         },
@@ -22,7 +22,7 @@
             "detail": "Run the portal and reload it as you edit",
             "type": "process",
             "command": "dotnet",
-            "args": ["watch", "--project", "${workspaceFolder}/src/AucaExamPortal.Web", "--urls", "https://localhost:5001;http://localhost:5002"],
+            "args": ["watch", "--project", "${workspaceFolder}/backend/src/AucaExamPortal.Web", "--urls", "https://localhost:5001;http://localhost:5002"],
             "isBackground": true,
             "problemMatcher": "$msCompile"
         }

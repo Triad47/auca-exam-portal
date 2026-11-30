@@ -6,8 +6,8 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/src/AucaExamPortal.Web/bin/Debug/net8.0/AucaExamPortal.Web.dll",
-            "cwd": "${workspaceFolder}/src/AucaExamPortal.Web",
+            "program": "${workspaceFolder}/backend/src/AucaExamPortal.Web/bin/Debug/net10.0/AucaExamPortal.Web.dll",
+            "cwd": "${workspaceFolder}/backend/src/AucaExamPortal.Web",
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development",
                 "ASPNETCORE_URLS": "https://localhost:5001;http://localhost:5002"
