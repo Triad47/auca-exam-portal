@@ -11,7 +11,19 @@ public sealed record TranscriptLineDto(
     string CourseCode, string CourseTitle, int Credits, string SessionTitle, DateTimeOffset SatOn, decimal Percentage, string Grade);
 
 public sealed record TranscriptDocumentDto(
-    int Id, string StudentName, string? StudentNumber, string VerificationCode, DateTimeOffset IssuedAt, IReadOnlyList<TranscriptLineDto> Lines);
+    int Id, string StudentName, string? StudentNumber, string VerificationCode, DateTimeOffset IssuedAt, IReadOnlyList<TranscriptLineDto> Lines)
+{
+    public int TotalCredits => Lines.Sum(l => l.Credits);
+
+    // Weighted by credits, as a four credit course counts for more than a two credit one.
+    public decimal WeightedAverage => TotalCredits == 0 ? 0 : decimal.Round(Lines.Sum(l => l.Percentage * l.Credits) / TotalCredits, 1);
+
+    public string OverallGrade => Domain.Results.GradeScale.GradeFor(WeightedAverage);
+
+    // The grade bands written out, for example "A from 80%", so a reader abroad knows what each letter means.
+    public static string GradeKey => string.Join(", ", Domain.Results.GradeScale.Bands
+        .Select(b => b.MinimumPercentage == 0 ? $"{b.Grade} below {Domain.Results.GradeScale.Bands[^2].MinimumPercentage:0}%" : $"{b.Grade} from {b.MinimumPercentage:0}%"));
+}
 
 public sealed record MyTranscriptDto(int Id, string VerificationCode, DateTimeOffset IssuedAt, int CourseCount);
 

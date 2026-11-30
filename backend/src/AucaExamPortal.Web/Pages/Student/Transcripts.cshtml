@@ -1,7 +1,9 @@
 @page
+@using AucaExamPortal.Application.Results
 @model TranscriptsModel
 @{
     ViewData["Title"] = "Transcripts";
+    var preview = Model.Preview;
 }
 
 <div class="page-header">
@@ -29,21 +31,87 @@ else
                     <th scope="col">Created</th>
                     <th scope="col">Verification code</th>
                     <th scope="col" class="num">Results</th>
-                    <th scope="col"><span class="visually-hidden">Download</span></th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var transcript in Model.Transcripts)
                 {
-                    <tr>
+                    var shown = preview?.Id == transcript.Id;
+                    <tr class="@(shown ? "is-selected" : null)">
                         <td class="nowrap" data-label="Created">@KigaliTime.Format(transcript.IssuedAt)</td>
                         <td class="code" data-label="Verification code">@transcript.VerificationCode</td>
                         <td class="num" data-label="Results">@transcript.CourseCount</td>
-                        <td data-label=""><a asp-page-handler="Download" asp-route-id="@transcript.Id">Download PDF</a></td>
+                        <td data-label="">
+                            <span class="monitor-actions">
+                                <a asp-page="Transcripts" asp-route-preview="@transcript.Id" asp-fragment="transcript-preview" aria-current="@(shown ? "true" : null)">@(shown ? "Shown below" : "Preview")</a>
+                                <a asp-page-handler="View" asp-route-id="@transcript.Id" target="_blank" rel="noopener">Open PDF</a>
+                                <a asp-page-handler="Download" asp-route-id="@transcript.Id">Download PDF</a>
+                            </span>
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
-    <p class="hint">If a result is corrected after an appeal, older transcripts are reported as out of date when verified. Create a new one to include the corrected mark.</p>
+    <p class="hint"><b>Open PDF</b> shows it in a new tab, where you can print or save it. <b>Download PDF</b> saves it to your Downloads folder. If a result is corrected after an appeal, older transcripts are reported as out of date when verified; create a new one to include the corrected mark.</p>
+
+    @if (preview is not null)
+    {
+        <section id="transcript-preview" class="section" aria-labelledby="preview-heading">
+            <h2 id="preview-heading">Preview</h2>
+            <article class="transcript-preview" aria-label="Transcript @preview.VerificationCode">
+                <header class="transcript-preview__head">
+                    <img src="@Model.LogoUrl" alt="Institution logo" width="56" height="56" />
+                    <div>
+                        <p class="transcript-preview__institution">@Model.InstitutionName</p>
+                        <p class="hint">Examination transcript</p>
+                    </div>
+                </header>
+                <div class="transcript-preview__student">
+                    <div>
+                        <p class="transcript-preview__name">@preview.StudentName</p>
+                        <p class="hint">Student number <span class="code">@preview.StudentNumber</span></p>
+                        <p class="hint">Issued @KigaliTime.FormatDate(preview.IssuedAt)</p>
+                    </div>
+                    <img src="@Model.PreviewQrCode" alt="QR code that opens the verification page for this transcript" width="120" height="120" />
+                </div>
+                <div class="table-wrap">
+                    <table class="table table--stack">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Course</th>
+                                <th scope="col">Exam</th>
+                                <th scope="col" class="num">Credits</th>
+                                <th scope="col" class="num">Mark</th>
+                                <th scope="col">Grade</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in preview.Lines)
+                            {
+                                <tr>
+                                    <td class="code" data-label="Code">@line.CourseCode</td>
+                                    <td data-label="Course">@line.CourseTitle</td>
+                                    <td data-label="Exam">@line.SessionTitle, @KigaliTime.FormatDate(line.SatOn)</td>
+                                    <td class="num" data-label="Credits">@line.Credits</td>
+                                    <td class="num" data-label="Mark">@line.Percentage.ToString("0.0")%</td>
+                                    <td data-label="Grade"><b>@line.Grade</b></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <dl class="facts">
+                    <dt>Exam results</dt><dd>@preview.Lines.Count</dd>
+                    <dt>Credits represented</dt><dd>@preview.TotalCredits</dd>
+                    <dt>Credit weighted average</dt><dd>@preview.WeightedAverage.ToString("0.0")%</dd>
+                    <dt>Summary grade</dt><dd>@preview.OverallGrade</dd>
+                </dl>
+                <p class="hint">Grade key: @TranscriptDocumentDto.GradeKey.</p>
+                <p class="hint transcript-preview__foot">Scan the QR code or enter code <b class="code">@preview.VerificationCode</b> at <span class="code">@Model.PreviewVerifyUrl?.Split('?')[0]</span>. Check that the page says Genuine and compare the student details and every result with this document. A valid code alone does not verify an altered copy.</p>
+            </article>
+        </section>
+    }
 }

@@ -13,7 +13,7 @@ public static class RateLimits
     [
         ("flags", r => IsPost(r) && IsHandler(r, "/Student/Attempt", "RecordIntegrityEvent"), 20, TimeSpan.FromSeconds(10)),
         ("saves", r => IsPost(r) && IsHandler(r, "/Student/Attempt", "SaveAnswer"), 40, TimeSpan.FromSeconds(10)),
-        ("transcripts", r => HttpMethods.IsGet(r.Method) && IsHandler(r, "/Student/Transcripts", "Download"), 10, TimeSpan.FromMinutes(1)),
+        ("transcripts", r => HttpMethods.IsGet(r.Method) && (IsHandler(r, "/Student/Transcripts", "Download") || IsHandler(r, "/Student/Transcripts", "View")), 10, TimeSpan.FromMinutes(1)),
         ("search", r => HttpMethods.IsGet(r.Method) && r.Path.StartsWithSegments("/Search", StringComparison.OrdinalIgnoreCase), 30, TimeSpan.FromMinutes(1)),
     ];
 

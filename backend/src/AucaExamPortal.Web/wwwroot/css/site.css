@@ -1626,3 +1626,54 @@ article.is-selected {
 .bulk-pick li:last-child {
     border-bottom: 0;
 }
+
+/* An on screen copy of a transcript, laid out like the PDF so a student sees what an employer will see. */
+.transcript-preview {
+    max-width: var(--measure);
+    padding: var(--space-5);
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+.transcript-preview__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    margin-bottom: var(--space-4);
+    border-bottom: var(--border-width-accent) solid var(--color-brand-deep);
+}
+
+.transcript-preview__institution {
+    margin: 0;
+    color: var(--color-brand-deep);
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+.transcript-preview__student {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.transcript-preview__name {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+}
+
+.transcript-preview p.hint {
+    margin: 0;
+}
+
+.transcript-preview__foot {
+    padding-top: var(--space-3);
+    margin-top: var(--space-4);
+    border-top: var(--border-width) solid var(--color-border);
+}
