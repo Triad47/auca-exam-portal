@@ -8,11 +8,10 @@ This folder contains the Next.js application with strict TypeScript. The .NET ap
 
 ```powershell
 npm ci
-$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5002'
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000/portal/sign-in`. The frontend talks to the backend over plain HTTP on port 5002; the backend does not redirect those calls to HTTPS, because in production HTTPS is handled by the proxy in front of the frontend.
+Open `http://127.0.0.1:3000/portal/sign-in`. `npm run dev` expects the backend on `http://127.0.0.1:5002`; if yours runs elsewhere, set `$env:PORTAL_API_ORIGIN` first. `npm run build` has no default and stops until `PORTAL_API_ORIGIN` is set, so a server build never sends passwords to a guessed address. The frontend talks to the backend over plain HTTP on port 5002; the backend does not redirect those calls to HTTPS, because in production HTTPS is handled by the proxy in front of the frontend.
 
 In development the browser console shows "inline style" Content Security Policy messages from Next.js's own developer tools. A production build (`npm run build`, `npm run start`) has none. For a production build, set the intended backend origin before `npm run build`, then run `npm run start`. The origin is included in the built rewrite configuration.
 
