@@ -18,6 +18,31 @@
             },
             "stopAtEntry": false,
             "console": "integratedTerminal"
+        },
+        {
+            "name": "Frontend (Next.js)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "npm run dev",
+            "cwd": "${workspaceFolder}/frontend",
+            "env": {
+                "PORTAL_API_ORIGIN": "http://127.0.0.1:5002"
+            },
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "Local:\\s+(http://\\S+)",
+                "uriFormat": "%s/portal/sign-in"
+            }
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Backend and frontend",
+            "configurations": [
+                "AUCA Exam Portal",
+                "Frontend (Next.js)"
+            ],
+            "stopAll": true
         }
     ]
 }

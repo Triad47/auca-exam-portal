@@ -2,15 +2,19 @@
 
 This folder contains the Next.js application with strict TypeScript. The .NET application and its tests live separately in `backend`.
 
-Start the backend using the instructions in [backend setup](../backend/README.md). From this folder:
+**In VS Code:** run `npm ci` in this folder once. Then open **Run and Debug**, choose **Backend and frontend** and press F5. The backend starts on `https://localhost:5001` and `http://localhost:5002`, the frontend on `http://127.0.0.1:3000`, and the browser opens the sign in page. **Frontend (Next.js)** alone works when the backend is already running from F5.
+
+**From a terminal:** start the backend (F5, or `dotnet run --project src/AucaExamPortal.Web` from the `backend` folder). Then, from this folder:
 
 ```powershell
 npm ci
-$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5100'
+$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5002'
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000/portal/sign-in`. For a production build, set the intended backend origin before `npm run build`, then run `npm run start`. The origin is included in the built rewrite configuration.
+Open `http://127.0.0.1:3000/portal/sign-in`. The frontend talks to the backend over plain HTTP on port 5002; the backend does not redirect those calls to HTTPS, because in production HTTPS is handled by the proxy in front of the frontend.
+
+In development the browser console shows "inline style" Content Security Policy messages from Next.js's own developer tools. A production build (`npm run build`, `npm run start`) has none. For a production build, set the intended backend origin before `npm run build`, then run `npm run start`. The origin is included in the built rewrite configuration.
 
 The browser calls the API through the same public origin. Authentication and database credentials belong to the backend. The frontend does not contain a SQL connection or password verification logic. Styling and retained workflows are served by the backend through the migration routing configuration.
 

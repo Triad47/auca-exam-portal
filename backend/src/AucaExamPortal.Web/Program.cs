@@ -206,7 +206,13 @@ app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api"), pages =>
     pages.UseStatusCodePagesWithReExecute("/Error", "?statusCode={0}"));
 app.UseSecurityHeaders(app.Environment);
-app.UseHttpsRedirection();
+// The Next.js frontend on this machine calls the backend over plain HTTP; HTTPS is handled where visitors connect.
+// Redirecting those calls to HTTPS would send every page, style and API call away from the frontend. Requests that
+// still look local after forwarded headers are applied, and that came through the frontend, are left as they are.
+app.UseWhen(context => !(context.Connection.RemoteIpAddress is { } from && System.Net.IPAddress.IsLoopback(from)
+        // Once the forwarded host is applied, ASP.NET Core moves the frontend's header to X-Original-Host.
+        && (context.Request.Headers.ContainsKey("X-Forwarded-Host") || context.Request.Headers.ContainsKey("X-Original-Host"))),
+    secure => secure.UseHttpsRedirection());
 app.UseStaticFiles();
 app.UseSerilogRequestLogging();
 app.UseRouting();
