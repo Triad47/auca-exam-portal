@@ -15,6 +15,7 @@ This is a class project. The scope is split into a **core** we commit to deliver
 * [Project Structure](#project-structure)
 * [Getting Started](#getting-started)
 * [Configuration](#configuration)
+* [Database Script](#database-script)
 * [Default Accounts](#default-accounts)
 * [Demo Walkthrough](#demo-walkthrough)
 * [Running Tests](#running-tests)
@@ -141,6 +142,7 @@ auca-exam-portal/
 ├── Dockerfile                           # Production container
 ├── Directory.Build.props                # Shared build settings (warnings are errors)
 ├── Directory.Packages.props             # Every package version in one place
+├── database/auca_exam_portal.sql         # The whole database with demo data, to run in SSMS
 ├── docker-compose.yml                   # SQL Server in a container, for computers without LocalDB
 ├── CONTRIBUTING.md                      # Team rules. Read before writing code
 └── README.md
@@ -260,6 +262,24 @@ To go back to LocalDB, run `dotnet user-secrets remove "ConnectionStrings:Defaul
 | `Bootstrap:*` | First administrator account outside Development |
 
 To deploy, see [docs/deployment.md](docs/deployment.md).
+
+## Database Script
+
+[database/auca_exam_portal.sql](database/auca_exam_portal.sql) builds the whole database in SQL Server in one go: all 44 tables and the full demo data (every account in [Default Accounts](#default-accounts), the courses, exams, answers, marks, appeals and transcripts). Use it to open the database in SSMS on your own laptop without running the portal first, or to load the demo data onto another SQL Server.
+
+1. Open **SQL Server Management Studio** and connect to `(localdb)\MSSQLLocalDB` with Windows Authentication, ticking **Trust server certificate**. Any SQL Server you can sign in to works too.
+2. Select **File**, **Open**, **File**, and choose `database/auca_exam_portal.sql` from the project folder.
+3. Select **Execute** (F5). It takes a few seconds and creates the `auca_exam_portal` database.
+4. Refresh **Databases** in Object Explorer (F5), then open **auca_exam_portal**, **Tables**. Right click a table, for example `dbo.AspNetUsers`, and select **Select Top 1000 Rows**.
+5. Run the portal as usual (step 4 of [Getting Started](#4-run-the-app)). It uses this database and you sign in with the demo accounts.
+
+Good to know:
+
+* **Running it twice is safe.** If `auca_exam_portal` already has data, the script adds nothing and prints a message. To load it again from scratch, delete the database in SSMS first (right click it, **Delete**, tick **Close existing connections**).
+* **You do not need it to run the portal.** The portal creates the same database by itself on first start. The script is for looking at the data or setting up a database separately.
+* **Exam times are fixed** at the moment the script was made, so the practice test in it has probably ended. When the portal starts and no practice test has run in the last day, it adds a new one that is open straight away. On the same day, schedule one as the exam officer instead.
+* **Demo data only.** It holds the demo passwords from [Accounts and sign-in](docs/accounts.md). Never load it onto a real server.
+* **Making a new copy** after the database changes: in SSMS, right click `auca_exam_portal`, select **Tasks**, **Generate Scripts**, choose all tables, then under **Advanced** set **Types of data to script** to **Schema and data**, and save over `database/auca_exam_portal.sql`.
 
 ## Default Accounts
 
