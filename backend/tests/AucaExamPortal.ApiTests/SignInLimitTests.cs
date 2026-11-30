@@ -16,4 +16,18 @@ public sealed class SignInLimitTests
         Assert.True(limiter.IsBlocked("network-a"));
         Assert.False(limiter.IsBlocked("network-b"));
     }
+
+    [Fact]
+    public void FailedSignIns_ExhaustedAccount_BlocksOnlyThatAccountOnThatNetwork()
+    {
+        using var limiter = new FailedSignInLimiter();
+        for (var attempt = 0; attempt < FailedSignInLimiter.AccountFailuresAllowed; attempt++)
+        {
+            limiter.RecordFailure("s25131@auca.ac.rw", "network-a");
+        }
+        Assert.True(limiter.IsAccountBlocked("S25131@auca.ac.rw ", "network-a"));
+        Assert.False(limiter.IsAccountBlocked("s25131@auca.ac.rw", "network-b"));
+        Assert.False(limiter.IsAccountBlocked("s25132@auca.ac.rw", "network-a"));
+        Assert.False(limiter.IsBlocked("network-a"));
+    }
 }

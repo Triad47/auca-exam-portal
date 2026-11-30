@@ -7,7 +7,7 @@ Run commands from this `backend` folder so the solution, SDK, package versions a
 ```powershell
 dotnet build --configuration Release
 dotnet test --configuration Release --no-build
-dotnet run --project src/AucaExamPortal.Web --no-launch-profile -- --urls http://127.0.0.1:5000 --environment Development
+dotnet run --project src/AucaExamPortal.Web --no-launch-profile -- --urls http://127.0.0.1:5100 --environment Development
 ```
 
 The main setup guide is the [project README](../.github/README.md). The host owns authentication, authorization, database access, examination rules and SignalR. It also serves the retained Razor workflows and design assets until their replacements are migrated. The original user secrets identifier is unchanged.

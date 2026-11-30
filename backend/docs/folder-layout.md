@@ -44,7 +44,7 @@ The solution paths, Docker copy and publish paths, CI client working directory a
 From the `backend` folder, start the backend for local development:
 
 ```powershell
-dotnet run --project src/AucaExamPortal.Web --no-launch-profile -- --urls http://127.0.0.1:5000 --environment Development
+dotnet run --project src/AucaExamPortal.Web --no-launch-profile -- --urls http://127.0.0.1:5100 --environment Development
 ```
 
 In another terminal:
@@ -52,7 +52,7 @@ In another terminal:
 ```powershell
 Set-Location C:\Users\abc\Desktop\auca-exam-portal\frontend
 npm ci
-$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5000'
+$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5100'
 npm run dev
 ```
 

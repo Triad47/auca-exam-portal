@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 
+// Next.js passes X-Forwarded-For from the visitor to the backend unchanged, and the backend believes it because the
+// request comes from this machine. Without an HTTPS proxy in front that sets these headers, any visitor could choose
+// the address the backend uses for sign in limits and the exam network check, so they are removed.
+const proxySetsForwardedHeaders = process.env.PORTAL_BEHIND_PROXY === "true";
+const forwardedHeaders = ["x-forwarded-for", "x-forwarded-proto", "x-real-ip", "forwarded"];
+
 export function proxy(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  if (!proxySetsForwardedHeaders) forwardedHeaders.forEach(name => headers.delete(name));
+  if (!request.nextUrl.pathname.startsWith("/portal")) return NextResponse.next({ request: { headers } });
+
   const nonce = btoa(crypto.randomUUID());
   const development = process.env.NODE_ENV === "development";
   const policy = [
@@ -15,7 +25,6 @@ export function proxy(request: NextRequest) {
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join("; ");
-  const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });
@@ -28,4 +37,5 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/portal/:path*"] };
+// Every request except Next.js's own build files, because the backend pages and API are reached through rewrites.
+export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };

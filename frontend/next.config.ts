@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
-const backend = new URL(process.env.PORTAL_API_ORIGIN ?? "http://127.0.0.1:5000");
+// No default: a guessed port can belong to another program on the computer, which would then receive passwords.
+if (!process.env.PORTAL_API_ORIGIN) {
+  throw new Error("Set PORTAL_API_ORIGIN to the backend address, for example http://127.0.0.1:5100, before running Next.js.");
+}
+const backend = new URL(process.env.PORTAL_API_ORIGIN);
 if (!["http:", "https:"].includes(backend.protocol) || backend.username || backend.password || backend.pathname !== "/") {
   throw new Error("PORTAL_API_ORIGIN must be an HTTP origin without a path or credentials.");
 }
@@ -8,6 +12,9 @@ if (!["http:", "https:"].includes(backend.protocol) || backend.username || backe
 const config: NextConfig = {
   agentRules: false,
   poweredByHeader: false,
+  async headers() {
+    return [{ source: "/_next/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] }];
+  },
   async rewrites() {
     return {
       beforeFiles: [

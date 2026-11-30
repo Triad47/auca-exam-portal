@@ -35,6 +35,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<ExpiredAttemptWorker>();
 builder.Services.AddPortalRateLimits();
 builder.Services.AddSingleton<FailedSignInLimiter>();
+builder.Services.AddScoped<PortalSignIn>();
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "RequestVerificationToken";
@@ -145,11 +146,20 @@ if (!app.Environment.IsDevelopment())
 
 // Behind a reverse proxy (see docs/deployment.md) the real client address and scheme arrive in forwarded headers.
 // Rate limits and HTTPS redirects need them. Only proxies listed in settings are believed, because anyone can send
-// these headers; by default that is a proxy on the same machine.
+// these headers; by default that is a proxy on the same machine, such as the Next.js frontend.
 var forwarded = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
 };
+// The frontend sends requests with the backend's own host name, so redirects and transcript verification links
+// need the public one from X-Forwarded-Host. Only names listed here are accepted, so a visitor cannot put their own
+// site into a printed transcript.
+var publicHosts = app.Configuration.GetSection("ReverseProxy:AllowedHosts").Get<string[]>() ?? [];
+if (publicHosts.Length > 0)
+{
+    forwarded.ForwardedHeaders |= ForwardedHeaders.XForwardedHost;
+    forwarded.AllowedHosts = publicHosts;
+}
 foreach (var proxy in app.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
 {
     forwarded.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
@@ -179,6 +189,7 @@ app.UseSerilogRequestLogging();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UsePasswordChangeGate();
 app.UseRateLimiter();
 app.MapRazorPages();
 app.MapControllers();

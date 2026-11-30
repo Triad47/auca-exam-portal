@@ -28,7 +28,10 @@ public static class DependencyInjection
             {
                 options.User.RequireUniqueEmail = true;
                 options.Password.RequiredLength = 8;
-                options.Lockout.MaxFailedAccessAttempts = 5;
+                // The sign in page already stops a network after 5 wrong passwords for one account. This lockout only
+                // catches guessing spread over many networks, so it is set high enough that a stranger cannot use it
+                // to keep a student out of an exam with a few wrong passwords.
+                options.Lockout.MaxFailedAccessAttempts = 20;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
             })
             .AddEntityFrameworkStores<AppDbContext>()

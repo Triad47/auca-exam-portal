@@ -47,7 +47,7 @@ flowchart LR
 | Expired attempt worker | Submits attempts whose time ran out, even if the student closed the browser, and tells the monitor | `Web/ExpiredAttemptWorker.cs` |
 | Email outbox worker | Sends queued emails. Pages never wait for email | `Infrastructure/Email/EmailOutboxWorker.cs` |
 | SQL Server | Every piece of data, including sign in, audit log and the email queue | `Infrastructure/Persistence` |
-| Sign in protection | Five wrong passwords lock an account for 10 minutes; 50 failed sign ins from one network address within 15 minutes pause sign in from there; transcript checks are rate limited | `Infrastructure/DependencyInjection.cs`, `Web/Identity/FailedSignInLimiter.cs`, `Web/RateLimits.cs` |
+| Sign in protection | Five wrong passwords for one account from one network pause it there for 10 minutes; twenty from anywhere lock the account; 50 failed sign ins from one network address within 15 minutes pause sign in from there; transcript checks are rate limited | `Infrastructure/DependencyInjection.cs`, `Web/Identity/PortalSignIn.cs`, `Web/Identity/FailedSignInLimiter.cs`, `Web/RateLimits.cs` |
 
 On start the app applies database migrations and adds missing roles. In Development it also fills the database with demo data ([accounts.md](accounts.md)).
 
@@ -179,7 +179,7 @@ Access is checked twice: the page requires a role, and the service checks the si
 | --- | --- |
 | Question bank and answer keys | Lecturers of the course and moderators |
 | A student's answers | That student during the exam, lecturers of the course when marking |
-| Flags, incident reports and conduct decisions | The session's invigilators and the exam office |
+| Flags, incident reports and conduct decisions | The session's invigilators, the exam office and administrators |
 | Unpublished marks | Lecturers of the course and the exam office |
 | Published marks | The student, lecturers of the course and the exam office |
 | Audit log | Administrators |

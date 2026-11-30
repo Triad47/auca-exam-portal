@@ -14,6 +14,8 @@ RUN dotnet publish src/AucaExamPortal.Web/AucaExamPortal.Web.csproj --configurat
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
+# A named volume mounted here takes this owner, so the non-root app can save its data protection keys.
+RUN mkdir /keys && chown app /keys
 USER app
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080

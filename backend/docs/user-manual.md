@@ -21,7 +21,7 @@ To find the accounts you can sign in with, see [Accounts and sign-in](accounts.m
 
 ## How an exam moves through the portal
 
-Every exam passes through the same steps. Each step belongs to one role, so no single person controls an exam from start to finish. That is deliberate: it keeps exams fair.
+Every exam passes through the same steps. Each step belongs to one role, so no single person controls an exam from start to finish. That is deliberate: it keeps exams fair. The exception is the administrator, who can open every staff page to cover for someone. Everything an administrator does there is in the audit log.
 
 | Step | Who | What happens |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Every exam passes through the same steps. Each step belongs to one role, so no s
 1. Open the portal address in a web browser. It works on computers, tablets and phones.
 2. Enter your AUCA email address and password, then select **Sign in**.
 3. If you mistype your password 5 times, your account locks for 10 minutes. Wait, then try again.
-4. If you forget your password, ask the administrator to reset it. There is no self service reset.
+4. If you forget your password, ask the administrator to reset it. There is no self service reset. After a reset, or the first time you sign in to a new account, the portal asks you to choose your own password before anything else.
 
 **The screen**
 

@@ -30,12 +30,14 @@ export default function CoursesPage() {
     {!courses && !message && <p role="status">Loading courses…</p>}
     {courses?.totalCount === 0 && <div className="empty-state"><p>No courses yet. Add the first course so lecturers can start building their question banks.</p></div>}
     {courses && courses.totalCount > 0 && <><div className="toolbar"><div className="toolbar__search"><Icon name="search" />
-      <label htmlFor="course-filter" className="visually-hidden">Filter by code, title or department</label>
-      <input id="course-filter" className="form-control" placeholder="Filter by code, title or department" autoComplete="off" value={filter} onChange={event => setFilter(event.target.value)} /></div></div>
+      <label htmlFor="course-filter" className="visually-hidden">{courses.totalPages > 1 ? "Filter this page by code, title or department" : "Filter by code, title or department"}</label>
+      <input id="course-filter" className="form-control" placeholder={courses.totalPages > 1 ? "Filter this page by code, title or department" : "Filter by code, title or department"} autoComplete="off" value={filter} onChange={event => setFilter(event.target.value)} /></div></div>
       <div className="table-wrap"><table className="table table--stack" id="courses-table"><thead><tr><th scope="col">Code</th><th scope="col">Title</th><th scope="col">Department</th><th scope="col" className="num">Credits</th></tr></thead>
         <tbody>{visible.map(course => <tr key={course.id}><td className="code" data-label="Code"><a href={`/Admin/Courses/Details/${course.id}`}>{course.code}</a></td>
           <td data-label="Title">{course.title}</td><td data-label="Department">{course.departmentName}</td><td className="num" data-label="Credits">{course.credits}</td></tr>)}</tbody></table></div>
-      {visible.length === 0 && <p className="hint" role="status">No course matches that filter.</p>}
+      {visible.length === 0 && <p className="hint" role="status">{courses.totalPages > 1
+        ? "No course on this page matches that filter. Clear the filter and open the next page to keep looking."
+        : "No course matches that filter."}</p>}
       {courses.totalPages > 1 && <nav className="pager" aria-label="Pages">
         {courses.hasPrevious && <a href={`?pageNumber=${page - 1}`}>Previous page</a>}
         <span>Page {courses.page} of {courses.totalPages} ({courses.totalCount} courses)</span>

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Security.Claims;
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Users;
@@ -34,6 +35,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
         }
 
         await userManager.AddToRoleAsync(account, user.Role);
+        await userManager.AddClaimAsync(account, new Claim(AccountClaims.MustChangePassword, "true"));
         return Result<string>.Success(account.Id);
     }
 
@@ -132,6 +134,10 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
         if (!reset.Succeeded) { return Failure(reset); }
         await userManager.ResetAccessFailedCountAsync(user);
         if (user.LockoutEnd is { } end && end < DeactivatedFrom) { await userManager.SetLockoutEndDateAsync(user, null); }
+        if (!(await userManager.GetClaimsAsync(user)).Any(c => c.Type == AccountClaims.MustChangePassword))
+        {
+            await userManager.AddClaimAsync(user, new Claim(AccountClaims.MustChangePassword, "true"));
+        }
         return Result.Success();
     }
 

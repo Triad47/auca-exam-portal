@@ -49,6 +49,12 @@ public sealed class ChangePasswordModel(
             return RedirectToPage("/Account/Login");
         }
 
+        if (Input.NewPassword == Input.CurrentPassword)
+        {
+            ModelState.AddModelError(string.Empty, "Choose a new password that is different from the current one.");
+            return Page();
+        }
+
         var changed = await userManager.ChangePasswordAsync(user, Input.CurrentPassword, Input.NewPassword);
         if (!changed.Succeeded)
         {
@@ -58,6 +64,12 @@ public sealed class ChangePasswordModel(
             }
 
             return Page();
+        }
+
+        var temporary = (await userManager.GetClaimsAsync(user)).Where(c => c.Type == AccountClaims.MustChangePassword).ToList();
+        if (temporary.Count > 0)
+        {
+            await userManager.RemoveClaimsAsync(user, temporary);
         }
 
         await signInManager.RefreshSignInAsync(user);

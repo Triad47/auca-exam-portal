@@ -55,6 +55,7 @@ public sealed class DatabaseInitializer(
         }
 
         await userManager.AddToRoleAsync(admin, Roles.Administrator);
+        await userManager.AddClaimAsync(admin, new System.Security.Claims.Claim(AccountClaims.MustChangePassword, "true"));
         logger.LogInformation("Created the first administrator {Email}. Remove Bootstrap:AdminPassword from the configuration now", email);
     }
 }

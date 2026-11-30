@@ -6,7 +6,7 @@ Start the backend using the instructions in [backend setup](../backend/README.md
 
 ```powershell
 npm ci
-$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5000'
+$env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5100'
 npm run dev
 ```
 

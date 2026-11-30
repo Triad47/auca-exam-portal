@@ -20,8 +20,13 @@ services:
       ConnectionStrings__Default: "Server=sqlserver,1433;Database=auca_exam_portal;User Id=sa;Password=AucaDev@2026;TrustServerCertificate=True"
       Bootstrap__AdminEmail: "admin@auca.ac.rw"
       Bootstrap__AdminPassword: "${AUCA_BOOTSTRAP_PASSWORD:-}"
+      # Keeps sign ins and open exam forms valid when the container is rebuilt.
+      DataProtection__KeysPath: "/keys"
     ports:
       - "8080:8080"
+    volumes:
+      - dataprotection-keys:/keys
 
 volumes:
   sqlserver-data:
+  dataprotection-keys:

@@ -33,13 +33,23 @@ Pass settings as environment variables. A double underscore stands for a section
 | `Email__From` | No | Sender address, default `exams@auca.ac.rw` |
 | `ReverseProxy__KnownProxies__0` | Behind a proxy on another machine | Address of the reverse proxy, for example `10.0.0.5`. Add `__1`, `__2` for more |
 | `ReverseProxy__KnownNetworks__0` | Instead of the above | A network the proxy lives in, for example `172.16.0.0/12` for Docker's default networks |
-| `AllowedHosts` | Production | Actual portal host names separated by semicolons. Replace the development wildcard |
+| `ReverseProxy__AllowedHosts__0` | With the Next.js frontend | The public host name, for example `exams.example.ac.rw`. Redirects and transcript verification links use it. Without it they point at the backend's internal address |
+| `AllowedHosts` | When the backend is reached directly | Actual portal host names separated by semicolons. Behind the Next.js frontend the backend receives its own internal host name, so keep the wildcard there and list public names in `ReverseProxy__AllowedHosts` instead |
 | `DataProtection__KeysPath` | When moving hosts or running containers | Persistent directory holding the existing protected key ring |
 | `DataProtection__ApplicationName` | When explicitly pinning the discriminator | Match the existing application discriminator to preserve sessions |
 
-Mount persistent Data Protection storage before using a container with real students. Preserve the existing keys and discriminator; starting with an empty key ring signs users out. Restrict access to the runtime account. This Compose sample remains a local demonstration and does not provision that storage or a restricted production SQL login.
+Mount persistent Data Protection storage before using a container with real students. The Compose file does this with the `dataprotection-keys` volume. Preserve the existing keys and discriminator; starting with an empty key ring signs users out. Restrict access to the runtime account. This Compose sample remains a local demonstration and does not provision a restricted production SQL login.
 
-Use a dedicated production SQL login restricted to the portal database rather than the Compose `sa` account. Terminate HTTPS at the trusted proxy, reject unexpected Host values, discard visitor supplied forwarding headers, and expose only the proxy publicly. Configure these controls on the actual host before launch. The local assessment does not validate an undeployed production edge.
+Use a dedicated production SQL login restricted to the portal database rather than the Compose `sa` account. In SSMS, as an administrator:
+
+```sql
+CREATE LOGIN auca_portal WITH PASSWORD = 'a long generated password';
+USE auca_exam_portal;
+CREATE USER auca_portal FOR LOGIN auca_portal;
+ALTER ROLE db_owner ADD MEMBER auca_portal; -- the app applies its own migrations on start
+```
+
+`db_owner` is limited to this one database. The login cannot read other databases or change the server. Terminate HTTPS at the trusted proxy, reject unexpected Host values, discard visitor supplied forwarding headers, and expose only the proxy publicly. Configure these controls on the actual host before launch. The local assessment does not validate an undeployed production edge.
 
 ## What happens on start
 
@@ -50,6 +60,16 @@ Every start applies pending database migrations and adds any missing roles. If n
 Run the container on port 8080 and let the proxy handle HTTPS. The app reads the `X-Forwarded-For` and `X-Forwarded-Proto` headers, so sign in limits and transcript checks see the real visitor and links in transcripts use `https`.
 
 The app only believes these headers from a proxy it trusts, because any visitor can send them. A proxy on the same machine is trusted already. If the proxy runs on another machine or in another container, set `ReverseProxy__KnownProxies__0` to its address (or `ReverseProxy__KnownNetworks__0` to its network). Without this, every visitor looks like the proxy: too many failed sign ins anywhere would block everyone for 15 minutes.
+
+### With the Next.js frontend
+
+The chain is HTTPS proxy, then Next.js, then the backend, all on one machine:
+
+1. The HTTPS proxy is the only public port. It sets `X-Forwarded-For` and `X-Forwarded-Proto` (Caddy, Nginx with `$proxy_add_x_forwarded_for` and IIS ARR all do).
+2. Next.js listens on `127.0.0.1:3000` with `PORTAL_BEHIND_PROXY=true` and `PORTAL_API_ORIGIN` set to the backend. Without `PORTAL_BEHIND_PROXY`, Next.js removes forwarded headers, and every visitor looks the same to the backend.
+3. The backend listens on `127.0.0.1` only, with `ReverseProxy__AllowedHosts__0` set to the public host name.
+
+Never expose Next.js or the backend port directly. A visitor who reaches Next.js with `PORTAL_BEHIND_PROXY=true` can choose the address the backend sees.
 
 A minimal Caddy configuration:
 

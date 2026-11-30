@@ -79,7 +79,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                     <span id="exam-timer" class="exam-timer" role="timer" aria-live="off">@(Model.RemainingSeconds / 60) min left</span>
                     <span class="exam-bar__meta">
                         <span>Ends <span id="exam-ends">@KigaliTime.FormatTime(Model.Attempt.EndsAt)</span>.</span>
-                        <span id="exam-autosave" class="exam-autosave" role="status" aria-live="polite">@(Model.SavedAnswers.Count == 0 ? "Not saved yet" : $"Saved {KigaliTime.FormatTime(Model.SavedAnswers.Values.Max(a => a.LastSavedAt))}")</span>
+                        <span id="exam-autosave" class="exam-autosave" role="status" aria-live="polite">@(Model.SavedAnswers.Count == 0 ? "No answers yet" : $"Saved {KigaliTime.FormatTime(Model.SavedAnswers.Values.Max(a => a.LastSavedAt))}")</span>
                     </span>
                 </div>
                 <div class="exam-bar__actions">
@@ -108,6 +108,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
             <span id="exam-announcer" class="visually-hidden" aria-live="assertive"></span>
         </header>
 
+        <main>
         <form id="exam-form" class="exam-paper">
             <h1 id="exam-paper" class="exam-paper__title" tabindex="-1">@Model.Attempt.ExamTitle</h1>
             <p class="exam-paper__meta">@questionCount @(questionCount == 1 ? "question" : "questions"), @MarksText(totalMarks). Answers save as you go.</p>
@@ -200,6 +201,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                 <p>You can still change answers on the next step.</p>
             </div>
         </form>
+        </main>
 
         <dialog id="exam-review" class="exam-dialog" aria-labelledby="exam-review-heading">
             <h2 id="exam-review-heading">Submit your exam?</h2>

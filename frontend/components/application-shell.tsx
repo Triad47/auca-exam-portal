@@ -23,7 +23,10 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
     Promise.all([
       request<Session>("/api/v1/auth/session", { signal: controller.signal }),
       request<Presentation>("/api/v1/presentation", { signal: controller.signal }),
-    ]).then(([account, settings]) => { setSession(account); setPresentation(settings); }).catch(error => {
+    ]).then(([account, settings]) => {
+      if (account.mustChangePassword) { window.location.replace("/Account/ChangePassword"); return; }
+      setSession(account); setPresentation(settings);
+    }).catch(error => {
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && error.status === 401) {
         window.location.replace(`/portal/sign-in?returnUrl=${encodeURIComponent(window.location.pathname + window.location.search)}`);

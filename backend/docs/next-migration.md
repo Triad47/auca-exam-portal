@@ -52,7 +52,9 @@ npm run dev
 
 Open `http://127.0.0.1:3000/portal/sign-in?returnUrl=%2Fportal%2Fadmin%2Fcourses`. The Development database contains the documented demonstration accounts. The loopback HTTP setup is for local verification only. Production requires HTTPS at the trusted edge.
 
-The default API origin, when the variable is absent, is `http://127.0.0.1:5000`. It must be a server configured HTTP origin without credentials or a path. It is never taken from a browser supplied destination.
+`PORTAL_API_ORIGIN` has no default; Next.js refuses to start or build without it, because a guessed port can belong to another program that would then receive passwords. It must be a server configured HTTP origin without credentials or a path. It is never taken from a browser supplied destination.
+
+Set `PORTAL_BEHIND_PROXY=true` only when an HTTPS proxy in front of Next.js sets `X-Forwarded-For` and `X-Forwarded-Proto`. Without it, Next.js removes those headers so a visitor cannot choose the address the backend sees. Add the public host name to the backend's `ReverseProxy:AllowedHosts` so redirects and transcript links use it (Development already allows `localhost` and `127.0.0.1`).
 
 Next.js rewrites API and asset requests to the backend in development. Unmigrated routes also fall back to the same backend. The login cookie works across the new and retained routes. No tokens are stored in localStorage and no CORS policy is needed for this same origin browser flow.
 

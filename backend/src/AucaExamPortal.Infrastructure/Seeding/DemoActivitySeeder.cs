@@ -265,7 +265,7 @@ public sealed class DemoActivitySeeder(
         var exam = new Exam(session.Id, session.CourseId, title);
         db.Exams.Add(exam);
         await db.SaveChangesAsync(cancellationToken);
-        exam.AddSection("Part A: Short answers");
+        exam.AddSection("Part A: Objective questions");
         exam.AddSection("Part B: Written answer");
         await db.SaveChangesAsync(cancellationToken);
         var sections = exam.Sections.OrderBy(s => s.DisplayOrder).ToList();

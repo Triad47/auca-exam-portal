@@ -88,14 +88,15 @@ Each account has exactly one role. Administrators can also work as every staff r
 ## Passwords
 
 * At least **8 characters**, with a capital letter, a small letter, a number and a symbol. The administrator can raise the minimum length under **Settings**, then **Sign-in security**.
-* **5 wrong attempts** lock the account for **10 minutes**.
+* **5 wrong attempts** for one account from one computer or network pause that account there for **10 minutes**. Someone on another network can still sign in, so nobody can keep a student out of an exam by typing wrong passwords.
+* **20 wrong attempts** from anywhere lock the account for **10 minutes**. A password reset by the administrator ends the lock at once.
 * **Changing your own password:** select your name at the top right, then **Account settings**.
-* **Forgotten password:** ask the administrator. They open you under **Users** and select **Reset password**, which shows them a temporary password once. Change it after signing in.
+* **Forgotten password:** ask the administrator. They open you under **Users** and select **Reset password**, which shows them a temporary password once. After signing in with it, the portal opens **Account settings** and asks for a new password before anything else. New accounts work the same way.
 * **Someone leaves:** the administrator selects **Deactivate account** on their page. They are signed out within a minute and see *This account has been deactivated* if they try again. **Reactivate account** reverses it.
 
 ## Keeping accounts safe
 
 * Never share a password, and never send one by email or message. Give starting and temporary passwords in person or by phone.
 * Use a different password for the portal than for anything else.
-* Sign out on shared computers, and do not tick **Keep me signed in on this computer** there.
+* Sign out on shared computers. Closing the browser also signs you out, because the portal never keeps you signed in after that.
 * The demo passwords on this page are public. Never use them on a real server.

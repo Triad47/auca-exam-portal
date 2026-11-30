@@ -36,7 +36,7 @@ export default function SignInPage() {
     setBusy(true); setMessage(""); setErrors({});
     try {
       await request<void>("/api/v1/auth/login", { method: "POST", body: JSON.stringify({
-        email: form.get("email"), password: form.get("password"), rememberMe: form.get("rememberMe") === "on",
+        email: form.get("email"), password: form.get("password"),
       }) });
       window.location.assign(returnPath());
     } catch (error) {
@@ -64,8 +64,6 @@ export default function SignInPage() {
         <div className="field"><label htmlFor="password">Password</label>
           <input id="password" name="password" type="password" className="form-control" autoComplete="current-password" aria-describedby="password-error" />
           <FieldError errors={errors} field="password" /></div>
-        <div className="field field--check"><input id="rememberMe" name="rememberMe" type="checkbox" className="form-check-input" />
-          <label htmlFor="rememberMe">Keep me signed in on this computer</label></div>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form><p className="hint">Forgot your password? Ask your administrator to reset it.</p>
     </div></main>

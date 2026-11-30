@@ -316,7 +316,7 @@ dotnet ef database drop --force -p src/AucaExamPortal.Infrastructure -s src/Auca
 
 ### Opening (1 minute)
 
-> The AUCA Exam Portal runs a university exam from start to finish: writing questions, checking them, scheduling, sitting the exam online, live supervision, marking, results, appeals and transcripts. Every step belongs to a different role, so no single person controls an exam. That is what keeps it fair.
+> The AUCA Exam Portal runs a university exam from start to finish: writing questions, checking them, scheduling, sitting the exam online, live supervision, marking, results, appeals and transcripts. Every step belongs to a different role, so no single person controls an exam. That is what keeps it fair. Administrators can open every staff page to cover for someone, and everything they do is in the audit log.
 
 **Write questions** → **Approve** → **Schedule** → **Publish exam** → **Sit and supervise** → **Mark** → **Publish results** → **Appeal** → **Transcript**
 
@@ -402,7 +402,7 @@ The diagrams are in [Architecture and data flow](../backend/docs/architecture.md
 | --- | --- |
 | Can a student cheat with a second device or a phone? | No website can see another device. The portal records what it can see in the browser, and the invigilator still watches the room. Flags go to a person, never straight to a penalty. |
 | What if the internet drops during the exam? | Each answer is saved as it changes. The student signs in again and continues; the server's clock decides the end time. |
-| Can an administrator change a mark? | No. Only lecturers record marks, and only the exam office corrects them through an appeal. A change made directly in the database is caught by Record check. |
+| Can an administrator change a mark? | Yes, but never unseen. An administrator can also act as lecturer or exam officer to cover for someone, so they can grade or decide an appeal. Each change is in the audit log and added to the results chain, never overwriting the old mark. A change made directly in the database is caught by Record check. |
 | Who decides if a student cheated? | The exam office, after reading the integrity report. A referral goes to the university's disciplinary committee outside the portal. |
 | What about students with extra time? | The exam officer sets it per student. Their end time already includes it everywhere it is shown. |
 
@@ -414,7 +414,7 @@ The diagrams are in [Architecture and data flow](../backend/docs/architecture.md
 | The flag does not appear on the monitor | Refresh the invigilator's window. Flags are also listed in the exam office's **Integrity reports**. |
 | The browser warns the connection is not private | Select **Advanced**, then continue. It is the local development certificate. |
 | The page does not load at all | The portal stopped. Start it again with F5 or `dotnet run`. It takes about ten seconds. |
-| A student is locked out | Five wrong passwords lock an account for 10 minutes. Use a different student account. |
+| A student is locked out | Five wrong passwords for one account from one computer pause it there for 10 minutes. Use a different student account, or restart the portal, which clears the count. |
 | *Too many failed sign ins from this network* | 50 wrong passwords from one computer or network within 15 minutes pause sign in from there. Wait, or restart the portal, which clears the count. |
 
 ## Running Tests

@@ -18,7 +18,7 @@ public static class IdentityEndpoints
             var tokens = antiforgery.GetAndStoreTokens(context);
             return Results.Ok(new { token = tokens.RequestToken });
         }).AllowAnonymous().WithName("IssueAntiforgeryToken");
-        group.MapPost("/login", LoginAsync<TUser>).AllowAnonymous().WithName("SignIn");
+        group.MapPost("/login", LoginAsync).AllowAnonymous().WithName("SignIn");
         group.MapGet("/session", SessionAsync).WithName("CurrentSession");
         group.MapPost("/logout", async (SignInManager<TUser> signIn) =>
         {
@@ -27,9 +27,7 @@ public static class IdentityEndpoints
         }).WithName("SignOut");
     }
 
-    private static async Task<IResult> LoginAsync<TUser>(
-        LoginRequest request, HttpContext context, SignInManager<TUser> signIn, FailedSignInLimiter failedSignIns)
-        where TUser : IdentityUser
+    private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, PortalSignIn portalSignIn)
     {
         var errors = new List<ValidationResult>();
         if (!Validator.TryValidateObject(request, new ValidationContext(request), errors, validateAllProperties: true))
@@ -38,40 +36,29 @@ public static class IdentityEndpoints
                 .GroupBy(e => e.name).ToDictionary(g => g.Key, g => g.Select(e => e.Item2).ToArray()));
         }
 
-        var address = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        if (failedSignIns.IsBlocked(address))
-        {
-            return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests,
-                title: "Too many failed sign ins from this network.",
-                detail: "Wait 15 minutes, then try again, or ask the administrator to reset your password.",
-                extensions: new Dictionary<string, object?> { ["code"] = "auth.network_limited" });
-        }
-
-        var outcome = await signIn.PasswordSignInAsync(request.Email, request.Password, request.RememberMe, lockoutOnFailure: true);
+        var outcome = await portalSignIn.SignInAsync(request.Email, request.Password, context.Connection.RemoteIpAddress);
         if (outcome.Succeeded)
         {
             return Results.NoContent();
         }
 
-        failedSignIns.RecordFailure(address);
-        var message = "The email address or password is incorrect. Check both and try again.";
-        if (outcome.IsLockedOut)
-        {
-            var account = await signIn.UserManager.FindByEmailAsync(request.Email);
-            message = account?.LockoutEnd?.Year >= 9000
-                ? "This account has been deactivated. Contact the administrator if you still need access."
-                : "This account is locked after too many failed attempts. Wait 10 minutes, then try again.";
-        }
-
-        return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sign in was not accepted.", detail: message,
-            extensions: new Dictionary<string, object?> { ["code"] = "auth.sign_in_failed" });
+        return outcome.Limited
+            ? Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Sign in is paused.", detail: outcome.Error,
+                extensions: new Dictionary<string, object?> { ["code"] = "auth.limited" })
+            : Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sign in was not accepted.", detail: outcome.Error,
+                extensions: new Dictionary<string, object?> { ["code"] = "auth.sign_in_failed" });
     }
 
-    private static async Task<IResult> SessionAsync(ICurrentUser currentUser, IUserDirectory users, CancellationToken cancellationToken)
+    private static async Task<IResult> SessionAsync(
+        ICurrentUser currentUser, IUserDirectory users, HttpContext context, CancellationToken cancellationToken)
     {
         var people = await users.GetByIdsAsync([currentUser.UserId!], cancellationToken);
         return people.TryGetValue(currentUser.UserId!, out var account)
-            ? Results.Ok(new { account.Id, account.FullName, account.Email, roles = Roles.All.Where(currentUser.IsInRole).ToArray() })
+            ? Results.Ok(new
+            {
+                account.Id, account.FullName, account.Email, roles = Roles.All.Where(currentUser.IsInRole).ToArray(),
+                mustChangePassword = context.User.HasClaim(c => c.Type == AccountClaims.MustChangePassword),
+            })
             : Results.Unauthorized();
     }
 
@@ -81,6 +68,5 @@ public static class IdentityEndpoints
         [property: StringLength(256, ErrorMessage = "Keep your email address to 256 characters or fewer.")]
         string Email,
         [property: Required(ErrorMessage = "Enter your password.")]
-        [property: StringLength(4096, ErrorMessage = "Keep your password to 4096 characters or fewer.")] string Password,
-        bool RememberMe);
+        [property: StringLength(4096, ErrorMessage = "Keep your password to 4096 characters or fewer.")] string Password);
 }

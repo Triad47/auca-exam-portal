@@ -43,3 +43,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+        env:
+          PORTAL_API_ORIGIN: http://127.0.0.1:5100
