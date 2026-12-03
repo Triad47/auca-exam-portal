@@ -31,8 +31,17 @@ public sealed class CourseService(
         currentUser.IsInRole(Roles.Lecturer) && await db.Courses.AsNoTracking()
             .AnyAsync(c => c.Id == courseId && (currentUser.IsInRole(Roles.Administrator) || c.Lecturers.Any(l => l.LecturerId == currentUser.UserId)), cancellationToken);
 
-    public Task<PagedList<CourseListItemDto>> ListAllAsync(int page, CancellationToken cancellationToken) =>
-        ToListItems(db.Courses).ToPagedListAsync(page, cancellationToken);
+    public Task<PagedList<CourseListItemDto>> ListAllAsync(int page, CancellationToken cancellationToken, string? search = null)
+    {
+        var courses = db.Courses.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToUpperInvariant();
+            courses = courses.Where(c => c.Code.ToUpper().Contains(term) || c.Title.ToUpper().Contains(term) || c.Department!.Name.ToUpper().Contains(term));
+        }
+
+        return ToListItems(courses).ToPagedListAsync(page, cancellationToken);
+    }
 
     public async Task<IReadOnlyList<CourseListItemDto>> ListAllForSelectionAsync(CancellationToken cancellationToken) =>
         await ToListItems(db.Courses).ToListAsync(cancellationToken);
