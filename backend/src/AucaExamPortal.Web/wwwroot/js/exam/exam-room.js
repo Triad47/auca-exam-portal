@@ -158,7 +158,7 @@ export function initExamRoom() {
     updateTimerDisplay();
 
     const countdownInterval = setInterval(() => {
-        if (isSessionEnded || isSubmitting) {
+        if (isSessionEnded) {
             clearInterval(countdownInterval);
             return;
         }
@@ -167,7 +167,7 @@ export function initExamRoom() {
         updateTimerDisplay();
 
         // Send any answer still waiting on the typing pause while the server still accepts it.
-        if (remainingSeconds <= 5 && remainingSeconds > 0) {
+        if (remainingSeconds <= 5 && remainingSeconds > 0 && !isSubmitting) {
             flushSaves();
         }
 
@@ -191,19 +191,34 @@ export function initExamRoom() {
             return inFlight.get(questionId) || Promise.resolve();
         }
 
-        const request = performSave(questionId, answer, retryCount).finally(() => inFlight.delete(questionId));
+        const request = performSave(questionId, answer, retryCount).finally(() => {
+            if (inFlight.get(questionId) === request) {
+                inFlight.delete(questionId);
+            }
+        });
         inFlight.set(questionId, request);
         return request;
     }
 
-    // Sends every answer that is waiting on the typing pause and waits for all saves in progress.
+    // Submission must wait for newer edits started after an older save, and refuse to proceed after a failed save.
     async function flushSaves() {
-        saveTimers.forEach((timer, questionId) => {
-            clearTimeout(timer);
-            saveTimers.delete(questionId);
-            sendSaveRequest(questionId, pendingSaves.get(questionId));
+        pendingSaves.forEach((answer, questionId) => {
+            if (saveTimers.has(questionId)) {
+                clearTimeout(saveTimers.get(questionId));
+                saveTimers.delete(questionId);
+            }
+            if (retryTimers.has(questionId)) {
+                clearTimeout(retryTimers.get(questionId));
+                retryTimers.delete(questionId);
+            }
+            if (!inFlight.has(questionId)) {
+                sendSaveRequest(questionId, answer);
+            }
         });
-        await Promise.allSettled([...inFlight.values()]);
+        while (inFlight.size > 0) {
+            await Promise.allSettled([...inFlight.values()]);
+        }
+        return pendingSaves.size === 0;
     }
 
     async function performSave(questionId, answer, retryCount) {
@@ -542,13 +557,30 @@ export function initExamRoom() {
         }
 
         isSubmitting = true;
+        // Freeze the answer snapshot while its final saves and submission are in progress.
+        answerInputs.forEach((input) => { input.disabled = true; });
         if (submitButton) {
             submitButton.disabled = true;
             submitButton.textContent = "Submitting…";
         }
 
         // The server grades the answers it has saved, so the last few keystrokes must reach it first.
-        await flushSaves();
+        const saved = await flushSaves();
+        if (isSessionEnded) {
+            return;
+        }
+        if (!saved) {
+            isSubmitting = false;
+            if (remainingSeconds <= 0) {
+                handleExpiry();
+                return;
+            }
+            answerInputs.forEach((input) => { input.disabled = false; });
+            submitButton.disabled = false;
+            submitButton.textContent = "Submit exam";
+            showSubmitError("Your exam was not submitted because some answers have not saved. Check your connection, then submit your exam again.");
+            return;
+        }
 
         try {
             const response = await fetch("?handler=Submit", {
@@ -575,6 +607,11 @@ export function initExamRoom() {
                 }
 
                 isSubmitting = false;
+                if (remainingSeconds <= 0) {
+                    handleExpiry();
+                    return;
+                }
+                answerInputs.forEach((input) => { input.disabled = false; });
                 if (submitButton) {
                     submitButton.disabled = false;
                     submitButton.textContent = "Submit exam";
@@ -583,6 +620,11 @@ export function initExamRoom() {
             }
         } catch {
             isSubmitting = false;
+            if (remainingSeconds <= 0) {
+                handleExpiry();
+                return;
+            }
+            answerInputs.forEach((input) => { input.disabled = false; });
             if (submitButton) {
                 submitButton.disabled = false;
                 submitButton.textContent = "Submit exam";
@@ -601,6 +643,9 @@ export function initExamRoom() {
     // When time runs out the server submits the saved answers itself within a few seconds and tells this
     // page through the live connection. Reloading later covers a page that lost that connection.
     function handleExpiry() {
+        if (isSessionEnded) {
+            return;
+        }
         isSessionEnded = true;
         clearStored();
         autosaveElement.textContent = "Time is up";
