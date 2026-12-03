@@ -19,6 +19,12 @@ internal sealed class EmailOutboxWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (string.IsNullOrWhiteSpace(options.Value.Host))
+        {
+            logger.LogWarning("Email delivery is not configured. Queued messages will remain pending until SMTP is configured and the portal restarts");
+            return;
+        }
+
         using var timer = new PeriodicTimer(PollInterval, clock);
         do
         {
@@ -47,13 +53,6 @@ internal sealed class EmailOutboxWorker(
 
         foreach (var message in waiting)
         {
-            if (string.IsNullOrWhiteSpace(options.Value.Host))
-            {
-                logger.LogInformation("Email to {To}: {Subject}", message.To, message.Subject);
-                message.MarkSent(clock.GetUtcNow());
-                continue;
-            }
-
             try
             {
                 await SendAsync(message.To, message.Subject, message.Body, cancellationToken);

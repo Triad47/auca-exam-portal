@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AucaExamPortal.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\AucaExamPortal.Application\AucaExamPortal.Application.csproj" />
     <ProjectReference Include="..\AucaExamPortal.Domain\AucaExamPortal.Domain.csproj" />
   </ItemGroup>
