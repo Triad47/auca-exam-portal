@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Git worktree | Clean at review start | Findings refer to the checked-out source. |
 | `dotnet build --configuration Release --no-restore` | **Passed:** 0 warnings, 0 errors | Dependencies were restored before this follow-up run. |
-| `dotnet test --configuration Release --no-build --no-restore` | **Passed after fixes:** 293 unit tests and 48 API tests, 0 failed or skipped | Includes course search and pending-email regression tests. |
+| `dotnet test --configuration Release --no-build --no-restore` | **Passed after fixes:** 293 unit tests and 55 API tests, 0 failed or skipped | Includes course search, pending-email and Swagger authorization regression tests. |
 | `npm run typecheck` | **Passed** | TypeScript check after `npm ci`. |
 | `npm run build` with `PORTAL_API_ORIGIN=http://127.0.0.1:5100` | **Passed** | Production frontend build; the origin was a build-time placeholder for local verification, not a deployed backend. |
 | `node --check` on `exam-room.js` | Passed | Syntax only; it does not exercise autosave or submission. |
