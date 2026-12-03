@@ -41,6 +41,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: node --test ../backend/tests/browser/*.test.mjs
       - run: npm run typecheck
       - run: npm run build
         env:

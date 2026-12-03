@@ -1,0 +1,67 @@
+services:
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+    environment:
+      AUCA_DOMAIN: ${AUCA_DOMAIN:?Set the public domain name}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      portal:
+        ipv4_address: 172.30.51.2
+    depends_on:
+      - frontend
+      - web
+
+  frontend:
+    build: ../frontend
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - portal
+    depends_on:
+      - web
+
+  web:
+    build: ../backend
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: ${AUCA_CONNECTION_STRING:?Set the external SQL Server connection string}
+      Bootstrap__AdminEmail: ${AUCA_BOOTSTRAP_EMAIL:?Set the first administrator email}
+      Bootstrap__AdminPassword: ${AUCA_BOOTSTRAP_PASSWORD:-}
+      DataProtection__KeysPath: /keys
+      DataProtection__ApplicationName: ${AUCA_DATA_PROTECTION_APPLICATION_NAME:?Set a stable application name}
+      AllowedHosts: ${AUCA_DOMAIN:?Set the public domain name}
+      ReverseProxy__KnownProxies__0: 172.30.51.2
+      ReverseProxy__AllowedHosts__0: ${AUCA_DOMAIN:?Set the public domain name}
+      Email__Host: ${AUCA_SMTP_HOST:?Set the SMTP host}
+      Email__Port: ${AUCA_SMTP_PORT:-587}
+      Email__EnableSsl: "true"
+      Email__UserName: ${AUCA_SMTP_USER:-}
+      Email__Password: ${AUCA_SMTP_PASSWORD:-}
+      Email__From: ${AUCA_SMTP_FROM:?Set the sender email}
+    volumes:
+      - dataprotection-keys:/keys
+    networks:
+      - portal
+
+networks:
+  portal:
+    ipam:
+      config:
+        - subnet: 172.30.51.0/24
+
+volumes:
+  caddy-data:
+  caddy-config:
+  dataprotection-keys:
