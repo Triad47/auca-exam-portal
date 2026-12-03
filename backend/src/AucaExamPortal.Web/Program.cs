@@ -223,6 +223,8 @@ app.UseRateLimiter();
 app.MapRazorPages();
 app.MapControllers();
 app.MapOpenApi("/api/openapi/{documentName}.json").RequireAuthorization(Roles.Administrator);
+app.MapSwaggerUI("swagger", options => options.SwaggerEndpoint("/api/openapi/v1.json", "AUCA Exam Portal API v1"))
+    .RequireAuthorization(Roles.Administrator);
 app.MapPortalIdentity<ApplicationUser>();
 app.Map("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This API operation does not exist."))
     .AllowAnonymous();

@@ -49,6 +49,47 @@ public sealed class ApiSecurityTests(PortalFactory factory) : IClassFixture<Port
     }
 
     [Theory]
+    [InlineData("/swagger")]
+    [InlineData("/swagger/index.html")]
+    [InlineData("/swagger/swagger-ui.css")]
+    public async Task SwaggerUi_Anonymous_DoesNotServeDocumentation(string path)
+    {
+        using var client = Client();
+        var response = await client.GetAsync(path);
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("student@tests.auca.local", "/swagger/index.html")]
+    [InlineData("student@tests.auca.local", "/swagger/index.js")]
+    [InlineData("lecturer@tests.auca.local", "/swagger/swagger-ui.css")]
+    public async Task SwaggerUi_NonAdministrator_DoesNotServeDocumentation(string email, string path)
+    {
+        using var client = Client();
+        await LoginAsync(client, email);
+        var response = await client.GetAsync(path);
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SwaggerUi_Administrator_ServesUiAndProtectedDocument()
+    {
+        using var client = Client();
+        await LoginAsync(client, "admin@tests.auca.local");
+        var entry = await client.GetAsync("/swagger");
+        Assert.Equal(HttpStatusCode.MovedPermanently, entry.StatusCode);
+        Assert.Equal("swagger/index.html", entry.Headers.Location?.OriginalString);
+        var ui = await client.GetAsync("/swagger/index.html");
+        Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
+        Assert.Contains("index.js", await ui.Content.ReadAsStringAsync());
+        var initialization = await client.GetAsync("/swagger/index.js");
+        Assert.Equal(HttpStatusCode.OK, initialization.StatusCode);
+        Assert.Contains("/api/openapi/v1.json", await initialization.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/swagger/swagger-ui.css")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/openapi/v1.json")).StatusCode);
+    }
+
+    [Theory]
     [InlineData("student@tests.auca.local")]
     [InlineData("lecturer@tests.auca.local")]
     public async Task Courses_NonAdministrator_Returns403(string email)
