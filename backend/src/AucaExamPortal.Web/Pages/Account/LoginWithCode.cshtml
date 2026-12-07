@@ -15,7 +15,7 @@
 
         <div class="field">
             <label asp-for="Code">Code</label>
-            <input asp-for="Code" class="form-control field--short" autocomplete="one-time-code" inputmode="numeric" aria-describedby="code-hint" />
+            <input asp-for="Code" class="form-control field--short" autocomplete="one-time-code" aria-describedby="code-hint" />
             <p id="code-hint" class="hint">No phone with you? Type one of the recovery codes you saved when you set up two step sign in. Each works once.</p>
             <span asp-validation-for="Code" class="field-error"></span>
         </div>

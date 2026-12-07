@@ -3,7 +3,7 @@
 -- How to use it in SSMS:
 --   1. Connect to (localdb)\MSSQLLocalDB (or your own SQL Server).
 --   2. Open this file (File, Open, File) and press Execute (F5).
---   3. It creates the auca_exam_portal database with 43 tables and the demo accounts from backend/docs/accounts.md.
+--   3. It creates the auca_exam_portal database with 45 tables and the demo accounts from backend/docs/accounts.md.
 --
 -- Running it again is safe: existing tables are kept and the demo data is only added to an empty database.
 -- The portal creates the same database by itself on first start, so this file is only needed to look at or
@@ -13,6 +13,15 @@ IF DB_ID(N'auca_exam_portal') IS NULL
     CREATE DATABASE [auca_exam_portal];
 GO
 USE [auca_exam_portal];
+GO
+
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
 GO
 
 -- Tables, from the Entity Framework migrations.
@@ -1453,6 +1462,39 @@ COMMIT;
 GO
 
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261207131128_AddResultChainCheckpoint')
+BEGIN
+    CREATE TABLE [dbo].[ResultChainCheckpoints] (
+        [Id] int NOT NULL,
+        [EntryCount] int NOT NULL,
+        [LastHash] nchar(64) NOT NULL,
+        CONSTRAINT [PK_ResultChainCheckpoints] PRIMARY KEY ([Id])
+    );
+
+    INSERT INTO [dbo].[ResultChainCheckpoints] ([Id], [EntryCount], [LastHash])
+    SELECT 1, COUNT(*), COALESCE(
+        (SELECT TOP (1) [Hash] FROM [dbo].[ResultEntries] ORDER BY [Id] DESC),
+        REPLICATE(N'0', 64))
+    FROM [dbo].[ResultEntries];
+
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261207131128_AddResultChainCheckpoint', N'10.0.15');
+END;
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261207132629_EnableExternalResultCheckpoint')
+BEGIN
+    ALTER TABLE [dbo].[ResultChainCheckpoints] ADD [ExternalCheckpointEnabled] bit NOT NULL DEFAULT CAST(0 AS bit);
+
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261207132629_EnableExternalResultCheckpoint', N'10.0.15');
+END;
+COMMIT;
+GO
+
 IF EXISTS (SELECT 1 FROM [dbo].[AspNetUsers])
 BEGIN
     PRINT 'auca_exam_portal already has data, so the demo data was not added.';
@@ -2396,6 +2438,10 @@ INSERT INTO [dbo].[ResultEntries] ([Id], [ExamSessionId], [StudentId], [Score], 
 (27, 1, N'8b8af0de-4278-465d-90f0-a4b05c9fe0c1', 75.00, 100.00, '2026-11-20T07:00:00.0000000+00:00', N'16e2547f-896d-493d-8a8f-34c57412f4a8', N'Graded', N'f9cea9375fc3b5b508417a1b0866e72f355f17088cc74a151c4dce192f60c7a4', N'714cb9da4e8f588efa6cb125aacaf101d44ecd10c055cbdd5694da04d31b170f'),
 (28, 1, N'7c40e2eb-12be-4bf6-b8db-466d4f8cfd24', 81.00, 100.00, '2026-11-20T07:00:00.0000000+00:00', N'16e2547f-896d-493d-8a8f-34c57412f4a8', N'Graded', N'714cb9da4e8f588efa6cb125aacaf101d44ecd10c055cbdd5694da04d31b170f', N'0eeefe481bfbfab0bde8afafd6e9445c01377d4cb7ea986f53325fcfc1d69933');
 SET IDENTITY_INSERT [dbo].[ResultEntries] OFF;
+UPDATE [dbo].[ResultChainCheckpoints]
+SET [EntryCount] = (SELECT COUNT(*) FROM [dbo].[ResultEntries]),
+    [LastHash] = (SELECT TOP (1) [Hash] FROM [dbo].[ResultEntries] ORDER BY [Id] DESC)
+WHERE [Id] = 1;
 GO
 -- ResultPublications (1 rows)
 INSERT INTO [dbo].[ResultPublications] ([ExamSessionId], [PublishedById], [PublishedAt]) VALUES

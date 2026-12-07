@@ -81,7 +81,7 @@ public sealed class IntegrityServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task RecordEventAsync_DeveloperToolsOpened_IsRecordedForTheInvigilatorWithItsId()
+    public async Task RecordEventAsync_UnverifiedDeveloperToolsSignal_IsRefused()
     {
         var session = _world.AddSession(_world.Programming, NineAm, 120, _world.HallA, _world.InvigilatorOne);
         await _world.PublishExamAsync(session, QuestionType.MultipleChoice);
@@ -91,14 +91,11 @@ public sealed class IntegrityServiceTests : IDisposable
 
         var recorded = await _world.Integrity().RecordEventAsync(
             new RecordIntegrityEventRequest(session.Id, started.Value.AttemptId, started.Value.SessionToken,
-                IntegrityEventType.DeveloperToolsOpened, "Pressed F12, the shortcut for developer tools."),
+                IntegrityEventType.DeveloperToolsOpened, "Browser window changed size."),
             CancellationToken.None);
 
-        Assert.True(recorded.Succeeded, recorded.Error);
-        _world.SignInAs(_world.InvigilatorOne);
-        var flag = Assert.Single(await _world.Integrity().ListEventsForSessionAsync(session.Id, CancellationToken.None));
-        Assert.Equal(IntegrityEventType.DeveloperToolsOpened, flag.EventType);
-        Assert.Equal(recorded.Value, flag.Id);
+        Assert.False(recorded.Succeeded);
+        Assert.Empty(await _world.Database.Context.IntegrityEvents.ToListAsync());
     }
 
     [Fact]

@@ -29,9 +29,10 @@ public sealed class ExamMonitoringHub(
     }
 
     [Authorize(Roles = Roles.Student)]
-    public async Task JoinAttempt(int attemptId, string sessionToken)
+    public async Task JoinAttempt(int attemptId, string viewId)
     {
-        var access = await attemptService.GetAttemptForStudentAsync(attemptId, sessionToken, Context.ConnectionAborted);
+        var token = AttemptSessionCookie.ReadForView(Context.GetHttpContext()?.Request, attemptId, viewId);
+        var access = await attemptService.GetAttemptForStudentAsync(attemptId, token, Context.ConnectionAborted);
         if (!access.Succeeded
             || access.Value.Status != AttemptStatus.InProgress
             || !access.Value.IsActiveSession)

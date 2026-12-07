@@ -1,6 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using AucaExamPortal.Application.Exams;
+using AucaExamPortal.Application.QuestionBank;
+using AucaExamPortal.Domain.Exams;
+using AucaExamPortal.Domain.QuestionBank;
+using AucaExamPortal.Domain.Scheduling;
 using AucaExamPortal.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +34,63 @@ public sealed class ApiSecurityTests(PortalFactory factory) : IClassFixture<Port
         var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = PortalFactory.TestPassword, rememberMe = false });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         client.DefaultRequestHeaders.Remove("RequestVerificationToken");
+    }
+
+    [Fact]
+    public async Task ExamRoom_ResumeInAnotherTab_KeepsCredentialInCookieAndInvalidatesTheOldView()
+    {
+        const string studentEmail = "student@tests.auca.local";
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var student = await db.Users.SingleAsync(user => user.Email == studentEmail);
+        var course = await db.Courses.Include(course => course.Enrollments).SingleAsync(course => course.Code == "TEST 100");
+        course.Enroll(student.Id, now);
+        var room = new Room("Browser test room", 20);
+        db.Rooms.Add(room);
+        await db.SaveChangesAsync();
+        var session = new ExamSession(course.Id, "Browser test exam", now.AddMinutes(-1), 60, room.Id);
+        db.ExamSessions.Add(session);
+        await db.SaveChangesAsync();
+        var question = new ApprovedQuestionDto(1, new SaveQuestionRequest(course.Id, "Sample statement.", QuestionType.TrueFalse,
+            "Sample", QuestionDifficulty.Easy, 1, [], [], null, null, true, null, []));
+        var exam = new Exam(session.Id, course.Id, session.Title);
+        exam.Publish(JsonSerializer.Serialize(new PublishedExamContent([new PublishedSection("Questions", [question], [])])), now);
+        db.Exams.Add(exam);
+        await db.SaveChangesAsync();
+
+        using var client = Client();
+        await LoginAsync(client, studentEmail);
+        client.DefaultRequestHeaders.Add("RequestVerificationToken", await TokenAsync(client));
+        async Task<(string Path, string Html)> StartAsync()
+        {
+            using var form = new FormUrlEncodedContent([new("sessionId", session.Id.ToString())]);
+            using var start = await client.PostAsync("/Student?handler=StartExam", form);
+            Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+            var cookie = Assert.Single(start.Headers.GetValues("Set-Cookie"), value => value.StartsWith("exam_token_", StringComparison.Ordinal));
+            Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+            var path = start.Headers.Location!.OriginalString;
+            var html = await client.GetStringAsync(path);
+            Assert.DoesNotContain(cookie.Split(';')[0].Split('=')[1], html);
+            Assert.DoesNotContain("data-session-token", html);
+            return (path, html);
+        }
+
+        var oldView = await StartAsync();
+        var newView = await StartAsync();
+        Assert.Equal(oldView.Path, newView.Path);
+        var attemptId = int.Parse(newView.Path.Split('/').Last());
+        var questionId = Guid.Parse(Regex.Match(newView.Html, "data-question-id=\"([^\"]+)\"").Groups[1].Value);
+        var previousId = Regex.Match(oldView.Html, "data-view-id=\"([A-F0-9]{64})\"").Groups[1].Value;
+        var currentId = Regex.Match(newView.Html, "data-view-id=\"([A-F0-9]{64})\"").Groups[1].Value;
+        Assert.NotEqual(previousId, currentId);
+
+        Task<HttpResponseMessage> SaveAsync(string viewId) => client.PostAsJsonAsync(newView.Path + "?handler=SaveAnswer",
+            new { attemptId, viewId, questionId, optionIds = Array.Empty<Guid>(), answerText = "true" });
+        using var refused = await SaveAsync(previousId);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        using var saved = await SaveAsync(currentId);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
     }
 
     [Theory]

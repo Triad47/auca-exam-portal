@@ -17,14 +17,27 @@ function describeTime(totalSeconds) {
 
 const kigaliTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Kigali" });
 
+function clearStored(attemptId) {
+    try {
+        sessionStorage.removeItem(`exam-unsaved-${attemptId}`);
+        sessionStorage.removeItem(`exam-position-${attemptId}`);
+    } catch {
+        // The browser may have disabled tab storage.
+    }
+}
+
 export function initExamRoom() {
     const container = document.querySelector(".exam-room");
     if (!container) {
+        const receipt = document.querySelector(".exam-receipt[data-attempt-id]");
+        if (receipt) {
+            clearStored(receipt.dataset.attemptId);
+        }
         return;
     }
 
     const attemptId = parseInt(container.dataset.attemptId || "0", 10);
-    const sessionToken = container.dataset.sessionToken || "";
+    const viewId = container.dataset.viewId || "";
     let remainingSeconds = parseInt(container.dataset.remainingSeconds || "0", 10);
     // Counting down from a fixed end time, not by subtracting one each tick, keeps the clock right
     // when the browser slows timers in a background tab.
@@ -53,6 +66,7 @@ export function initExamRoom() {
     let isSubmitting = false;
     let isSessionEnded = false;
     let expiryHandled = false;
+    let expiryReload;
     const saveTimers = new Map();
     const retryTimers = new Map();
     const pendingSaves = new Map();
@@ -72,9 +86,14 @@ export function initExamRoom() {
     });
 
     connection.on("TimeExtended", ({ newRemainingSeconds }) => {
+        if (expiryHandled) {
+            clearTimeout(expiryReload);
+            window.location.reload();
+            return;
+        }
+
         remainingSeconds = newRemainingSeconds;
         endsAtMs = Date.now() + newRemainingSeconds * 1000;
-        expiryHandled = false;
         const endsAt = kigaliTime.format(new Date(endsAtMs));
         if (endsElement) {
             endsElement.textContent = endsAt;
@@ -85,12 +104,12 @@ export function initExamRoom() {
 
     connection.on("ForceSubmitted", () => {
         isSessionEnded = true;
-        clearStored();
+        clearStored(attemptId);
         window.location.reload();
     });
 
     function joinAttempt() {
-        return connection.invoke("JoinAttempt", attemptId, sessionToken)
+        return connection.invoke("JoinAttempt", attemptId, viewId)
             .catch(() => showLiveNotice("Live invigilator messages are temporarily unavailable. Your answers still save automatically."));
     }
 
@@ -172,7 +191,6 @@ export function initExamRoom() {
         }
 
         if (remainingSeconds <= 0 && !expiryHandled) {
-            expiryHandled = true;
             handleExpiry();
         }
     }, 1000);
@@ -235,7 +253,7 @@ export function initExamRoom() {
                 },
                 body: JSON.stringify({
                     attemptId: attemptId,
-                    sessionToken: sessionToken,
+                    viewId,
                     questionId: questionId,
                     optionIds: answer.optionIds,
                     answerText: answer.answerText,
@@ -249,7 +267,7 @@ export function initExamRoom() {
 
                 if (errorMessage.includes("another device")) {
                     isSessionEnded = true;
-                    clearStored();
+                    clearStored(attemptId);
                     showDeviceInvalidatedWarning();
                     return;
                 }
@@ -402,12 +420,7 @@ export function initExamRoom() {
     }
 
     function storePending() {
-        writeStored(unsavedKey, pendingSaves.size > 0 ? Object.fromEntries(pendingSaves) : null);
-    }
-
-    function clearStored() {
-        writeStored(unsavedKey, null);
-        writeStored(positionKey, null);
+        writeStored(unsavedKey, pendingSaves.size > 0 ? { viewId, answers: Object.fromEntries(pendingSaves) } : null);
     }
 
     function applyAnswer(questionElement, answer) {
@@ -424,7 +437,11 @@ export function initExamRoom() {
         });
     }
 
-    const unsaved = readStored(unsavedKey);
+    const stored = readStored(unsavedKey);
+    const unsaved = stored?.viewId === viewId ? stored.answers : null;
+    if (stored && !unsaved) {
+        writeStored(unsavedKey, null);
+    }
     if (unsaved && typeof unsaved === "object") {
         let restoredCount = 0;
         questionElements.forEach((questionElement) => {
@@ -591,13 +608,13 @@ export function initExamRoom() {
                 },
                 body: JSON.stringify({
                     attemptId: attemptId,
-                    sessionToken: sessionToken,
+                    viewId,
                 }),
             });
 
             const data = await response.json();
             if (response.ok && data.success) {
-                clearStored();
+                clearStored(attemptId);
                 window.location.reload();
             } else {
                 const errorMsg = data && data.error ? data.error : "Exam submission failed. Check your connection and try again.";
@@ -647,11 +664,11 @@ export function initExamRoom() {
             return;
         }
         isSessionEnded = true;
-        clearStored();
+        expiryHandled = true;
         autosaveElement.textContent = "Time is up";
         showLiveNotice("Time is up. Your saved answers are being submitted, and your receipt will appear here shortly.");
         disableExam();
-        setTimeout(() => window.location.reload(), 20000);
+        expiryReload = setTimeout(() => window.location.reload(), 20000);
     }
 
     submitButton?.addEventListener("click", submitExam);

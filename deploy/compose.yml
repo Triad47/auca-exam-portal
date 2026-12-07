@@ -40,6 +40,7 @@ services:
       Bootstrap__AdminEmail: ${AUCA_BOOTSTRAP_EMAIL:?Set the first administrator email}
       Bootstrap__AdminPassword: ${AUCA_BOOTSTRAP_PASSWORD:-}
       DataProtection__KeysPath: /keys
+      Results__CheckpointPath: /result-checkpoints/results.checkpoint
       DataProtection__ApplicationName: ${AUCA_DATA_PROTECTION_APPLICATION_NAME:?Set a stable application name}
       AllowedHosts: ${AUCA_DOMAIN:?Set the public domain name}
       ReverseProxy__KnownProxies__0: 172.30.51.2
@@ -52,6 +53,7 @@ services:
       Email__From: ${AUCA_SMTP_FROM:?Set the sender email}
     volumes:
       - dataprotection-keys:/keys
+      - result-checkpoints:/result-checkpoints
     networks:
       - portal
 
@@ -65,3 +67,4 @@ volumes:
   caddy-data:
   caddy-config:
   dataprotection-keys:
+  result-checkpoints:

@@ -9,7 +9,11 @@ namespace AucaExamPortal.Web.Hubs;
 // taken away, could still force submit or warn students until the browser closed. Pages notice such changes within
 // a minute through the security stamp; every hub call checks the same stamp against the database.
 // Each connection also holds server memory, so one person may keep only a few open at once.
-public sealed class CurrentSignInHubFilter(SignInManager<ApplicationUser> signInManager) : IHubFilter
+public sealed class CurrentSignInHubFilter(
+    SignInManager<ApplicationUser> signInManager,
+    IServiceScopeFactory scopeFactory,
+    TimeProvider clock,
+    ILogger<CurrentSignInHubFilter> logger) : IHubFilter
 {
     public const string Ended = "Your sign in has changed. Reload the page and sign in again.";
     public const string TooMany = "Too many live connections are open for your account. Close other portal tabs, then reload this page.";
@@ -20,6 +24,9 @@ public sealed class CurrentSignInHubFilter(SignInManager<ApplicationUser> signIn
     // The portal runs as one server process (see rate-limits-and-abuse.md), so a count in memory is complete.
     private static readonly ConcurrentDictionary<string, int> OpenConnections = new();
     private const string CountedKey = "counted";
+    private const string SignInCheckKey = "signInCheck";
+    private static readonly TimeSpan SignInCheckInterval = TimeSpan.FromSeconds(30);
+    private sealed record SignInCheck(CancellationTokenSource Stop, Task Watch);
 
     public async ValueTask<object?> InvokeMethodAsync(
         HubInvocationContext invocationContext, Func<HubInvocationContext, ValueTask<object?>> next)
@@ -45,6 +52,8 @@ public sealed class CurrentSignInHubFilter(SignInManager<ApplicationUser> signIn
 
         context.Context.Items[CountedKey] = person;
         await next(context);
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(context.Context.ConnectionAborted);
+        context.Context.Items[SignInCheckKey] = new SignInCheck(stop, WatchSignInAsync(context.Context, stop.Token));
     }
 
     public async Task OnDisconnectedAsync(HubLifetimeContext context, Exception? exception, Func<HubLifetimeContext, Exception?, Task> next)
@@ -54,7 +63,40 @@ public sealed class CurrentSignInHubFilter(SignInManager<ApplicationUser> signIn
             Release(counted);
         }
 
+        if (context.Context.Items.TryGetValue(SignInCheckKey, out var check) && check is SignInCheck signInCheck)
+        {
+            using var stop = signInCheck.Stop;
+            await stop.CancelAsync();
+            await signInCheck.Watch;
+        }
+
         await next(context, exception);
+    }
+
+    private async Task WatchSignInAsync(HubCallerContext caller, CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(SignInCheckInterval, clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var signIn = scope.ServiceProvider.GetRequiredService<SignInManager<ApplicationUser>>();
+                if (await signIn.ValidateSecurityStampAsync(caller.User) is not null) { continue; }
+
+                caller.Abort();
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The socket has already closed.
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Live monitoring sign in could not be verified");
+            caller.Abort();
+        }
     }
 
     private static void Release(string person)

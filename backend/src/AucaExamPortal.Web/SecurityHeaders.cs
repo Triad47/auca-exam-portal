@@ -45,7 +45,8 @@ public static class SecurityHeaders
 
             // Hub calls carry no anti forgery token, and browsers send the sign in cookie to a WebSocket opened by
             // any page on the same site, such as another subdomain. Only the portal's own pages may connect.
-            if (hub && request.Headers.Origin is [{ } origin] && !IsSameHost(origin, request))
+            var origins = request.Headers.Origin;
+            if (hub && origins.Count > 0 && (origins.Count != 1 || !IsSameOrigin(origins[0], request)))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsync("Live updates are only available from the portal's own pages.");
@@ -56,8 +57,10 @@ public static class SecurityHeaders
         });
     }
 
-    private static bool IsSameHost(string origin, HttpRequest request) =>
+    private static bool IsSameOrigin(string? origin, HttpRequest request) =>
         Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+        && string.Equals(uri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase)
         && string.Equals(uri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase)
-        && (request.Host.Port is { } port ? uri.Port == port : uri.IsDefaultPort);
+        && (request.Host.Port is { } port ? uri.Port == port : uri.IsDefaultPort)
+        && uri.AbsolutePath == "/" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
 }

@@ -10,7 +10,7 @@ export function initIntegrity() {
 
     const attemptId = parseInt(container.dataset.attemptId || "0", 10);
     const examSessionId = parseInt(container.dataset.examSessionId || "0", 10);
-    const sessionToken = container.dataset.sessionToken || "";
+    const viewId = container.dataset.viewId || "";
     const blockCopyPaste = container.dataset.blockCopyPaste === "True";
     const trackTabSwitches = container.dataset.trackTabSwitches === "True";
     const maxTabSwitches = container.dataset.maxTabSwitches ? parseInt(container.dataset.maxTabSwitches, 10) : null;
@@ -23,7 +23,7 @@ export function initIntegrity() {
     const noticeText = document.getElementById("exam-integrity-notice-text");
 
     // Must match IntegrityEventType on the server.
-    const EventType = { TabSwitched: 1, FullscreenExited: 2, CopyPasteAttempted: 3, DeveloperToolsOpened: 6 };
+    const EventType = { TabSwitched: 1, FullscreenExited: 2, CopyPasteAttempted: 3 };
 
     function showNotice(message) {
         if (!noticeBanner || !noticeText) {
@@ -46,7 +46,7 @@ export function initIntegrity() {
                 body: JSON.stringify({
                     examSessionId: examSessionId,
                     attemptId: attemptId,
-                    sessionToken: sessionToken,
+                    viewId,
                     eventType: eventType,
                     details: details,
                 }),
@@ -68,70 +68,9 @@ export function initIntegrity() {
             sendIntegrityFlag(EventType.CopyPasteAttempted, `Tried to ${action} exam content.`);
         };
 
-        const preventContextMenu = (event) => {
-            event.preventDefault();
-            showNotice("The right click menu is turned off for this exam. This has been noted for invigilator review.");
-            sendIntegrityFlag(EventType.CopyPasteAttempted, "Opened the right click menu.");
-        };
-
         container.addEventListener("copy", preventCopyPaste);
         container.addEventListener("cut", preventCopyPaste);
         container.addEventListener("paste", preventCopyPaste);
-        container.addEventListener("contextmenu", preventContextMenu);
-        watchDeveloperTools();
-    }
-
-    // Developer tools ("Inspect element"). Browsers never announce that they opened, so two signals are used:
-    // the keyboard shortcuts, which are blocked, and the page area shrinking while the browser window keeps its
-    // size, which is what a docked tools panel does. A tools window opened separately cannot be detected.
-    function watchDeveloperTools() {
-        document.addEventListener("keydown", (event) => {
-            const key = (event.key || "").toLowerCase();
-            const modifier = event.ctrlKey || event.metaKey;
-            const shortcut = event.key === "F12"
-                || (modifier && event.shiftKey && ["i", "j", "c", "k"].includes(key))
-                || (event.metaKey && event.altKey && ["i", "j", "c", "u"].includes(key))
-                || (event.ctrlKey && key === "u");
-            if (!shortcut) {
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            const name = [event.ctrlKey && "Ctrl", event.metaKey && "Cmd", event.altKey && "Alt", event.shiftKey && "Shift",
-                event.key === "F12" ? "F12" : key.toUpperCase()].filter(Boolean).join("+");
-            showNotice("Developer tools are turned off for this exam. This has been noted for invigilator review.");
-            sendIntegrityFlag(EventType.DeveloperToolsOpened, `Pressed ${name}, the shortcut for developer tools.`);
-        }, true);
-
-        // Phones and tablets have no developer tools panel, and their browser bars change the page size on scroll.
-        if (window.matchMedia("(pointer: coarse)").matches) {
-            return;
-        }
-
-        // Zooming changes the page size in CSS pixels, so sizes are compared in screen pixels.
-        const startRatio = window.devicePixelRatio || 1;
-        const gap = () => {
-            const scale = (window.devicePixelRatio || 1) / startRatio;
-            return {
-                width: window.outerWidth - window.innerWidth * scale,
-                height: window.outerHeight - window.innerHeight * scale,
-            };
-        };
-        const baseline = gap();
-        const threshold = 160;
-        let toolsOpen = false;
-
-        setInterval(() => {
-            const now = gap();
-            const shrink = Math.round(Math.max(now.width - baseline.width, now.height - baseline.height));
-            const open = shrink > threshold;
-            if (open && !toolsOpen) {
-                showNotice("Developer tools are turned off for this exam. Close them. This has been noted for invigilator review.");
-                sendIntegrityFlag(EventType.DeveloperToolsOpened,
-                    `The exam area shrank by ${shrink} pixels while the browser window kept its size, which usually means developer tools were opened.`);
-            }
-            toolsOpen = open;
-        }, 1000);
     }
 
     // 2. Tab switch tracking

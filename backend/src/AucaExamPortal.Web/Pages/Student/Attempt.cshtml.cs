@@ -27,7 +27,7 @@ public sealed class AttemptModel(
 
     public string? StudentNumber { get; private set; }
 
-    public string SessionToken { get; private set; } = string.Empty;
+    public string ViewId { get; private set; } = string.Empty;
 
     public long RemainingSeconds { get; private set; }
 
@@ -37,9 +37,7 @@ public sealed class AttemptModel(
 
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken)
     {
-        var cookieKey = $"exam_token_{id}";
-        // The token lives only in an HttpOnly cookie, never in the address bar, so it cannot leak through history or logs.
-        var token = Request.Cookies[cookieKey] ?? string.Empty;
+        var token = AttemptSessionCookie.Read(Request, id);
 
         var accessResult = await attemptService.GetAttemptForStudentAsync(id, token, cancellationToken);
         if (!accessResult.Succeeded)
@@ -49,7 +47,6 @@ public sealed class AttemptModel(
         }
 
         Attempt = accessResult.Value;
-        SessionToken = token;
 
         Policy = await integrityService.GetPolicyForSessionAsync(Attempt.ExamSessionId, cancellationToken);
 
@@ -80,11 +77,12 @@ public sealed class AttemptModel(
         }
 
         Paper = Attempt.Paper;
+        ViewId = AttemptSessionCookie.ViewId(token);
         var now = clock.GetUtcNow();
         RemainingSeconds = Math.Max(0, (long)(Attempt.EndsAt - now).TotalSeconds);
         SavedAnswers = Attempt.Answers.ToDictionary(a => a.QuestionId);
 
-        if (await integrityService.CheckNetworkAsync(Attempt.AttemptId, SessionToken, HttpContext.Connection.RemoteIpAddress, cancellationToken))
+        if (await integrityService.CheckNetworkAsync(Attempt.AttemptId, token, HttpContext.Connection.RemoteIpAddress, cancellationToken))
         {
             await NotifyMonitorAsync(Attempt.ExamSessionId, Attempt.AttemptId, IntegrityEventType.IpMismatch,
                 "Connected from outside the allowed network.", cancellationToken);
@@ -94,15 +92,16 @@ public sealed class AttemptModel(
     }
 
     public async Task<IActionResult> OnPostSaveAnswerAsync(
-        [FromBody] SaveAnswerInput input, CancellationToken cancellationToken)
+        [FromBody] SaveAnswerInput? input, CancellationToken cancellationToken)
     {
-        if (input is null)
+        if (!ModelState.IsValid || input?.OptionIds is null)
         {
-            return BadRequest(new { success = false, error = "Invalid answer save request." });
+            return BadRequest(new { success = false, error = "The answer could not be read. Reload the exam page and try again." });
         }
 
         var saveResult = await attemptService.SaveAnswerAsync(
-            new SaveAnswerRequest(input.AttemptId, input.SessionToken, input.QuestionId, input.OptionIds, input.AnswerText),
+            new SaveAnswerRequest(input.AttemptId, AttemptSessionCookie.ReadForView(Request, input.AttemptId, input.ViewId),
+                input.QuestionId, input.OptionIds, input.AnswerText),
             cancellationToken);
 
         if (!saveResult.Succeeded)
@@ -118,15 +117,15 @@ public sealed class AttemptModel(
     }
 
     public async Task<IActionResult> OnPostSubmitAsync(
-        [FromBody] SubmitInput input, CancellationToken cancellationToken)
+        [FromBody] SubmitInput? input, CancellationToken cancellationToken)
     {
-        if (input is null)
+        if (!ModelState.IsValid || input is null)
         {
-            return BadRequest(new { success = false, error = "Invalid submit request." });
+            return BadRequest(new { success = false, error = "The submission request could not be read. Reload the exam page and try again." });
         }
 
         var submitResult = await attemptService.SubmitAttemptAsync(
-            new SubmitAttemptRequest(input.AttemptId, input.SessionToken),
+            new SubmitAttemptRequest(input.AttemptId, AttemptSessionCookie.ReadForView(Request, input.AttemptId, input.ViewId)),
             cancellationToken);
 
         if (!submitResult.Succeeded)
@@ -152,18 +151,18 @@ public sealed class AttemptModel(
     }
 
     public async Task<IActionResult> OnPostRecordIntegrityEventAsync(
-        [FromBody] RecordIntegrityEventInput input, CancellationToken cancellationToken)
+        [FromBody] RecordIntegrityEventInput? input, CancellationToken cancellationToken)
     {
-        if (input is null)
+        if (!ModelState.IsValid || input is null)
         {
-            return BadRequest(new { success = false, error = "Invalid event request." });
+            return BadRequest(new { success = false, error = "The exam event could not be read. Reload the exam page to resume reporting." });
         }
 
         var result = await integrityService.RecordEventAsync(
             new RecordIntegrityEventRequest(
                 input.ExamSessionId,
                 input.AttemptId,
-                input.SessionToken,
+                AttemptSessionCookie.ReadForView(Request, input.AttemptId, input.ViewId),
                 input.EventType,
                 input.Details),
             cancellationToken);
@@ -192,7 +191,7 @@ public sealed class AttemptModel(
     {
         public int AttemptId { get; set; }
 
-        public string SessionToken { get; set; } = string.Empty;
+        public string ViewId { get; set; } = string.Empty;
 
         public Guid QuestionId { get; set; }
 
@@ -205,7 +204,7 @@ public sealed class AttemptModel(
     {
         public int AttemptId { get; set; }
 
-        public string SessionToken { get; set; } = string.Empty;
+        public string ViewId { get; set; } = string.Empty;
     }
 
     public sealed class RecordIntegrityEventInput
@@ -214,7 +213,7 @@ public sealed class AttemptModel(
 
         public int AttemptId { get; set; }
 
-        public string SessionToken { get; set; } = string.Empty;
+        public string ViewId { get; set; } = string.Empty;
 
         public IntegrityEventType EventType { get; set; }
 

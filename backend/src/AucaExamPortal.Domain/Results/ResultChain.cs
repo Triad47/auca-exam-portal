@@ -4,8 +4,7 @@ using System.Text;
 
 namespace AucaExamPortal.Domain.Results;
 
-// Every result entry stores the hash of the entry before it. Changing, inserting or deleting any
-// entry in the database breaks every hash after it, which VerifyChain detects.
+// Each entry links to its predecessor. Detecting a removed tail requires a trusted copy of a later hash.
 public static class ResultChain
 {
     public static readonly string GenesisHash = new('0', 64);

@@ -75,18 +75,24 @@ public sealed class PortalSignIn(
             return new(false, false, "Your sign in took too long. Enter your email address and password again.");
         }
 
+        if (await signInManager.UserManager.IsLockedOutAsync(account))
+        {
+            return new(false, false, "This account cannot sign in right now. Wait 10 minutes or contact the administrator.");
+        }
+
         var address = from?.ToString() ?? "unknown";
         var onCampus = await integrityDefaults.IsCampusAddressAsync(from, cancellationToken);
         if (RefuseIfLimited(account.Email!, address, onCampus) is { } limited) { return limited; }
 
-        var cleaned = code.Replace(" ", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
-        var result = cleaned.Length == 6
+        var cleaned = code.Trim().Replace(" ", string.Empty, StringComparison.Ordinal);
+        var isAuthenticatorCode = cleaned.Length == 6 && cleaned.All(char.IsAsciiDigit);
+        var result = isAuthenticatorCode
             ? await signInManager.TwoFactorAuthenticatorSignInAsync(cleaned, isPersistent: false, rememberClient: false)
             : await signInManager.TwoFactorRecoveryCodeSignInAsync(cleaned);
         if (result.Succeeded)
         {
             await auditLog.RecordAccountEventAsync("SignedIn", account.Id, account.Email!,
-                cleaned.Length == 6 ? "Password and authenticator code" : "Password and recovery code", cancellationToken);
+                isAuthenticatorCode ? "Password and authenticator code" : "Password and recovery code", cancellationToken);
             return new(true, false, null);
         }
 
@@ -108,7 +114,7 @@ public sealed class PortalSignIn(
 
         if (failedSignIns.IsAccountBlocked(email, address))
         {
-            logger.LogWarning("Sign in refused for {Email} from {Address} after too many wrong passwords", email, address);
+            logger.LogWarning("Sign in refused from {Address} after too many wrong passwords for one account", address);
             return new(false, true,
                 "Too many wrong passwords for this account from this network. Wait 10 minutes, then try again, or ask the administrator to reset your password.");
         }
@@ -118,9 +124,9 @@ public sealed class PortalSignIn(
 
     private async Task FailAsync(string email, string? userId, string address, bool onCampus, string reason, CancellationToken cancellationToken)
     {
-        logger.LogWarning("Sign in failed for {Email} from {Address}: {Reason}", email, address, reason);
-        await auditLog.RecordAccountEventAsync("SignInFailed", userId, email, reason, cancellationToken);
         var alert = failedSignIns.RecordFailure(email, address, onCampus, clock.GetUtcNow());
+        logger.LogWarning("Sign in failed for account {UserId} from {Address}: {Reason}", userId, address, reason);
+        await auditLog.RecordAccountEventAsync("SignInFailed", userId, email, reason, cancellationToken);
         if (alert == SignInAlert.None) { return; }
 
         var description = alert == SignInAlert.PortalWideBurst

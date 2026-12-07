@@ -19,7 +19,7 @@ function element() {
     };
 }
 
-async function runSubmissionScenario(expireDuringSave) {
+async function runSubmissionScenario(expireDuringSave, addTime = false) {
     const original = {
         document: globalThis.document, window: globalThis.window, signalR: globalThis.signalR,
         fetch: globalThis.fetch, sessionStorage: globalThis.sessionStorage,
@@ -35,6 +35,7 @@ async function runSubmissionScenario(expireDuringSave) {
     let releaseSecondSave;
     let expiryReload;
     const storage = new Map();
+    const liveMessages = new Map();
     const answer = { ...element(), value: "Final answer" };
     const question = {
         ...element(), dataset: { questionId: "question-1", questionNumber: "1" },
@@ -42,7 +43,7 @@ async function runSubmissionScenario(expireDuringSave) {
         querySelector: () => answer,
     };
     const container = {
-        dataset: { attemptId: "1", sessionToken: "test-token", remainingSeconds: "120" },
+        dataset: { attemptId: "1", viewId: "test-view", remainingSeconds: "120" },
         querySelectorAll: selector => selector === ".exam-question" ? [question] : [answer],
     };
     const ids = new Map(["exam-timer", "exam-autosave", "btn-submit-exam", "exam-submit-error", "exam-form"]
@@ -53,9 +54,11 @@ async function runSubmissionScenario(expireDuringSave) {
         globalThis.clearInterval = () => {};
         globalThis.setTimeout = (callback, delay) => {
             if (delay === 20_000) expiryReload = callback;
-            return 1;
+            return callback;
         };
-        globalThis.clearTimeout = () => {};
+        globalThis.clearTimeout = timer => {
+            if (timer === expiryReload) expiryReload = undefined;
+        };
         globalThis.sessionStorage = {
             getItem: key => storage.get(key) ?? null,
             setItem: (key, value) => storage.set(key, value),
@@ -75,9 +78,12 @@ async function runSubmissionScenario(expireDuringSave) {
         globalThis.signalR = { HubConnectionBuilder: class {
             withUrl() { return this; }
             withAutomaticReconnect() { return this; }
-            build() { return { on: () => {}, onreconnected: () => {}, start: async () => {}, invoke: async () => {} }; }
+            build() { return { on: (name, callback) => liveMessages.set(name, callback), onreconnected: () => {}, start: async () => {}, invoke: async () => {} }; }
         } };
-        globalThis.fetch = async path => {
+        globalThis.fetch = async (path, options) => {
+            const payload = JSON.parse(options.body);
+            assert.equal(payload.viewId, "test-view");
+            assert.equal(Object.hasOwn(payload, "sessionToken"), false);
             if (path.includes("SaveAnswer")) {
                 saveAttempts++;
                 if (saveAttempts === 1) throw new Error("Connection lost");
@@ -88,7 +94,7 @@ async function runSubmissionScenario(expireDuringSave) {
             return { ok: true, json: async () => ({ success: true }) };
         };
 
-        await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}#${expireDuringSave}`);
+        await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}#${expireDuringSave}-${addTime}`);
         question.events.get("input")({ target: { type: "text" } });
         await ids.get("btn-submit-exam").events.get("click")();
 
@@ -109,7 +115,14 @@ async function runSubmissionScenario(expireDuringSave) {
             assert.equal(ids.get("exam-timer").textContent, "Time is up");
             assert.equal(ids.get("exam-autosave").textContent, "Time is up");
             assert.equal(typeof expiryReload, "function");
-            expiryReload();
+            assert.equal(storage.has("exam-unsaved-1"), true);
+            if (addTime) {
+                liveMessages.get("TimeExtended")({ newRemainingSeconds: 60 });
+                assert.equal(expiryReload, undefined);
+                assert.equal(storage.has("exam-unsaved-1"), true);
+            } else {
+                expiryReload();
+            }
             assert.equal(reloads, 1);
         }
         releaseSecondSave();
@@ -125,3 +138,4 @@ async function runSubmissionScenario(expireDuringSave) {
 
 test("a failed answer save blocks submission and a retry succeeds", () => runSubmissionScenario(false));
 test("expiry updates the page and reloads while submission waits for a stalled save", () => runSubmissionScenario(true));
+test("extra time after the countdown reloads the exam with its unsaved answer", () => runSubmissionScenario(true, true));

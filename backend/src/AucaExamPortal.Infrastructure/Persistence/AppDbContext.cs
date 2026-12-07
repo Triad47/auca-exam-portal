@@ -39,6 +39,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Accommodation> Accommodations => Set<Accommodation>();
 
     public DbSet<ResultEntry> ResultEntries => Set<ResultEntry>();
+    public DbSet<ResultChainCheckpoint> ResultChainCheckpoints => Set<ResultChainCheckpoint>();
 
     public DbSet<ResultPublication> ResultPublications => Set<ResultPublication>();
 

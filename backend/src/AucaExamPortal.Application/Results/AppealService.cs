@@ -44,8 +44,16 @@ public sealed class AppealService(
     TimeProvider clock)
 {
     public const int MaxAppealsPerExam = 2;
+    private static readonly SemaphoreSlim AppealWrites = new(1, 1);
 
     public async Task<Result> SubmitAsync(int examSessionId, string reason, CancellationToken cancellationToken)
+    {
+        await AppealWrites.WaitAsync(cancellationToken);
+        try { return await SubmitCoreAsync(examSessionId, reason, cancellationToken); }
+        finally { AppealWrites.Release(); }
+    }
+
+    private async Task<Result> SubmitCoreAsync(int examSessionId, string reason, CancellationToken cancellationToken)
     {
         var studentId = currentUser.UserId
             ?? throw new InvalidOperationException("Only a signed in student can appeal.");
@@ -170,6 +178,13 @@ public sealed class AppealService(
 
     public async Task<Result> DecideAsync(DecideAppealRequest request, CancellationToken cancellationToken)
     {
+        await AppealWrites.WaitAsync(cancellationToken);
+        try { return await DecideCoreAsync(request, cancellationToken); }
+        finally { AppealWrites.Release(); }
+    }
+
+    private async Task<Result> DecideCoreAsync(DecideAppealRequest request, CancellationToken cancellationToken)
+    {
         var deciderId = currentUser.UserId
             ?? throw new InvalidOperationException("Only a signed in staff member can decide an appeal.");
 
@@ -189,24 +204,27 @@ public sealed class AppealService(
             return Result.Failure("Enter the corrected score. Upholding an appeal records a new mark.");
         }
 
-        // The corrected mark and the decision are saved together, or not at all.
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (request.Upheld)
         {
-            var recorded = await resultService.RecordAsync(
+            // The result transaction also saves the appeal decision and its notification.
+            return await resultService.RecordAsync(
                 new RecordResultRequest(
                     details.ExamSessionId,
                     details.StudentId,
                     request.NewScore!.Value,
                     details.MaxScore,
                     $"Corrected after appeal #{request.AppealId}"),
+                token => StageDecisionAsync(request, details, deciderId, token),
                 cancellationToken);
-            if (!recorded.Succeeded)
-            {
-                return recorded;
-            }
         }
 
+        await StageDecisionAsync(request, details, deciderId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    private async Task StageDecisionAsync(DecideAppealRequest request, AppealDetailsDto details, string deciderId, CancellationToken cancellationToken)
+    {
         var appeal = await db.Appeals.SingleAsync(a => a.Id == request.AppealId, cancellationToken);
         appeal.Decide(request.Upheld, request.Response, deciderId, clock.GetUtcNow());
         auditLog.Record(request.Upheld ? "AppealUpheld" : "AppealRejected", nameof(Appeal), appeal.Id.ToString(),
@@ -222,9 +240,5 @@ public sealed class AppealService(
                 $"{(request.Upheld ? "upheld and your result corrected" : "reviewed and the original result stands")}.\n\n" +
                 $"Response from the exam office:\n{request.Response.Trim()}\n\nAUCA Exam Office");
         }
-
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return Result.Success();
     }
 }

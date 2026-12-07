@@ -54,10 +54,13 @@ public sealed class TestWorld : IDisposable
         HallA = new Room("Hall A", 100);
         SmallRoom = new Room("Room 12", 1);
         Database.Context.Rooms.AddRange(HallA, SmallRoom);
+        Database.Context.ResultChainCheckpoints.Single().EnableExternalCheckpoint();
         Database.Context.SaveChanges();
     }
 
     public TestDatabase Database { get; } = new();
+
+    public TestCheckpointStore Checkpoints { get; } = new();
 
     public FakeUserDirectory Users { get; }
 
@@ -146,7 +149,7 @@ public sealed class TestWorld : IDisposable
     }
 
     public ResultService Results() =>
-        new(Database.Context, CurrentUser, Users, AuditLog(), new Notifier(Database.Context, Clock), Schedule(), Clock);
+        new(Database.Context, CurrentUser, Users, AuditLog(), new Notifier(Database.Context, Clock), Schedule(), Clock, Checkpoints);
 
     public AppealService Appeals() =>
         new(Database.Context, CurrentUser, Users, Results(), AuditLog(), new Notifier(Database.Context, Clock), Clock);

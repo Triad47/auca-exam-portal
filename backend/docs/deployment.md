@@ -41,6 +41,7 @@ Pass settings as environment variables. A double underscore stands for a section
 | `AllowedHosts` | When the backend is reached directly | Actual portal host names separated by semicolons. Behind the Next.js frontend the backend receives its own internal host name, so keep the wildcard there and list public names in `ReverseProxy__AllowedHosts` instead |
 | `DataProtection__KeysPath` | When moving hosts or running containers | Persistent directory holding the existing protected key ring |
 | `DataProtection__ApplicationName` | When explicitly pinning the discriminator | Match the existing application discriminator to preserve sessions |
+| `Results__CheckpointPath` | When moving hosts or running containers | Path to the result checkpoint file. Use persistent storage outside the web root and separate from SQL Server backups. The local default is `App_Data/results.checkpoint`. |
 
 Mount persistent Data Protection storage before using a container with real students. The Compose file does this with the `dataprotection-keys` volume. Preserve the existing keys and discriminator; starting with an empty key ring signs users out. Restrict access to the runtime account. This Compose sample remains a local demonstration and does not provision a restricted production SQL login.
 
@@ -58,6 +59,8 @@ ALTER ROLE db_owner ADD MEMBER auca_portal; -- the app applies its own migration
 ## What happens on start
 
 Every start applies pending database migrations and adds any missing roles. If no administrator exists and the `Bootstrap` settings are present, it creates one. Nothing else is seeded outside Development, so no demo accounts or demo passwords can reach a real server.
+
+At the first upgrade with external result verification, the portal checks the existing result chain before creating the checkpoint file. After registration, a missing or unreadable file blocks new marks, publication and new transcripts. Keep one checkpoint file per database and run one backend instance.
 
 ## Behind a reverse proxy
 

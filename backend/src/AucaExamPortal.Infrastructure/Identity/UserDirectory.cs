@@ -121,8 +121,8 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
         if (!added.Succeeded) { return Failure(added); }
 
         // The new role applies at the next request instead of whenever the old sign-in cookie expires.
-        await userManager.UpdateSecurityStampAsync(user);
-        return Result.Success();
+        var revoked = await userManager.UpdateSecurityStampAsync(user);
+        return revoked.Succeeded ? Result.Success() : Failure(revoked);
     }
 
     public async Task<Result> SetPasswordAsync(string userId, string password, CancellationToken cancellationToken)
@@ -132,18 +132,32 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
         var token = await userManager.GeneratePasswordResetTokenAsync(user);
         var reset = await userManager.ResetPasswordAsync(user, token, password);
         if (!reset.Succeeded) { return Failure(reset); }
-        await userManager.ResetAccessFailedCountAsync(user);
-        if (user.LockoutEnd is { } end && end < DeactivatedFrom) { await userManager.SetLockoutEndDateAsync(user, null); }
+        var clearedFailures = await userManager.ResetAccessFailedCountAsync(user);
+        if (!clearedFailures.Succeeded) { return Failure(clearedFailures); }
+        if (user.LockoutEnd is { } end && end < DeactivatedFrom)
+        {
+            var unlocked = await userManager.SetLockoutEndDateAsync(user, null);
+            if (!unlocked.Succeeded) { return Failure(unlocked); }
+        }
+
         // A reset replaces every credential, so someone who lost their phone can set two step sign in up again.
         if (user.TwoFactorEnabled)
         {
-            await userManager.SetTwoFactorEnabledAsync(user, false);
-            await userManager.ResetAuthenticatorKeyAsync(user);
+            var disabled = await userManager.SetTwoFactorEnabledAsync(user, false);
+            if (!disabled.Succeeded) { return Failure(disabled); }
+            var replacedKey = await userManager.ResetAuthenticatorKeyAsync(user);
+            if (!replacedKey.Succeeded) { return Failure(replacedKey); }
+        }
+
+        if (await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 0) is null)
+        {
+            return Result.Failure("Recovery codes could not be cleared. Try resetting the password again.");
         }
 
         if (!(await userManager.GetClaimsAsync(user)).Any(c => c.Type == AccountClaims.MustChangePassword))
         {
-            await userManager.AddClaimAsync(user, new Claim(AccountClaims.MustChangePassword, "true"));
+            var marked = await userManager.AddClaimAsync(user, new Claim(AccountClaims.MustChangePassword, "true"));
+            if (!marked.Succeeded) { return Failure(marked); }
         }
         return Result.Success();
     }
@@ -152,12 +166,14 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Ap
     {
         var user = await userManager.FindByIdAsync(userId);
         if (user is null) { return Result.Failure("This account no longer exists."); }
-        await userManager.SetLockoutEnabledAsync(user, true);
+        var enabled = await userManager.SetLockoutEnabledAsync(user, true);
+        if (!enabled.Succeeded) { return Failure(enabled); }
         var changed = await userManager.SetLockoutEndDateAsync(user, active ? null : DateTimeOffset.MaxValue);
         if (!changed.Succeeded) { return Failure(changed); }
-        if (active) { await userManager.ResetAccessFailedCountAsync(user); }
-        else { await userManager.UpdateSecurityStampAsync(user); }
-        return Result.Success();
+        var updated = active
+            ? await userManager.ResetAccessFailedCountAsync(user)
+            : await userManager.UpdateSecurityStampAsync(user);
+        return updated.Succeeded ? Result.Success() : Failure(updated);
     }
 
     private static Result Failure(IdentityResult result) => Result.Failure(string.Join(" ", result.Errors.Select(e => e.Description)));

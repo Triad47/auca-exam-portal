@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using AucaExamPortal.Application.Results;
 using AucaExamPortal.Domain.Results;
 using AucaExamPortal.Domain.Scheduling;
 using AucaExamPortal.Infrastructure.Identity;
@@ -38,6 +39,7 @@ public sealed class TranscriptTests : IAsyncLifetime
         await db.SaveChangesAsync();
         _sessionId = session.Id;
         var entry = new ResultEntry(ResultChain.GenesisHash, session.Id, _studentId, 76, 100, when, _adminId, "Graded");
+        await AppendCheckpointAsync(scope.ServiceProvider, db, entry);
         db.ResultEntries.Add(entry);
         db.ResultPublications.Add(new ResultPublication(session.Id, _adminId, when));
         await db.SaveChangesAsync();
@@ -130,17 +132,24 @@ public sealed class TranscriptTests : IAsyncLifetime
     [InlineData("genuine", "Genuine. This transcript matches")]
     [InlineData("corrected", "out of date")]
     [InlineData("tampered", "Do not rely on this transcript")]
+    [InlineData("correction removed", "Do not rely on this transcript")]
     [InlineData("unknown", "No transcript has this code")]
     public async Task Verify_AnonymousScannedCode_ShowsAuthoritativeVerdict(string scenario, string expected)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (scenario == "corrected")
+        if (scenario is "corrected" or "correction removed")
         {
             var prior = await db.ResultEntries.SingleAsync();
-            db.ResultEntries.Add(new ResultEntry(prior.Hash, _sessionId, _studentId, 90, 100,
-                prior.RecordedAt.AddDays(1), _adminId, "Corrected after appeal"));
+            var correction = new ResultEntry(prior.Hash, _sessionId, _studentId, 90, 100,
+                prior.RecordedAt.AddDays(1), _adminId, "Corrected after appeal");
+            await AppendCheckpointAsync(scope.ServiceProvider, db, correction);
+            db.ResultEntries.Add(correction);
             await db.SaveChangesAsync();
+            if (scenario == "correction removed")
+            {
+                await db.ResultEntries.Where(entry => entry.Id == correction.Id).ExecuteDeleteAsync();
+            }
         }
         if (scenario == "tampered")
         {
@@ -150,6 +159,30 @@ public sealed class TranscriptTests : IAsyncLifetime
         var response = await client.GetAsync("/Verify?code=" + (scenario == "unknown" ? "ZZZZZZZZZZZZ" : Code));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains(expected, await response.Content.ReadAsStringAsync());
+        if (scenario == "correction removed")
+        {
+            await LoginAsync(client, "admin@tests.auca.local");
+            var integrity = await client.GetStringAsync("/ExamOfficer/Integrity");
+            Assert.Contains("Recent marks may be missing.", integrity);
+
+            using var student = Client();
+            await LoginAsync(student);
+            var tokens = await student.GetFromJsonAsync<JsonElement>("/api/v1/auth/csrf");
+            using var issue = new HttpRequestMessage(HttpMethod.Post, "/Student/Transcripts?handler=Issue");
+            issue.Headers.Add("RequestVerificationToken", tokens.GetProperty("token").GetString());
+            using var blocked = await student.SendAsync(issue);
+            Assert.Equal(HttpStatusCode.OK, blocked.StatusCode);
+            Assert.Contains("Transcripts are unavailable while the results record is being checked.", await blocked.Content.ReadAsStringAsync());
+            Assert.Equal(1, await db.Transcripts.CountAsync());
+        }
+    }
+
+    private static async Task AppendCheckpointAsync(IServiceProvider services, AppDbContext db, ResultEntry entry)
+    {
+        var checkpoint = await db.ResultChainCheckpoints.SingleAsync();
+        var previous = new ResultCheckpoint(checkpoint.EntryCount, checkpoint.LastHash);
+        checkpoint.Append(entry);
+        services.GetRequiredService<IResultCheckpointStore>().Append(previous, new ResultCheckpoint(checkpoint.EntryCount, checkpoint.LastHash));
     }
 
     [Fact]

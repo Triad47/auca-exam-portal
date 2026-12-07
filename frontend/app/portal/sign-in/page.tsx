@@ -10,7 +10,7 @@ function returnPath(): string {
   if (!value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u001f]/.test(value)) return "/";
   const target = new URL(value, window.location.origin);
   return target.origin === window.location.origin && target.pathname !== "/portal/sign-in"
-    ? `${target.pathname}${target.search}${target.hash}` : "/";
+    ? target.href : "/";
 }
 
 export default function SignInPage() {
@@ -67,7 +67,7 @@ export default function SignInPage() {
       <form onSubmit={signIn} noValidate aria-busy={busy}>
         <div ref={summary} tabIndex={-1} className="form-error" role="alert">{message}</div>
         {needsCode ? <div className="field"><label htmlFor="code">Code from your authenticator app</label>
-          <input ref={codeInput} id="code" name="code" className="form-control field--short" autoComplete="one-time-code" inputMode="numeric" aria-describedby="code-hint code-error" />
+          <input ref={codeInput} id="code" name="code" className="form-control field--short" autoComplete="one-time-code" aria-describedby="code-hint code-error" />
           <p id="code-hint" className="hint">No phone with you? Type one of your recovery codes. Each works once.</p>
           <FieldError errors={errors} field="code" /></div> : <>
         <div className="field"><label htmlFor="email">Email address</label>

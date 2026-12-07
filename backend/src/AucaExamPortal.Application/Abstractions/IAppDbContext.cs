@@ -34,6 +34,7 @@ public interface IAppDbContext
     DbSet<Accommodation> Accommodations { get; }
 
     DbSet<ResultEntry> ResultEntries { get; }
+    DbSet<ResultChainCheckpoint> ResultChainCheckpoints { get; }
 
     DbSet<ResultPublication> ResultPublications { get; }
 

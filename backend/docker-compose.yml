@@ -30,11 +30,14 @@ services:
       Bootstrap__AdminPassword: "${AUCA_BOOTSTRAP_PASSWORD:-}"
       # Keeps sign ins and open exam forms valid when the container is rebuilt.
       DataProtection__KeysPath: "/keys"
+      Results__CheckpointPath: "/result-checkpoints/results.checkpoint"
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - dataprotection-keys:/keys
+      - result-checkpoints:/result-checkpoints
 
 volumes:
   sqlserver-data:
   dataprotection-keys:
+  result-checkpoints:

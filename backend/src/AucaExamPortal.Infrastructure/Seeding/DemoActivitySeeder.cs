@@ -364,9 +364,10 @@ public sealed class DemoActivitySeeder(
     private async Task AppendResultAsync(
         int sessionId, string studentId, decimal score, decimal maxScore, DateTimeOffset recordedAt, string recordedById, CancellationToken cancellationToken)
     {
-        var previousHash = await db.ResultEntries.OrderByDescending(r => r.Id).Select(r => r.Hash).FirstOrDefaultAsync(cancellationToken)
-            ?? ResultChain.GenesisHash;
-        db.ResultEntries.Add(new ResultEntry(previousHash, sessionId, studentId, score, maxScore, recordedAt, recordedById, "Graded"));
+        var checkpoint = await db.ResultChainCheckpoints.SingleAsync(cancellationToken);
+        var entry = new ResultEntry(checkpoint.LastHash, sessionId, studentId, score, maxScore, recordedAt, recordedById, "Graded");
+        checkpoint.Append(entry);
+        db.ResultEntries.Add(entry);
         await db.SaveChangesAsync(cancellationToken);
     }
 

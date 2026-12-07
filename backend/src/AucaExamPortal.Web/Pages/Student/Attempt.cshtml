@@ -24,7 +24,7 @@
 }
 else if (Model.Attempt?.Status == AttemptStatus.Submitted)
 {
-    <div class="exam-receipt">
+    <div class="exam-receipt" data-attempt-id="@Model.Attempt.AttemptId">
         <h1>Exam submission receipt</h1>
         <p>Your exam has been submitted successfully.</p>
 
@@ -47,6 +47,7 @@ else if (Model.Attempt?.Status == AttemptStatus.Submitted)
             <a asp-page="/Student/Index" class="btn btn-outline-primary">Back to my exams</a>
         </div>
     </div>
+    <script type="module" src="~/js/exam/exam-room.js" asp-append-version="true"></script>
 }
 else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not null)
 {
@@ -57,7 +58,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
     <div class="exam-room"
          data-attempt-id="@Model.Attempt.AttemptId"
          data-exam-session-id="@Model.Attempt.ExamSessionId"
-         data-session-token="@Model.SessionToken"
+         data-view-id="@Model.ViewId"
          data-remaining-seconds="@Model.RemainingSeconds"
          data-block-copy-paste="@(Model.Policy?.BlockCopyPaste == true ? "True" : "False")"
          data-track-tab-switches="@(Model.Policy?.TrackTabSwitches == true ? "True" : "False")"
@@ -126,6 +127,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                     var saved = Model.SavedAnswers.GetValueOrDefault(question.Id);
                     var savedText = saved?.AnswerText;
                     var fieldId = $"answer_{question.Id:N}";
+                    var promptId = $"prompt_{question.Id:N}";
                     <article class="exam-question" id="question-@questionNumber" tabindex="-1" aria-labelledby="q-heading-@question.Id.ToString("N")" data-question-id="@question.Id" data-question-number="@questionNumber" data-question-type="@question.Type">
                         <div class="exam-question__header">
                             <h3 id="q-heading-@question.Id.ToString("N")" class="exam-question__number">
@@ -134,7 +136,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                             <span class="exam-question__marks">@MarksText(question.Marks)</span>
                         </div>
 
-                        <div class="exam-question__prompt">@question.Text</div>
+                        <div class="exam-question__prompt" id="@promptId">@question.Text</div>
 
                         <div class="exam-question__answer">
                             @switch (question.Type)
@@ -142,7 +144,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                                 case QuestionType.MultipleChoice:
                                 case QuestionType.MultipleResponse:
                                     var inputType = question.Type == QuestionType.MultipleChoice ? "radio" : "checkbox";
-                                    <fieldset>
+                                    <fieldset aria-describedby="@promptId">
                                         <legend class="hint">@(question.Type == QuestionType.MultipleChoice ? "Choose one answer." : "Choose every correct answer.")</legend>
                                         <div class="exam-options">
                                             @foreach (var option in question.Options)
@@ -158,7 +160,7 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                                     </fieldset>
                                     break;
                                 case QuestionType.TrueFalse:
-                                    <fieldset>
+                                    <fieldset aria-describedby="@promptId">
                                         <legend class="hint">Choose true or false.</legend>
                                         <div class="exam-options">
                                             @foreach (var (value, label) in new[] { ("true", "True"), ("false", "False") })
@@ -175,19 +177,21 @@ else if (Model.Attempt?.Status == AttemptStatus.InProgress && Model.Paper is not
                                 case QuestionType.Numeric:
                                     <div class="field">
                                         <label for="@fieldId">Your answer (a number)</label>
-                                        <input type="text" inputmode="decimal" id="@fieldId" class="form-control field--short exam-answer-text" value="@savedText" autocomplete="off" />
+                                        <input type="text" inputmode="decimal" id="@fieldId" class="form-control field--short exam-answer-text" value="@savedText" autocomplete="off"
+                                               maxlength="@Question.MaxTextLength" aria-describedby="@promptId" />
                                     </div>
                                     break;
                                 case QuestionType.Essay:
                                     <div class="field">
                                         <label for="@fieldId">Your answer</label>
-                                        <textarea id="@fieldId" class="form-control exam-answer-text" rows="10">@savedText</textarea>
+                                        <textarea id="@fieldId" class="form-control exam-answer-text" rows="10" maxlength="@Question.MaxTextLength" aria-describedby="@promptId">@savedText</textarea>
                                     </div>
                                     break;
                                 default:
                                     <div class="field">
                                         <label for="@fieldId">Your answer</label>
-                                        <input type="text" id="@fieldId" class="form-control exam-answer-text" value="@savedText" autocomplete="off" />
+                                        <input type="text" id="@fieldId" class="form-control exam-answer-text" value="@savedText" autocomplete="off"
+                                               maxlength="@Question.MaxTextLength" aria-describedby="@promptId" />
                                     </div>
                                     break;
                             }

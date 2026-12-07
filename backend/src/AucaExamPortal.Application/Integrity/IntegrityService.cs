@@ -70,7 +70,7 @@ public sealed class IntegrityService(
     // The browser may only report what it can see. Network mismatches are detected by the server and warnings
     // come from invigilators, so a student cannot forge either kind.
     private static readonly IntegrityEventType[] BrowserEventTypes =
-        [IntegrityEventType.TabSwitched, IntegrityEventType.FullscreenExited, IntegrityEventType.CopyPasteAttempted, IntegrityEventType.DeveloperToolsOpened];
+        [IntegrityEventType.TabSwitched, IntegrityEventType.FullscreenExited, IntegrityEventType.CopyPasteAttempted];
 
     public async Task<IntegrityPolicyDto?> GetPolicyForSessionAsync(
         int examSessionId, CancellationToken cancellationToken)

@@ -9,6 +9,7 @@ This Compose stack runs the HTTPS edge, Next.js and ASP.NET Core on one Linux ho
 3. Copy `.env.example` to `.env`, replace every example value, and restrict the file to the deployment account (`chmod 600 .env`). Do not commit it. Set a unique bootstrap password for first start; remove that value after the first administrator has changed the password.
 4. Choose a stable `AUCA_DATA_PROTECTION_APPLICATION_NAME`. Preserve the existing value and the `dataprotection-keys` volume on upgrades. Migrating an existing installation may require its original key ring and discriminator.
 5. Check that `172.30.51.0/24` does not overlap any network on the host. The Caddy container uses `172.30.51.2`, which is the only trusted proxy in the backend settings.
+6. Preserve the `result-checkpoints` volume across deployments. It holds an independent record of the latest mark and must be kept separate from SQL Server backups. Restrict access to the portal account and authorized recovery operators.
 
 Run from this directory:
 
@@ -34,3 +35,5 @@ The frontend image embeds `http://web:8080` as its internal rewrite origin at bu
 ## Upgrade and rollback
 
 Avoid deployments during an exam window. Back up the external database and key volume, record the image versions, then deploy. The backend applies migrations on startup. Test the previous application image against a restored copy of the database before relying on rollback: a database migration may prevent an older image from running. If a release fails, keep the production database intact, restore the tested application/database pair according to the recovery plan, and verify sign in and result integrity.
+
+Keep the newest checkpoint file when restoring SQL Server. Compare the restored database with that file in the exam office results record check. Any mismatch requires investigation before results can change or verify. An interrupted SQL commit can also leave the external checkpoint ahead. Preserve the file, the database, and the SQL transaction logs while investigating. Restore tests on isolated hosts should use a copy of the checkpoint file so the production volume stays available to the live portal.

@@ -22,7 +22,6 @@ public sealed record IntegrityLevelChoice(string InputName, IntegrityPresetLevel
             ("Questions and options in a different order for each student", plain.RandomizeQuestions),
             ("Student number shown faintly behind the questions", plain.ShowWatermark),
             ("Copy, paste and right click blocked and recorded", plain.BlockCopyPaste),
-            ("Opening developer tools (Inspect element) blocked and recorded", plain.BlockCopyPaste),
             (plain.TrackTabSwitches ? $"Leaving the exam page recorded, flagged after {plain.MaxTabSwitchesAllowed} times" : "Leaving the exam page recorded", plain.TrackTabSwitches),
             ("Full screen required, leaving it recorded", plain.EnforceFullscreen),
             ("Connections from outside the campus network recorded", withNetwork.RequireIpMatch),

@@ -1,3 +1,4 @@
+using AucaExamPortal.Application.Results;
 using AucaExamPortal.Domain.Academic;
 using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Infrastructure.Identity;
@@ -18,11 +19,13 @@ public sealed class PortalFactory : WebApplicationFactory<Program>, IAsyncLifeti
 {
     public const string TestPassword = "PortalTest@123";
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly string _storage = Path.Combine(Path.GetTempPath(), "auca-api-tests", Guid.NewGuid().ToString());
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("DataProtection:KeysPath", Path.Combine(Path.GetTempPath(), "auca-api-tests", Guid.NewGuid().ToString()));
+        builder.UseSetting("DataProtection:KeysPath", _storage);
+        builder.UseSetting("Results:CheckpointPath", Path.Combine(_storage, "results.checkpoint"));
         // Most tests sign in as an administrator with a password only; TwoFactorTests turns this back on.
         builder.UseSetting("SignIn:RequireTwoFactorForStaff", "false");
         builder.ConfigureServices(services =>
@@ -40,6 +43,7 @@ public sealed class PortalFactory : WebApplicationFactory<Program>, IAsyncLifeti
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.EnsureCreatedAsync();
+        Assert.True(await scope.ServiceProvider.GetRequiredService<ResultService>().InitializeCheckpointAsync(CancellationToken.None));
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         foreach (var role in Roles.All)
         {

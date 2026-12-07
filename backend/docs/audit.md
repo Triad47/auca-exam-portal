@@ -252,3 +252,60 @@ Radio and checkbox size on phones (18 px) was not rechecked this time.
 * **OWASP ZAP through the frontend:** redirects to another host (H2) and missing `X-Content-Type-Options` on `/_next` files (L5).
 * **Code scanners such as CodeQL:** client addresses taken from a forwarded header (H1).
 * **A manual tester:** H1 and H2 within minutes, by sending `X-Forwarded-For` and by opening any old page while signed out.
+
+## Source review and regression checks, 7 December 2026
+
+Reviewed exam attempts, grading, results, appeals, Identity, SignalR, Razor Pages, the Next.js sign in flow and the deployment settings. The changes below follow the portal's single server deployment model.
+
+| Area | Finding | Change |
+| --- | --- | --- |
+| Exam attempts | A save and a submission could race, leaving a saved answer out of the grading snapshot. Starting another exam could also leave unrelated changes pending in the database context when the new paper was unavailable. | Serialize writes for each student and load answers for expiry only after taking the lock. Save the submission, grading snapshot and audit entry together. End another attempt only when the new one can open. |
+| Results and appeals | Duplicate requests could race to publish results or act on the same appeal. An attempt interrupted by opening another exam could still be resumable when results were published. | Serialize publication and appeal writes. Wait for outstanding attempts to reach submission before treating the exam as over. |
+| Sign in | The return URL lost its origin during normalization. Recovery codes were modified before validation, and password resets kept the old recovery codes. | Keep the validated origin in the redirect. Pass recovery codes to Identity with their original format, clear them on a password reset and require a verified second step to replace them. |
+| Live monitoring | The origin check skipped the URL scheme, and passive connections could stay open after account revocation. | Match the full origin. Close connections on authentication expiry and check the security stamp every 30 seconds, including when the client sends no messages. |
+| Private responses | Authenticated pages without a form could be cached. Invalid exam request bodies could reach application logic. | Send private responses and transcript verification responses with no store. Reject invalid exam request bodies at the page boundary. Apply HSTS after trusted proxy headers are read. |
+| Exam room | The countdown discarded unsaved work before the server issued a receipt, even if an invigilator added time. | Keep the draft until submission is confirmed and reopen the room if extra time arrives after the countdown. |
+
+The Release build passed with zero warnings. All 296 unit tests, 70 API tests and 3 exam room tests passed. The frontend type check and production build passed. NuGet and npm scans reported no known vulnerabilities. A fresh SQL Server LocalDB instance applied the migrations and served branding, sign in and transcript verification over local HTTPS. The protected courses endpoint refused an anonymous request.
+
+Production HTTPS routing, email delivery, recovery procedures and full exam capacity still need staging evidence. The checks below extend this review.
+
+## Result checkpoint and full exam load, 7 December 2026
+
+Each new mark updates a separate checkpoint row with the expected count and last hash. The checkpoint and mark commit together. Verification checks the links between marks and compares the surviving records to the checkpoint. If the last mark disappears, the exam office sees a checkpoint error and published transcripts can no longer verify as genuine. Publication and issuance of new transcripts stop until the records are checked. A missing last mark also prevents new marks from being appended to the shortened chain.
+
+The migration uses the existing chain as its starting point. It cannot find a deletion that happened before the migration. Because the checkpoint lives in the same database, a coordinated alteration of the records and checkpoint, or a rollback of the whole database, still requires independently retained evidence.
+
+The full exam run used real HTTPS requests and SignalR connections over loopback, a disposable SQL Server LocalDB instance, and 50 synthetic students. It included 20 questions per student, 50 simultaneous connections, 20 rounds of concurrent saves, five reloads, 45 manual submissions and five submissions by the expiry worker. The clock was advanced after the manual submissions to exercise the worker without waiting out the scheduled hour. Staff then marked 50 essays, recorded 50 totals and published them. Every student could see their mark and one issued transcript verified publicly.
+
+| Check | Observed result |
+| --- | --- |
+| Answers and receipts | 1,000 saved answers, 50 matching receipts and 50 correct totals |
+| Live monitor | 50 join events and 50 submission events |
+| Local HTTP run | 1,513 requests, zero unexpected responses |
+| 95th percentile in the final run | Open attempt 546 ms, save answer 101 ms, submit 400 ms |
+| Result migration | Backfilled a preexisting mark, then matched all 51 marks after the exam |
+| SQL demo import | Checkpoint matched all 28 demo marks and a second import preserved the count |
+| Backup and restore | SQL Server verified the backup checksum and checked the restored database. The checkpoint, 51 result rows and 1,000 answers matched after restore. |
+
+These timings measure one local server with a small database and a compressed exam sitting. They do not establish production capacity, browser accessibility, external email delivery or behaviour behind the production proxy.
+
+## External checkpoint and restore test, 7 December 2026
+
+The portal now appends each checkpoint to a persistent file outside SQL Server and flushes it to disk before committing the corresponding mark. The database keeps a mirror for its own consistency check. Verification compares both checkpoints with the result chain. A mismatch blocks new marks, publication and new transcripts. An interrupted commit may leave the file ahead of the database and also requires investigation.
+
+In the restore test, a SQL backup with one mark was restored after the portal recorded a second mark. The restored chain and its database checkpoint agreed. The external file still showed two marks, so the exam office page displayed the warning. A production mode restart against the restored database logged the mismatch and preserved the newer file. The result tests also cover a missing file, an incomplete file record and a failed file write.
+
+After the restore test, the full local HTTPS workload passed again on the current database. It exercised 50 concurrent students over 20 questions, with 1,000 saved answers, 45 manual submissions, five automatic submissions, 50 correct published totals and successful transcript verification. All 1,513 HTTP requests returned the expected responses. The 95th percentile was 76 ms for answer saves and 384 ms for manual submissions. The exam clock was advanced to reach the deadline during the run.
+
+Detection relies on preserving the latest external file. Restoring both the database and the checkpoint to an older version would remove the evidence of a rollback.
+
+## Browser inspection, 7 December 2026
+
+Inspected the Next.js sign in and course pages, the retained navigation, and a practice exam in Edge using an isolated LocalDB database. The 360 pixel viewport exposed a false integrity warning caused by the window size check. Removed the shortcut and window size checks and relabeled historical events as unverified. New flags for that signal are refused.
+
+The exam credential was present in the rendered HTML. It now stays in an HttpOnly cookie. The page sends an identifier tied to the session that rendered it, so a tab left open before a resume cannot use the new cookie. Verified this with two tabs, then saved and submitted from the current tab and received a receipt.
+
+The mobile menus in both interfaces allowed keyboard users to reach controls behind the overlay. Verified that focus now stays in the open menu and returns to its button on Escape. Exam controls now identify their question prompt and display the same answer length limit enforced by the server. The course form exposes its required fields before submission.
+
+The browser also requested the conventional favicon URL, which returned 404. That URL now leads to the portal icon. The 50 student local HTTPS workload passed after the credential change. All 1,000 answers, 50 receipts, 50 marks and 50 live join events were verified. All 1,513 HTTP requests returned their expected responses.

@@ -18,6 +18,7 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
+  const wasOpen = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
@@ -41,17 +42,29 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.body.classList.toggle("sidebar-collapsible", narrow);
     document.body.classList.toggle("sidebar-open", open);
-    if (open) sidebar.current?.querySelector<HTMLAnchorElement>("a")?.focus();
+    if (open) sidebar.current?.querySelector<HTMLButtonElement>(".sidebar__close")?.focus();
+    else if (wasOpen.current && narrow) toggle.current?.focus();
+    wasOpen.current = open;
     return () => { document.body.classList.remove("sidebar-collapsible", "sidebar-open"); };
   }, [narrow, open]);
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") {
-      if (menu.current?.open) { menu.current.open = false; menu.current.querySelector("summary")?.focus(); }
-      else if (open) { setOpen(false); toggle.current?.focus(); }
-    } };
+    const handleKey = (event: KeyboardEvent) => {
+      if (open && event.key === "Tab") {
+        const controls = sidebar.current?.querySelectorAll<HTMLElement>("a[href], button:not([hidden]):not([disabled])");
+        const first = controls?.[0];
+        const last = controls?.[controls.length - 1];
+        if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      } else if (event.key === "Escape") {
+        if (open) setOpen(false);
+        else if (menu.current?.open) { menu.current.open = false; menu.current.querySelector("summary")?.focus(); }
+      }
+    };
     const dismiss = (event: MouseEvent) => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; };
-    document.addEventListener("keydown", escape); document.addEventListener("click", dismiss);
-    return () => { document.removeEventListener("keydown", escape); document.removeEventListener("click", dismiss); };
+    document.addEventListener("keydown", handleKey); document.addEventListener("click", dismiss);
+    return () => { document.removeEventListener("keydown", handleKey); document.removeEventListener("click", dismiss); };
   }, [open]);
   async function signOut() {
     if (signingOut) return;
@@ -63,14 +76,15 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
   if (!session.roles.includes("Administrator")) return <main id="main" className="page"><h1>Access denied</h1>
     <p>This page is for administrators. Open your home page to continue.</p><a href="/" className="btn btn-primary">Open home page</a></main>;
   const initials = session.fullName.split(" ").slice(0, 2).map(part => part[0]).join("").toUpperCase();
-  return <><a className="skip-link" href="#main">Skip to main content</a><div className="app">
-    <aside ref={sidebar} className="sidebar" id="sidebar" aria-label="Main menu" inert={narrow && !open}><div className="sidebar__brand">
+  return <><a className="skip-link" href="#main" inert={open}>Skip to main content</a><div className="app">
+    <aside ref={sidebar} className="sidebar" id="sidebar" aria-label="Main menu" role={open ? "dialog" : undefined}
+      aria-modal={open || undefined} inert={narrow && !open}><div className="sidebar__brand">
       <a className="brand" href="/"><img className="brand__logo" src={portal.logoUrl} alt="" width="40" height="40" />
         <span className="brand__text"><b>{portal.shortName}</b><span>Exam Portal</span></span></a>
-      <button type="button" className="sidebar__close" aria-label="Close menu" hidden={!narrow} onClick={() => { setOpen(false); toggle.current?.focus(); }}><Icon name="close" /></button>
+      <button type="button" className="sidebar__close" aria-label="Close menu" hidden={!narrow} onClick={() => setOpen(false)}><Icon name="close" /></button>
     </div><nav className="sidebar__nav" aria-label="Main"><Navigation session={session} /></nav><p className="sidebar__foot">{portal.institutionName}</p></aside>
-    <div className="sidebar-backdrop" hidden={!open} onClick={() => { setOpen(false); toggle.current?.focus(); }} />
-    <div className="app__main"><header className="topbar">
+    <div className="sidebar-backdrop" hidden={!open} onClick={() => setOpen(false)} />
+    <div className="app__main" inert={open}><header className="topbar">
       <button ref={toggle} type="button" className="topbar__menu" aria-controls="sidebar" aria-expanded={open} aria-label="Open menu" hidden={!narrow} onClick={() => setOpen(true)}><Icon name="menu" /><span>Menu</span></button>
       <a className="brand topbar__brand" href="/" aria-label={`${portal.shortName} Exam Portal home`}><img className="brand__logo" src={portal.logoUrl} alt="" width="32" height="32" /></a>
       <p className="topbar__area">Administration</p><p className="topbar__term">{presentation?.academicYear}, semester {presentation?.semester}</p>
@@ -81,6 +95,6 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
         <div className="usermenu__panel"><p className="usermenu__email">{session.email}</p><a className="usermenu__item" href="/Account/ChangePassword"><Icon name="user" />Account settings</a>
           <button className="usermenu__item" onClick={signOut} disabled={signingOut}><Icon name="logout" />Sign out</button></div></details>
     </header>{presentation?.announcementEnabled && presentation.announcement && <div className="announcement" role="status"><Icon name="message" /><p>{presentation.announcement}</p></div>}
-    <main id="main" className="page">{message && <p className="form-error" role="alert">{message}</p>}{children}</main></div>
+    <main id="main" className="page" tabIndex={-1}>{message && <p className="form-error" role="alert">{message}</p>}{children}</main></div>
   </div></>;
 }

@@ -43,9 +43,9 @@ public sealed record LecturerResultSummaryDto(
     int SessionId, string CourseCode, string SessionTitle, DateTimeOffset StartsAt, int Students, int MarksIn, decimal? AveragePercentage,
     DateTimeOffset? PublishedAt, IReadOnlyList<(string Grade, int Count)> Grades);
 
-public sealed record ChainStatusDto(int EntryCount, long? FirstBrokenEntryId, DateTimeOffset CheckedAt)
+public sealed record ChainStatusDto(int EntryCount, long? FirstBrokenEntryId, bool CheckpointMatches, bool ExternalCheckpointMatches, DateTimeOffset CheckedAt)
 {
-    public bool IsIntact => FirstBrokenEntryId is null;
+    public bool IsIntact => FirstBrokenEntryId is null && CheckpointMatches && ExternalCheckpointMatches;
 }
 
 // The public entry point for marks. Grading calls RecordAsync; nothing else writes result entries.
@@ -56,13 +56,20 @@ public sealed class ResultService(
     AuditLog auditLog,
     Notifier notifier,
     Scheduling.ScheduleService scheduling,
-    TimeProvider clock)
+    TimeProvider clock,
+    IResultCheckpointStore checkpointStore)
 {
     // The chain needs entries appended one at a time. The app runs as a single server (see docs/decisions),
     // so an in process lock is enough. The unique index on PreviousHash still stops a fork if that ever changes.
     private static readonly SemaphoreSlim AppendLock = new(1, 1);
+    private static readonly SemaphoreSlim PublicationLock = new(1, 1);
+    private const string CheckpointError = "The results record does not match its saved checkpoint. Ask the system administrator to check the results record.";
 
-    public async Task<Result<long>> RecordAsync(RecordResultRequest request, CancellationToken cancellationToken)
+    public Task<Result<long>> RecordAsync(RecordResultRequest request, CancellationToken cancellationToken) =>
+        RecordAsync(request, null, cancellationToken);
+
+    internal async Task<Result<long>> RecordAsync(
+        RecordResultRequest request, Func<CancellationToken, Task>? stageChanges, CancellationToken cancellationToken)
     {
         var recordedById = currentUser.UserId
             ?? throw new InvalidOperationException("Results can only be recorded by a signed in user.");
@@ -82,21 +89,82 @@ public sealed class ResultService(
         await AppendLock.WaitAsync(cancellationToken);
         try
         {
+            var checkpoint = await LoadCheckpointAsync(cancellationToken);
             var previousHash = await db.ResultEntries
                 .OrderByDescending(r => r.Id)
                 .Select(r => r.Hash)
                 .FirstOrDefaultAsync(cancellationToken) ?? ResultChain.GenesisHash;
+            if (checkpoint is null || !checkpoint.ExternalCheckpointEnabled ||
+                checkpoint.LastHash != previousHash || ReadExternalCheckpoint() != Capture(checkpoint))
+            {
+                return Result<long>.Failure(CheckpointError);
+            }
 
+            var expected = Capture(checkpoint);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            if (stageChanges is not null) { await stageChanges(cancellationToken); }
             var entry = new ResultEntry(
                 previousHash, request.ExamSessionId, request.StudentId, request.Score, request.MaxScore, clock.GetUtcNow(), recordedById, request.Reason);
+            checkpoint.Append(entry);
             db.ResultEntries.Add(entry);
             await db.SaveChangesAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // An interrupted commit must leave a mismatch instead of accepting a restored or incomplete database.
+            checkpointStore.Append(expected, Capture(checkpoint));
+            await transaction.CommitAsync(CancellationToken.None);
             return Result<long>.Success(entry.Id);
         }
         finally
         {
             AppendLock.Release();
         }
+    }
+
+    public async Task<bool> InitializeCheckpointAsync(CancellationToken cancellationToken)
+    {
+        await AppendLock.WaitAsync(cancellationToken);
+        try
+        {
+            var checkpoint = await LoadCheckpointAsync(cancellationToken);
+            if (checkpoint is null) { return false; }
+
+            var expected = Capture(checkpoint);
+            var external = ReadExternalCheckpoint();
+            if (checkpoint.ExternalCheckpointEnabled) { return external == expected; }
+            if (external is not null && external != expected) { return false; }
+
+            var chain = await VerifyCoreAsync(cancellationToken);
+            if (!chain.CheckpointMatches || chain.FirstBrokenEntryId is not null) { return false; }
+
+            if (external is null) { checkpointStore.Initialize(expected); }
+            checkpoint.EnableExternalCheckpoint();
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        finally { AppendLock.Release(); }
+    }
+
+    private static ResultCheckpoint Capture(ResultChainCheckpoint checkpoint) => new(checkpoint.EntryCount, checkpoint.LastHash);
+
+    private ResultCheckpoint? ReadExternalCheckpoint()
+    {
+        try { return checkpointStore.Read(); }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private async Task<ResultChainCheckpoint?> LoadCheckpointAsync(CancellationToken cancellationToken)
+    {
+        var checkpoint = db.ResultChainCheckpoints.Local.SingleOrDefault();
+        if (checkpoint is null)
+        {
+            return await db.ResultChainCheckpoints.SingleOrDefaultAsync(c => c.Id == ResultChainCheckpoint.SingletonId, cancellationToken);
+        }
+
+        var tracked = db.ResultChainCheckpoints.Entry(checkpoint);
+        await tracked.ReloadAsync(cancellationToken);
+        return tracked.State == EntityState.Detached ? null : checkpoint;
     }
 
     public async Task<SessionResultsDto?> GetSessionResultsAsync(int sessionId, CancellationToken cancellationToken)
@@ -205,6 +273,13 @@ public sealed class ResultService(
 
     public async Task<Result> PublishAsync(int sessionId, CancellationToken cancellationToken)
     {
+        await PublicationLock.WaitAsync(cancellationToken);
+        try { return await PublishCoreAsync(sessionId, cancellationToken); }
+        finally { PublicationLock.Release(); }
+    }
+
+    private async Task<Result> PublishCoreAsync(int sessionId, CancellationToken cancellationToken)
+    {
         var publisherId = currentUser.UserId
             ?? throw new InvalidOperationException("Results can only be published by a signed in user.");
 
@@ -230,6 +305,11 @@ public sealed class ResultService(
         if (results.MarkedCount == 0)
         {
             return Result.Failure("No student has a mark for this exam yet. Publish once the lecturer has recorded marks.");
+        }
+
+        if (!(await VerifyChainAsync(cancellationToken)).IsIntact)
+        {
+            return Result.Failure(CheckpointError);
         }
 
         db.ResultPublications.Add(new ResultPublication(sessionId, publisherId, clock.GetUtcNow()));
@@ -300,7 +380,33 @@ public sealed class ResultService(
 
     public async Task<ChainStatusDto> VerifyChainAsync(CancellationToken cancellationToken)
     {
-        var entries = await db.ResultEntries.AsNoTracking().OrderBy(r => r.Id).ToListAsync(cancellationToken);
-        return new ChainStatusDto(entries.Count, ResultChain.FindFirstBrokenEntry(entries), clock.GetUtcNow());
+        await AppendLock.WaitAsync(cancellationToken);
+        try { return await VerifyCoreAsync(cancellationToken); }
+        finally { AppendLock.Release(); }
+    }
+
+    private async Task<ChainStatusDto> VerifyCoreAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await (
+                from checkpoint in db.ResultChainCheckpoints.AsNoTracking()
+                where checkpoint.Id == ResultChainCheckpoint.SingletonId
+                join entry in db.ResultEntries.AsNoTracking() on checkpoint.Id equals ResultChainCheckpoint.SingletonId into entries
+                from entry in entries.DefaultIfEmpty()
+                orderby entry.Id
+                select new { checkpoint.EntryCount, checkpoint.LastHash, checkpoint.ExternalCheckpointEnabled, Entry = entry })
+                .ToListAsync(cancellationToken);
+        var now = clock.GetUtcNow();
+        if (snapshot.Count == 0)
+        {
+            return new ChainStatusDto(await db.ResultEntries.CountAsync(cancellationToken), null, false, false, now);
+        }
+
+        var recorded = snapshot.Select(row => row.Entry).OfType<ResultEntry>().ToList();
+        var tail = recorded.LastOrDefault()?.Hash ?? ResultChain.GenesisHash;
+        var expected = new ResultCheckpoint(recorded.Count, tail);
+        var saved = snapshot[0];
+        var matches = saved.EntryCount == recorded.Count && saved.LastHash == tail;
+        var externalMatches = saved.ExternalCheckpointEnabled && ReadExternalCheckpoint() == expected;
+        return new ChainStatusDto(recorded.Count, ResultChain.FindFirstBrokenEntry(recorded), matches, externalMatches, now);
     }
 }

@@ -1,12 +1,8 @@
 # AUCA Exam Portal
 
-A secure online examination, grading and results platform for the **Adventist University of Central Africa (AUCA)**, built on **ASP.NET Core 10** with SQL Server. The existing Razor Pages remain available while workflows move to a Web API and Next.js with TypeScript.
+The AUCA Exam Portal helps the Adventist University of Central Africa run exams online. Lecturers prepare questions, moderators review them, and the exam office sets the schedule. Students sit the exam in a browser. Invigilators monitor the sitting, lecturers finish marking, and the exam office publishes the results. Students can appeal a mark or download a transcript that someone else can verify.
 
-The first Next.js slice covers sign in and administrative course listing and creation. Read [the migration guide](../backend/docs/next-migration.md) for setup, implemented endpoints, verification and the remaining sequence. The exam room continues to use its existing implementation during this stage.
-
-Lecturers build exams from a shared question bank, students sit them online under monitored conditions, objective answers are graded automatically, and results are published with a tamper evident hash chain that anyone can verify. Every staff action, sign in and look at a student's data is kept in a sealed audit log.
-
-This is a class project. The scope is split into a **core** we commit to delivering and **stretch goals** we add only if time allows.
+This is an academic project. The features below are implemented. The [roadmap](#roadmap) lists work still planned.
 
 ## Table of Contents
 
@@ -28,145 +24,89 @@ This is a class project. The scope is split into a **core** we commit to deliver
 
 ## Features
 
-What the portal does today, grouped by area. Step by step instructions for each role are in the [user manual](../backend/docs/user-manual.md).
+### Home, search and accounts
 
-### Everyday use, for every role
+* **A home page for each role.** The page shows the next task, other items that need attention and upcoming exams. A student can open a live exam, a lecturer can find essays to mark, and an exam officer can find results ready to publish.
+* **Search within your role.** The search box only returns records the signed in person may open. Students find their own exams. Lecturers find their own courses and exams. The exam office can find students and sessions. Administrators can also find staff and courses.
+* **Account settings.** People can view their account details, change their password and set up an authenticator app. Recovery codes can be used once each. A password set by an administrator must be replaced at the next sign in.
+* **Shared announcements and accessible controls.** Administrators can display a notice across the main portal. Invigilators send exam room announcements separately. The interface includes keyboard navigation, labels for screen readers, save status messages and layouts that adapt to smaller screens.
 
-* **A home page for each role** with one **next step** box (the most important thing waiting, with a button to do it), a **Needs you** list of other tasks and a **Coming up** list of upcoming exams. For example, the exam office sees *Marks ready to publish*, *Session without an invigilator* and *Conduct waiting for a decision*; a lecturer sees *Essays to grade* and exams whose paper is not published yet; a student sees an exam that is open now.
-* **Search** in the top bar finds what each role may open, and nothing else: the exam office finds students by name or number and exams by course code; administrators also find staff and courses; lecturers find their own courses and exams; students and invigilators find their own exams. A single match opens straight away.
-* **Bulk actions:** lists you can act on have a tick box on every row and a bar above them. Select rows, or select every row shown (after a search, only the matching rows), then choose the action. Each item passes the same checks and gets its own audit entry as if done alone; items already in that state are skipped and named; failures are listed with their reasons; actions that are hard to undo ask once first.
+### Administration
 
-  | Page | Bulk actions |
-  | --- | --- |
-  | Users (administrator) | Deactivate, reactivate |
-  | Question bank (lecturer) | Submit drafts for review |
-  | Questions to review (moderator) | Approve; return with one reason |
-  | Exam builder (lecturer) | Add several approved questions; remove entries from a section |
-  | Grading (lecturer) | Record the totals of papers ready to record |
-  | Extra time (exam office) | Remove extra time |
-  | Integrity report (exam office) | One decision and reason for every selected student |
-  | Live monitor (invigilator) | Warn, extend time, force submit; mark flags reviewed with one note |
-  | Attendance (invigilator) | Mark present, late or absent |
+* Create users, edit their details, change staff roles, reset passwords, and deactivate or reactivate accounts. A temporary password is shown once. Administrators cannot change their own role or deactivate their own account.
+* Set up faculties, departments and courses. Assign lecturers and enrol students by pasting their student numbers.
+* Set the institution name, logo, academic year and semester. Administrators also choose password rules, exam integrity defaults, the campus network, the appeal deadline, which result and appeal emails are sent, and the announcement banner. Settings show the grade scale used by the portal.
 
-* **Announcement banner** set by the administrator, shown at the top of every page (never inside the exam room).
-* **Account settings:** see your details, change your password, and turn on **two step sign in**.
-* **Works on phones and tablets.** Tables turn into cards on a small screen and nothing scrolls sideways. Every page works with the keyboard and a screen reader: visible labels, focus rings, landmarks, and timers and save messages that are read aloud.
+### Questions and papers
 
-### Question bank (lecturers and moderators)
+* **Question bank.** Lecturers write multiple choice, multiple response, true or false, fill in the blank, numeric, short answer and essay questions. Each question belongs to a course and has a topic, difficulty and mark value. Numeric questions can accept a range. Short answers can accept several spellings or answers. Essays can include marking guidance and a rubric with marks for each criterion.
+* **CSV import.** Lecturers can download a template, fill in up to 500 questions and import them as drafts. The portal checks the whole file and points out which rows need correction. The importer also accepts semicolon separated CSV files with decimal commas.
+* **Moderation.** A lecturer submits a draft for review. A moderator approves it or returns it with a reason. Authors cannot approve their own questions. Editing an approved question sends it back to draft.
+* **Exam builder.** Lecturers organise a paper into sections. They can pick approved questions or set rules that draw questions from a pool, such as three medium questions on one topic. The portal checks that each pool has enough approved questions before publication.
+* **Published papers.** Publication preserves the questions and marking rules for that exam. The lecturer can send the paper back to draft before the sitting begins. Pool rules can give students different questions. When shuffling is enabled, question and option order can vary too. Reloading keeps the same paper for that student.
 
-* **Seven question types:** multiple choice, multiple response, true or false, fill in the blank, numeric (with a tolerance), short answer (several accepted answers) and essay (marking guidance and a rubric whose criteria add up to the question's marks).
-* Every question has a course, topic, difficulty (easy, medium, hard) and marks.
-* **Moderation before use:** a lecturer submits a question; a moderator approves it or returns it with a comment saying what to change. **Nobody can approve a question they wrote.** Only approved questions can go into an exam, and editing an approved question sends it back to draft.
-* **Import from a spreadsheet:** download a CSV template with one worked example of each type, fill one question per row and upload it. Every row is checked with the same rules as the form; one mistake imports nothing and the page lists each row to fix. Imported questions arrive as drafts, ready for bulk submit. Up to 500 questions per file; files from Excel in French (semicolons, decimal commas) work too.
+### Scheduling and extra time
 
-### Exam papers (lecturers)
+* **Exam sessions.** The exam office chooses the course, date, start time, duration, room and invigilators. Times appear in Kigali time. Rooms have seating limits. The portal checks for room, invigilator and student clashes, including time allowances.
+* **Extra time.** The exam office can give a student extra time as a percentage and record the reason. The student sees their own deadline. During a sitting, an invigilator can also extend an individual attempt and record why.
+* **Before the exam.** Students see their schedule and a briefing with the duration, questions, marks and rules. A student must start within the scheduled window. Time allowances extend an attempt that began on time.
 
-* **Exam builder** with sections. Fill a section with chosen approved questions, with **random selection rules** (for example *3 medium questions on Transactions, 2 marks each*), or both.
-* **Publishing checks** that every question is approved and that every random pool has enough questions. A published paper is frozen: later edits to a question never change a paper students have seen. Before the session starts it can be moved back to draft, changed and published again.
-* **A unique paper for every student:** questions drawn from the pools and the order of questions and options are shuffled per student, once, and kept on every reload.
+### Taking an exam
 
-### Scheduling, rooms and extra time (exam office)
+* **Saved answers.** Choices save as students select them. Written answers save after a short typing pause. The page shows whether a save succeeded and retries when the connection drops. A draft in the same browser tab can be restored on reload.
+* **Server timer.** The server decides when the exam starts and ends. Reloading the page leaves the deadline in place. At the deadline, the portal submits the answers it has already saved, even if the student closes the browser.
+* **One active session.** Resuming renews the exam session and blocks saves from older pages. The exam credential stays in a protected cookie. Each page identifies which session opened it.
+* **Review and receipt.** Students can jump between questions, see which ones have answers and review missing answers before handing in. The page waits for outstanding saves before a manual submission. After submission, it shows a receipt with a reference code.
 
-* **Exam sessions** with course, name, start time (Kigali time), duration, room and at least one invigilator.
-* **Clash detection:** the portal refuses a booking, and says why, when the room, an invigilator or an enrolled student is already busy, counting each student's extra time.
-* **Rooms** with their number of seats.
-* **Extra time per student** as a percentage with a reason. It applies to every exam the student sits and is already included in every end time they see. The students enrolled in the course are emailed when an exam is scheduled.
+### Exam rules, attendance and live monitoring
 
-### Before the exam (students)
+* **Exam settings.** Low adds a student number watermark. Medium adds shuffling, clipboard restrictions and tab visibility logging. High also tracks exits from full screen. Custom settings let the exam office choose the rules individually. A configured network range can flag a connection from outside that range. Settings lock when the session starts.
+* **Live exam monitor.** Invigilators see who has started or submitted, how much time remains and which flags have arrived. They can send a room announcement or a private warning, add time with a reason, and force a submission when necessary.
+* **Attendance and incident reports.** Invigilators mark students present, late or absent and can record a technical problem, health issue, disruption or suspected misconduct. They can review individual flags and add notes. Recent sessions remain available for follow up.
+* **Human review.** The exam office sees attendance, flags and incidents together. It can record no action, a warning or a referral, with a written reason, and print the report. These decisions never change a grade. Lecturers mark papers without the conduct record.
 
-* **My exams** and the home page list upcoming exams with date, time, room and the student's own end time.
-* **Briefing page** (**Read the rules**): how long the exam is, how many questions and marks, and that exam's integrity rules, readable before the start.
+### Marking, results and appeals
 
-### Taking an exam (students)
+* **Automatic marking.** On submission, the portal marks multiple choice, multiple response, true or false, fill in the blank, numeric and short answer questions. Multiple response can earn partial credit.
+* **Essay marking.** Lecturers open the next unmarked essay, see its rubric and enter marks for each criterion. They can add feedback. The marking queue hides the student name. Lecturers can review papers and record one total or several finished totals.
+* **Publishing results.** The exam office releases marks after the sitting is over. Staff can see why a mark is still missing. When a remaining mark is recorded for an already published sitting, the student can see it. The portal uses A from 80%, B from 70%, C from 60%, Pass from 50% and Fail below 50%.
+* **Appeals.** Students explain which part of a published mark they want checked. The exam office reviews the marked paper, explains the decision and records any correction. A correction adds a new result entry and keeps the earlier mark. Students can submit up to two appeals per exam, one at a time, within the deadline if one is set. Lecturers can see marks, class averages, grade spread and appeal outcomes for their courses.
 
-* **Server controlled timer:** the deadline is kept by the server, so changing the computer's clock or reloading gives no extra time. When time runs out the saved answers are submitted automatically, even if the laptop was closed.
-* **Answers save as the student works:** a choice at once, typing 0.8 seconds after the student stops. Without a connection the page keeps retrying, and answers typed while offline survive a reload: they are put back and saved, and the page returns to the question the student was on. Leaving the page with an answer still unsaved asks first.
-* **Question list** with filled squares for answered questions; **Review and submit** lists unanswered questions before the final submit.
-* **One device at a time:** opening the exam on a second device ends it on the first.
-* **Messages from the invigilator** (warnings and announcements) appear in the bar at the top.
-* **Submission receipt** with a reference code.
+### Transcripts and records
 
-### Integrity (configurable per exam)
+* **PDF transcripts.** Students can create, preview, open and download a transcript based on published marks. It includes a credit weighted average, a QR code and a 12 character verification code.
+* **Public verification.** Anyone with the code can check the transcript without an account. The page says whether the transcript matches the official record, has been superseded by a corrected result, or cannot be trusted.
+* **Student record.** The exam office can see a student's courses, extra time, attendance, marks, publication status and any conduct decisions or appeals.
+* **Audit log and record check.** Authorized staff can search recorded changes, sign ins, failed sign ins and certain views of student records. A background task links audit entries with digital fingerprints. The record check verifies both the audit and result histories.
 
-The exam officer sets each session's **integrity level** on the session page, under Integrity settings: **Low**, **Medium** or **High**.
+### Access, safeguards and notifications
 
-| Feature | Low | Medium | High |
-| --- | --- | --- | --- |
-| Questions and options shuffled for each student | | Yes | Yes |
-| Student number watermark across the screen | Yes | Yes | Yes |
-| Copy, paste and right click blocked and flagged | | Yes | Yes |
-| Developer tools (Inspect element) shortcuts blocked, and opening them flagged | | Yes | Yes |
-| Tab switches recorded, with a limit | | 5 | 3 |
-| Full screen required, exits flagged | | | Yes |
-| Connections from outside an allowed network flagged | | Optional | Optional |
+* **Role and record checks.** The server checks who can open or change an exam, answer, result or transcript. Two step sign in is required for administrators and exam officers in the standard production configuration.
+* **Request protections.** The portal limits repeated sign in attempts and high volume actions such as search, answer saves and transcript downloads. It checks that changes come from the person's session and limits request sizes.
+* **Result integrity.** Each result stores a digital fingerprint tied to the preceding record. The portal also keeps the latest checkpoint outside the database. Deleting the last result or restoring an older database is detected when the latest checkpoint file is preserved. A mismatch stops new marks, result publication and new transcript issuance until the records are checked.
+* **Email queue.** Scheduled exams, published results and appeal decisions can trigger email. Messages are queued so an email outage does not stop the portal. A working mail server is needed for delivery.
 
-The administrator chooses the default level and the campus network range under Settings; they apply to every session the exam office has not configured itself. The settings lock once the session starts, so every student sits under the same rules, and every change is recorded in the audit log. Integrity signals are flagged for **human review**. The system never punishes a student automatically, and lecturers never see flags, so marking stays separate from conduct.
+### Actions on several records at once
 
-### Live monitoring (invigilators)
+| Page | What you can do together |
+| --- | --- |
+| Users | Deactivate or reactivate selected accounts |
+| Question bank and moderation | Submit drafts, approve questions or return them with a reason |
+| Exam builder | Add approved questions or remove selected section entries |
+| Grading | Record totals for papers that are ready |
+| Extra time | Remove selected allowances |
+| Live monitor | Warn students, extend time, submit attempts or review flags |
+| Attendance and conduct | Mark attendance or record a conduct decision for selected students |
 
-* **Live monitor** powered by SignalR: every enrolled student with their status (not started, in progress, submitted), time left and number of flags, updated as it happens.
-* **Actions during the exam:** send an announcement to the whole room, send a private warning, extend one student's time with a reason (up to 120 minutes at a time and 240 in total), or force submit. Each works for one student or for several selected at once.
-* **Recent integrity flags** appear live; each can be marked reviewed with a note, one at a time or together.
-* **Attendance sheet** preselected from who opened the exam, checked against ID cards.
-* **Incident reports** for misconduct, a technical problem, a health issue or a disruption, about one student or the whole room. They go to the exam office and cannot be edited once saved.
-* Sessions that ended in the last 30 days stay listed, with their integrity report.
+The portal checks each selected record and reports which actions succeeded, which were skipped and what needs attention.
 
-### Session timing rules
+### Current interface and verification
 
-The portal follows the life of a session, so nothing happens at the wrong moment:
+Next.js serves sign in, the administrator's course list and the add course form. Course details, the exam room and the remaining workflows still run on ASP.NET Core Razor Pages. The web API is available to the new screens, with documentation for administrators. [Frontend migration guide](../backend/docs/next-migration.md)
 
-| Before the start | During | After everyone has finished |
-| --- | --- | --- |
-| The monitor is a **class list**; attendance and incident reports open one hour before | Students start and resume; invigilator actions and announcements work | The monitor shows the final record, with students who **did not sit** |
-| The paper can be edited and republished; integrity settings can change | Integrity settings are locked; **nobody can start after the scheduled end**, even with extra time (students who started on time keep theirs) | **Results can be published** and **conduct decisions recorded** |
-| Announcements are refused, as nobody would see them | A session with a student on extra time stays live until they finish | Attendance and incident reports close three days after the end |
+The local exam test covered 50 students, 20 questions per student, 1,000 saved answers and 50 submission receipts. It also ran grading, publication and transcript verification. The browser review covered sign in, the exam room, older tabs and the mobile navigation. Production capacity needs a separate test on the deployment environment. [Verification records](../backend/docs/audit.md#browser-inspection-7-december-2026)
 
-### Grading (lecturers)
-
-* **Automatic marking** of multiple choice, multiple response (partial credit), true or false, fill in the blank, numeric and short answer questions the moment a paper is submitted.
-* **Essay grading queue:** **Grade next essay** opens the next ungraded answer beside its rubric, with student names hidden so every paper is read the same way. Scores per criterion, optional feedback, and **Save and grade next**.
-* **Recording totals** adds them to the results record: all finished totals at once, selected papers, or one paper after review. A recorded total can only change through an appeal.
-* **Results** and **Appeals** pages for each lecturer's own courses: marks, class average, grade spread, and the exam office's decisions.
-
-### Results, appeals and transcripts
-
-* **Publishing** by the exam office once the exam is over. Students without a mark are listed with the reason (absent, did not open the exam, still writing, waiting for grading, essays not graded, total not recorded) and see their mark as soon as it is recorded later.
-* **Grades** follow the AUCA Academic Regulations: A from 80%, B from 70%, C from 60%, Pass from 50%, Fail below 50%.
-* **Append only results chained by hash:** a corrected mark is a new entry with its reason; the old one stays. **Record check** finds any mark changed or deleted in the database.
-* **Appeals:** a student explains which questions they think were marked wrongly; the exam office sees the reason beside the marked paper and rejects it or upholds it with a corrected mark. An optional deadline after publication, and at most two appeals per student per exam, one at a time.
-* **PDF transcripts** with a QR code and a 12 character verification code. The public **Verify** page, open to anyone without an account, says whether a transcript is genuine, out of date or tampered with.
-* **Emails** from a background outbox when an exam is scheduled, results are published and an appeal is decided (results and appeal emails can be turned off in Settings).
-
-### Conduct (exam office)
-
-* **Integrity reports** per exam: one card per student with every flag and its time, the invigilator's review notes, incident reports and attendance; students waiting for a decision first.
-* **Decisions:** no action needed, warning given, or referred to the disciplinary committee, each with a written reason, changeable later and kept in the audit log. Decisions never change marks. **Print report** gives a paper copy for a disciplinary meeting.
-* The **Conduct** column on results shows each student's flags or decision beside their mark.
-
-### Records and oversight
-
-* **Student record** (exam office and administrators): courses, extra time, and every exam with attendance, mark and whether it is published, flags, incident reports, the decision and any appeal.
-* **Audit log** (exam office and administrators): every change with old and new values, every sign in, failed sign in and sign out, every time staff open a student's record, answers or conduct report, and attack warnings, each with the network address. Searchable by action, person, details or address.
-* **Record check** verifies both the results chain and the audit log chain, and names the first entry that no longer matches.
-
-### Administration (administrators)
-
-* **Users:** add, search, edit, change between staff roles, reset passwords (a temporary password shown once, which the person must replace at their next sign in), deactivate and reactivate. Nobody can change their own role or deactivate themselves.
-* **Academic structure:** faculties, departments and courses; assign lecturers to courses; enrol students by pasting a list of student numbers.
-* **Settings:** university logo (checked by file content, up to 1 MB), institution name, academic year and semester, default integrity level and campus network, appeal deadline, result and appeal emails, minimum password length, announcement banner, and the grade scale for reference.
-
-### Security and accountability
-
-* **Two step sign in** with an authenticator app, required for administrators and the exam office outside Development, with one time recovery codes
-* **Sealed audit log:** every change (with old and new values), sign in, failed sign in, sign out, password change, and every time staff open a student's record, answers or conduct report, with the network address. A background job seals each entry into a hash chain within seconds, and **Record check** finds any entry changed or deleted in the database. The exam office reads it, so administrators are reviewed by someone else
-* **Passwords:** a password set by an administrator must be changed at the next sign in. Passwords containing "AUCA", the person's name or number, or a common word such as *Password@2026* are refused
-* **Sign in limits:** 5 wrong passwords pause one account on one network for 10 minutes, 50 failures pause a network for 15 minutes (2,000 on the campus network, where every student shares an address), and 20 lock the account. Bursts of failures raise an alert in the log and the audit log. An unknown email takes as long to answer as a real one
-* **Limits on scripts:** per person limits on answer saves, transcript downloads and search; caps on flags per attempt and total extra time; requests over 2 MB refused
-* Strict Content Security Policy, anti forgery tokens on every form and API call, role checks on every page and again in every service
-
-### New web frontend (in progress)
-
-The interface is moving to **Next.js with TypeScript** one screen at a time. Sign in and the administrator's course list and course creation already run in Next.js, against the new Web API; every other page is still served by the backend's Razor Pages and passed through, so the whole portal works from the frontend's address. See the [migration guide](../backend/docs/next-migration.md).
+For instructions by role, see the [user manual](../backend/docs/user-manual.md).
 
 ## Tech Stack
 
@@ -281,13 +221,14 @@ Run every `dotnet` and `docker compose` command below from this `backend` folder
 * **Option C, Docker:** open Docker Desktop, wait until it says it is running, then run these once:
 
   ```powershell
+  $env:AUCA_DEV_SQL_PASSWORD = Read-Host "Choose a password for local SQL Server" -MaskInput
   docker compose up -d
-  dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=auca_exam_portal;User Id=sa;Password=AucaDev@2026;TrustServerCertificate=True" --project src/AucaExamPortal.Web
+  dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=auca_exam_portal;User Id=sa;Password=$env:AUCA_DEV_SQL_PASSWORD;TrustServerCertificate=True" --project src/AucaExamPortal.Web
   ```
 
 You do not create the database yourself. The app creates `auca_exam_portal` and its tables the first time it starts.
 
-**Looking inside with SSMS:** connect to `(localdb)\MSSQLLocalDB` with Windows Authentication (Option A), `localhost\SQLEXPRESS` (Option B), or `localhost,1433` with SQL Server Authentication, user `sa`, password `AucaDev@2026` (Option C). Tick **Trust server certificate** if SSMS asks. Then open **Databases**, **auca_exam_portal**, **Tables**.
+**Looking inside with SSMS:** connect to `(localdb)\MSSQLLocalDB` with Windows Authentication (Option A), `localhost\SQLEXPRESS` (Option B), or `localhost,1433` with SQL Server Authentication, user `sa` and the password you set for Docker (Option C). Tick **Trust server certificate** if SSMS asks on this local setup. Then open **Databases**, **auca_exam_portal**, **Tables**.
 
 ### 3. Trust the local HTTPS certificate (once per computer)
 
@@ -375,11 +316,12 @@ To go back to LocalDB, run `dotnet user-secrets remove "ConnectionStrings:Defaul
 | Key | Purpose |
 | --- | --- |
 | `ConnectionStrings:Default` | SQL Server connection |
-| `Email:*` | SMTP settings. Leave `Email:Host` empty to write emails to the log |
+| `Email:*` | Mail server settings. If `Email:Host` is empty, queued mail stays pending |
 | `Bootstrap:*` | First administrator account outside Development. It must choose a new password at its first sign in |
 | `SignIn:RequireTwoFactorForStaff` | Two step sign in for administrators and the exam office. On by default, off in `appsettings.Development.json` for the demo |
 | `ReverseProxy:*` | Proxies whose forwarded headers are trusted, and the public host names used in redirects and transcript links |
 | `DataProtection:*` | Where sign in keys are stored so a restart does not sign everyone out |
+| `Results:CheckpointPath` | Where the separate result checkpoint file is stored. Keep it on storage that a database restore leaves intact |
 | `RateLimits:PerPersonPerMinute` | Most requests one signed in person may make in a minute. Default 300. Answer saves, integrity flags and transcripts have their own tighter limits, and handing in an exam is never limited |
 | `RateLimits:VisitorsPerAddressPerMinute` | Most requests from one network address before sign in. Default 1200, enough for about 400 students signing in at once from the campus's one address. Raise it for a larger campus |
 | `PORTAL_API_ORIGIN` (frontend) | The backend address Next.js sends requests to. `npm run dev` defaults to `http://127.0.0.1:5002`; builds require it |
@@ -388,7 +330,7 @@ To deploy, see [docs/deployment.md](../backend/docs/deployment.md).
 
 ## Database Script
 
-[database/auca_exam_portal.sql](../backend/database/auca_exam_portal.sql) builds the whole database in SQL Server in one go: all 44 tables and the full demo data (every account in [Default Accounts](#default-accounts), the courses, exams, answers, marks, appeals and transcripts). Use it to open the database in SSMS on your own laptop without running the portal first, or to load the demo data onto another SQL Server.
+[database/auca_exam_portal.sql](../backend/database/auca_exam_portal.sql) builds the whole database in SQL Server in one go: all 45 tables and the full demo data (every account in [Default Accounts](#default-accounts), the courses, exams, answers, marks, appeals and transcripts). Use it to open the database in SSMS on your own laptop without running the portal first, or to load the demo data onto another SQL Server.
 
 1. Open **SQL Server Management Studio** and connect to `(localdb)\MSSQLLocalDB` with Windows Authentication, ticking **Trust server certificate**. Any SQL Server you can sign in to works too.
 2. Select **File**, **Open**, **File**, and choose `backend/database/auca_exam_portal.sql` from the project folder.
@@ -474,7 +416,7 @@ This is the centre of the demo. Put the two windows side by side.
 7. Student: select **Review and submit**, then **Submit exam**. Show the receipt and its reference code. The monitor shows *Submitted*.
 8. Sign out of both windows.
 
-> Answers save as the student types, so a power cut or lost connection loses nothing. The server keeps the time, not the browser: if time runs out, the saved answers are submitted even if the laptop is closed. Leaving the page, pasting or opening developer tools is recorded and sent to the invigilator live. These flags are signals for a person to judge. They never change a mark by themselves.
+> Answers save as the student types. The exam room shows whether a save succeeded. When time runs out, the server submits the saved answers. Depending on exam settings, leaving the page or trying to paste sends a flag to the invigilator for review.
 
 ### Act 4. The lecturer marks (2 minutes)
 
@@ -491,14 +433,14 @@ Sign in as `lecturer@auca.ac.rw` / `Lecturer@123`.
 
 Sign in as `officer@auca.ac.rw` / `Officer@123`.
 
-1. Open **Integrity reports**, then the Practice test. Find the student from act 3: their flags, the invigilator's note and attendance. Choose **Warning given**, write a reason and select **Save decision**.
+1. Open the Practice test under **Integrity reports** and review the live evidence. To show a conduct decision, open a finished sitting with a report, choose an outcome and enter a reason.
 2. Open a past session's **Results**. Show why some students have no mark yet, then select **Publish N results** if the button is there.
 3. Open **Appeals**, open one, uphold it with a corrected mark and select **Send decision**.
 4. Open **Record check**. It confirms the results record and the audit log are both intact.
 5. Type a student's name, for example `Aline`, in the search box at the top.
 6. Sign out.
 
-> Marks are never edited or deleted. A corrected mark is a new entry with its reason, and the old one stays. Each entry is sealed with a fingerprint of the entry before it, so if anyone changed a mark directly in the database, Record check would show exactly where. The audit log is sealed the same way. Conduct decisions are separate from marks: lecturers never see flags.
+> A correction adds a new mark and keeps the earlier entry. Record check compares the marks with their linked fingerprints and the separate checkpoint file. The audit log has its own linked fingerprints. Lecturers mark papers without the conduct record.
 
 ### Act 6. The student gets results and a transcript anyone can check (1.5 minutes)
 
@@ -508,7 +450,7 @@ Sign in as `student@auca.ac.rw` / `Student@123`.
 2. Open **Transcripts**, select **Create new transcript**, download the PDF and show the QR code and verification code.
 3. In the private window, without signing in, open https://localhost:5001/Verify and enter the code. It shows *Genuine*.
 
-> An employer or another university can check a transcript without an account, by scanning the QR code or typing the code. A forged transcript has no matching code.
+> An employer or another university can scan the QR code or enter the code without an account. The page reports whether the portal's copy matches the current results.
 
 ### Closing (1 minute)
 
@@ -525,7 +467,7 @@ The diagrams are in [Architecture and data flow](../backend/docs/architecture.md
 | Can an administrator change a mark? | Yes, but never unseen. An administrator can also act as lecturer or exam officer to cover for someone, so they can grade or decide an appeal. Each change is in the audit log and added to the results chain, never overwriting the old mark. A change made directly in the database is caught by Record check. |
 | Who decides if a student cheated? | The exam office, after reading the integrity report. A referral goes to the university's disciplinary committee outside the portal. |
 | What about students with extra time? | The exam officer sets it per student. Their end time already includes it everywhere it is shown. |
-| Who can see what staff did? | The exam office and administrators read the audit log: every change, sign in and look at a student's data, with the network address. Record check proves no entry was edited or deleted. |
+| Who can see what staff did? | The exam office and administrators read the audit log. It records changes, sign ins and certain views of student records. Record check reports entries that fail its integrity checks. |
 
 ### If something goes wrong on stage
 
@@ -533,7 +475,7 @@ The diagrams are in [Architecture and data flow](../backend/docs/architecture.md
 | --- | --- |
 | No **Open exam** button for the student | The practice test closed, or that student already submitted it. Sign in as another student, `s25131` to `s25140`, with the same password. |
 | The flag does not appear on the monitor | Refresh the invigilator's window. Flags are also listed in the exam office's **Integrity reports**. |
-| The browser warns the connection is not private | Select **Advanced**, then continue. It is the local development certificate. |
+| The browser warns the connection is not private | Trust the local certificate using step 3 and restart the browser before presenting. |
 | The page does not load at all | The portal stopped. Start it again with F5 or `dotnet run`. It takes about ten seconds. |
 | A student is locked out | Five wrong passwords for one account from one computer pause it there for 10 minutes. Use a different student account, or restart the portal, which clears the count. |
 | *Too many failed sign ins from this network* | 50 wrong passwords from one computer or network within 15 minutes pause sign in from there. Wait, or restart the portal, which clears the count. |
@@ -544,11 +486,12 @@ From the `backend` folder (unit tests and API tests):
 
 ```bash
 dotnet test
+node --test tests/browser/exam-room.test.mjs
 ```
 
 From the `frontend` folder (type checks and a production build):
 
-```bash
+```powershell
 npm run typecheck
 $env:PORTAL_API_ORIGIN = 'http://127.0.0.1:5002'
 npm run build

@@ -1,9 +1,15 @@
+using AucaExamPortal.Application;
+using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Application.Attempts;
+using AucaExamPortal.Application.Results;
+using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Academic;
 using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.QuestionBank;
 using AucaExamPortal.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AucaExamPortal.UnitTests.Attempts;
 
@@ -138,6 +144,8 @@ public sealed class AttemptServiceTests : IDisposable
             deviceOne.Value.AttemptId, deviceOne.Value.SessionToken, CancellationToken.None);
         Assert.True(accessFromDeviceOne.Succeeded);
         Assert.False(accessFromDeviceOne.Value.IsActiveSession);
+        Assert.Null(accessFromDeviceOne.Value.Paper);
+        Assert.Empty(accessFromDeviceOne.Value.Answers);
 
         var accessFromDeviceTwo = await _world.Attempts().GetAttemptForStudentAsync(
             deviceTwo.Value.AttemptId, deviceTwo.Value.SessionToken, CancellationToken.None);
@@ -163,6 +171,27 @@ public sealed class AttemptServiceTests : IDisposable
 
         Assert.Equal(AttemptStatus.EndedByNewSession, attemptOne.Status);
         Assert.Equal(AttemptStatus.InProgress, attemptTwo.Status);
+
+        _world.Clock.Now = NineAm.AddMinutes(121);
+        Assert.False(await _world.Schedule().IsOverAsync(sessionOne.Id, CancellationToken.None));
+        await _world.Attempts().SubmitExpiredAttemptsAsync(CancellationToken.None);
+        Assert.True(await _world.Schedule().IsOverAsync(sessionOne.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task StartOrResumeAttemptAsync_UnpublishedExam_LeavesCurrentAttemptOpen()
+    {
+        var published = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
+        var unpublished = _world.AddSession(_world.Databases, NineAm, 120, _world.SmallRoom);
+        _world.Clock.Now = NineAm.AddMinutes(5);
+        var active = await _world.Attempts().StartOrResumeAttemptAsync(published.Id, null, CancellationToken.None);
+
+        var refused = await _world.Attempts().StartOrResumeAttemptAsync(unpublished.Id, null, CancellationToken.None);
+        Assert.False(refused.Succeeded);
+        await _world.Database.Context.SaveChangesAsync();
+
+        await using var check = _world.Database.CreateContext();
+        Assert.Equal(AttemptStatus.InProgress, (await check.Attempts.SingleAsync(a => a.Id == active.Value.AttemptId)).Status);
     }
 
     [Fact]
@@ -444,6 +473,58 @@ public sealed class AttemptServiceTests : IDisposable
         Assert.True(submitted.Succeeded, submitted.Error);
         using var verification = _world.Database.CreateContext();
         Assert.True(await verification.GradingSubmissions.AnyAsync());
+    }
+
+    [Fact]
+    public async Task SubmitAttemptAsync_AnswerSaveAlreadyInProgress_GradesThatAnswer()
+    {
+        var session = await SessionWithPaperAsync(_world.Programming, 120, _world.HallA);
+        _world.Clock.Now = NineAm.AddMinutes(10);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        var started = (await _world.Attempts().StartOrResumeAttemptAsync(session.Id, null, token)).Value;
+        var (questionId, optionId) = await FirstQuestionAsync(started);
+        var pause = new PauseAnswerSave();
+        await using var services = new ServiceCollection().AddApplication()
+            .AddSingleton<ICurrentUser>(_world.CurrentUser)
+            .AddSingleton<IUserDirectory>(_world.Users)
+            .AddSingleton<IResultCheckpointStore>(_world.Checkpoints)
+            .AddSingleton<TimeProvider>(_world.Clock)
+            .AddScoped<IAppDbContext>(_ => _world.Database.CreateContext(pause))
+            .BuildServiceProvider();
+        await using var saveScope = services.CreateAsyncScope();
+        await using var submitScope = services.CreateAsyncScope();
+
+        var save = saveScope.ServiceProvider.GetRequiredService<AttemptService>()
+            .SaveAnswerAsync(new SaveAnswerRequest(started.AttemptId, started.SessionToken, questionId, [optionId], null), token);
+        await pause.Waiting.Task.WaitAsync(token);
+        var submit = submitScope.ServiceProvider.GetRequiredService<AttemptService>()
+            .SubmitAttemptAsync(new SubmitAttemptRequest(started.AttemptId, started.SessionToken), token);
+        pause.Resume.TrySetResult();
+
+        Assert.True((await save).Succeeded);
+        Assert.True((await submit).Succeeded);
+        await using var verification = _world.Database.CreateContext();
+        var grade = await verification.GradingSubmissions.SelectMany(submission => submission.Grades).SingleAsync(token);
+        Assert.Equal(grade.MaxScore, grade.Score);
+    }
+
+    private sealed class PauseAnswerSave : SaveChangesInterceptor
+    {
+        public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> interception, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<AttemptAnswer>().Any(entry => entry.State == EntityState.Added))
+            {
+                Waiting.TrySetResult();
+                await Resume.Task.WaitAsync(cancellationToken);
+            }
+
+            return interception;
+        }
     }
 
     private async Task<ExamSession> SessionWithPaperAsync(Course course, int minutes, Room room)

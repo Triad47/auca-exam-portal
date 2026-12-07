@@ -142,7 +142,7 @@ sequenceDiagram
         Pg->>At: Save answer
         At->>DB: Store answer
     end
-    St->>Pg: RecordIntegrityEvent (left the page, pasted, opened developer tools)
+    St->>Pg: RecordIntegrityEvent (left the page, pasted, or left full screen)
     Pg->>DB: Store the flag
     Pg-->>Hub: Send the flag
     Hub-->>Iv: IntegrityFlag

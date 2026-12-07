@@ -37,10 +37,11 @@ public sealed class IndexModel(
         }
 
         Response.Cookies.Append(
-            $"exam_token_{result.Value.AttemptId}",
+            AttemptSessionCookie.Name(result.Value.AttemptId),
             result.Value.SessionToken,
             new CookieOptions
             {
+                Path = "/",
                 HttpOnly = true,
                 SameSite = SameSiteMode.Strict,
                 Secure = true,

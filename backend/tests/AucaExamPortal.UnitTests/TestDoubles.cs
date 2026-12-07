@@ -1,11 +1,30 @@
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Application.Results;
 using AucaExamPortal.Application.Users;
+using AucaExamPortal.Domain.Results;
 using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace AucaExamPortal.UnitTests;
+
+public sealed class TestCheckpointStore : IResultCheckpointStore
+{
+    public ResultCheckpoint? Current { get; set; } = new(0, ResultChain.GenesisHash);
+    public bool RefuseWrites { get; set; }
+
+    public ResultCheckpoint? Read() => Current;
+
+    public void Initialize(ResultCheckpoint checkpoint) => Current = checkpoint;
+
+    public void Append(ResultCheckpoint expected, ResultCheckpoint checkpoint)
+    {
+        if (RefuseWrites) { throw new IOException("Checkpoint volume is unavailable."); }
+        Assert.Equal(expected, Current);
+        Current = checkpoint;
+    }
+}
 
 public sealed class FakeCurrentUser(string? userId, string? userName = null) : ICurrentUser
 {

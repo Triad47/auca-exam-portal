@@ -2,6 +2,7 @@ using AucaExamPortal.Application.Abstractions;
 using AucaExamPortal.Application.Auditing;
 using AucaExamPortal.Application.Notifications;
 using AucaExamPortal.Application.Users;
+using AucaExamPortal.Domain.Attempts;
 using AucaExamPortal.Domain.Scheduling;
 using AucaExamPortal.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -49,7 +50,7 @@ public sealed class ScheduleService(
     {
         var now = clock.GetUtcNow();
         return await db.ExamSessions.AnyAsync(s => s.Id == sessionId && s.EndsAt <= now, cancellationToken)
-            && !await db.Attempts.AnyAsync(a => a.ExamSessionId == sessionId && a.Status == Domain.Attempts.AttemptStatus.InProgress, cancellationToken);
+            && !await db.Attempts.AnyAsync(a => a.ExamSessionId == sessionId && a.Status != AttemptStatus.Submitted, cancellationToken);
     }
 
     // No exam lasts longer than six hours, even with double time, so a 12 hour look back finds every possible overlap.

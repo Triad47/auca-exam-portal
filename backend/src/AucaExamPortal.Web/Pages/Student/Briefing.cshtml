@@ -88,11 +88,11 @@
             }
             @if (policy?.BlockCopyPaste == true)
             {
-                <li>Copy, paste, the right click menu and the browser's developer tools (Inspect element) are turned off. Trying them is recorded.</li>
+                <li>Copying and pasting within the exam page is blocked. The invigilator can review attempts to copy or paste.</li>
             }
             @if (policy?.TrackTabSwitches == true)
             {
-                <li>Leaving the exam page is recorded, including switching to another tab or app or opening a message on your phone.@(policy.MaxTabSwitchesAllowed is { } max ? $" More than {max} times is flagged." : "")</li>
+                <li>The exam records when its browser tab is hidden.@(policy.MaxTabSwitchesAllowed is { } max ? $" More than {max} switches are flagged for review." : "")</li>
             }
             @if (policy?.EnforceFullscreen == true)
             {

@@ -135,11 +135,15 @@ public sealed class DevelopmentSeeder(
         await db.SaveChangesAsync(cancellationToken);
         final.AssignInvigilator(invigilator!.Id);
 
+        var checkpoint = await db.ResultChainCheckpoints.SingleAsync(cancellationToken);
         var midtermResult = new ResultEntry(
-            ResultChain.GenesisHash, midterm.Id, student!.Id, 68, 100, now.AddDays(-10), lecturer!.Id, "Graded");
+            checkpoint.LastHash, midterm.Id, student!.Id, 68, 100, now.AddDays(-10), lecturer!.Id, "Graded");
+        checkpoint.Append(midtermResult);
         db.ResultEntries.Add(midtermResult);
         await db.SaveChangesAsync(cancellationToken);
-        db.ResultEntries.Add(new ResultEntry(midtermResult.Hash, quiz.Id, student.Id, 17, 20, now.AddDays(-1), lecturer.Id, "Graded"));
+        var quizResult = new ResultEntry(checkpoint.LastHash, quiz.Id, student.Id, 17, 20, now.AddDays(-1), lecturer.Id, "Graded");
+        checkpoint.Append(quizResult);
+        db.ResultEntries.Add(quizResult);
         db.ResultPublications.Add(new ResultPublication(midterm.Id, officer!.Id, now.AddDays(-9)));
         await db.SaveChangesAsync(cancellationToken);
 

@@ -42,9 +42,17 @@ else if (Model.Enabled)
             <p>Each sign in asks for the code your authenticator app shows. If you have used most of your recovery codes, make new ones; the old ones stop working.</p>
         </div>
         <div class="settings-row__body">
-            <form method="post" asp-page-handler="NewRecoveryCodes">
-                <button type="submit" class="btn btn-outline-primary">Make new recovery codes</button>
-            </form>
+            <div asp-validation-summary="ModelOnly" class="form-error" role="alert"></div>
+            @if (Model.CanReplaceRecoveryCodes)
+            {
+                <form method="post" asp-page-handler="NewRecoveryCodes">
+                    <button type="submit" class="btn btn-outline-primary">Make new recovery codes</button>
+                </form>
+            }
+            else
+            {
+                <p>Sign out and sign in with your authenticator app or a recovery code before making new codes.</p>
+            }
         </div>
     </section>
 }

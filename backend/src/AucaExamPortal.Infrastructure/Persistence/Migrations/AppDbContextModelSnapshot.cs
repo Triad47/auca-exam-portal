@@ -1047,6 +1047,38 @@ namespace AucaExamPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("Appeals");
                 });
 
+            modelBuilder.Entity("AucaExamPortal.Domain.Results.ResultChainCheckpoint", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EntryCount")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ExternalCheckpointEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastHash")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ResultChainCheckpoints");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            EntryCount = 0,
+                            ExternalCheckpointEnabled = false,
+                            LastHash = "0000000000000000000000000000000000000000000000000000000000000000"
+                        });
+                });
+
             modelBuilder.Entity("AucaExamPortal.Domain.Results.ResultEntry", b =>
                 {
                     b.Property<long>("Id")

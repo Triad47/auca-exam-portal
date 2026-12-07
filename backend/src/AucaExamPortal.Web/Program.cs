@@ -1,6 +1,7 @@
 using System.Globalization;
 using AucaExamPortal.Application;
 using AucaExamPortal.Application.Abstractions;
+using AucaExamPortal.Application.Results;
 using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Infrastructure;
 using AucaExamPortal.Infrastructure.Seeding;
@@ -181,12 +182,23 @@ if (!app.Environment.IsEnvironment("Testing"))
     {
         await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(app.Lifetime.ApplicationStopping);
     }
+
+    try
+    {
+        if (!await scope.ServiceProvider.GetRequiredService<ResultService>().InitializeCheckpointAsync(app.Lifetime.ApplicationStopping))
+        {
+            app.Logger.LogError("The results record does not match its external checkpoint");
+        }
+    }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+    {
+        app.Logger.LogError(exception, "The external result checkpoint could not be initialized");
+    }
 }
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
-    app.UseHsts();
 }
 
 // Behind a reverse proxy (see docs/deployment.md) the real client address and scheme arrive in forwarded headers.
@@ -214,6 +226,10 @@ foreach (var network in app.Configuration.GetSection("ReverseProxy:KnownNetworks
     forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
 }
 app.UseForwardedHeaders(forwarded);
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
 {
@@ -221,7 +237,7 @@ app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
     api.UseStatusCodePages();
     api.Use(async (context, next) =>
     {
-        context.Response.Headers.CacheControl = "no-store";
+        DefaultToNoStore(context.Response);
         await next();
     });
 });
@@ -239,6 +255,15 @@ app.UseStaticFiles();
 app.UseSerilogRequestLogging();
 app.UseRouting();
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true)
+    {
+        DefaultToNoStore(context.Response);
+    }
+
+    await next();
+});
 app.UseAuthorization();
 app.UseAccountGate();
 app.UseRateLimiter();
@@ -250,7 +275,10 @@ app.MapSwaggerUI("swagger", options => options.SwaggerEndpoint("/api/openapi/v1.
 app.MapPortalIdentity<ApplicationUser>();
 app.Map("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This API operation does not exist."))
     .AllowAnonymous();
-app.MapHub<ExamMonitoringHub>("/hubs/exam-monitoring").RequireAuthorization();
+app.MapHub<ExamMonitoringHub>("/hubs/exam-monitoring", options => options.CloseOnAuthenticationExpiration = true)
+    .RequireAuthorization();
+
+app.MapGet("/favicon.ico", () => Results.Redirect("/images/auca-logo-64.png", permanent: true)).AllowAnonymous();
 
 // The logo an administrator uploaded in Settings, or the AUCA seal shipped with the portal. Public, because the
 // sign-in page shows it. The page adds ?v= with the upload time, so a new logo replaces the cached one at once.
@@ -264,5 +292,15 @@ app.MapGet("/branding/logo", async (HttpContext context, AucaExamPortal.Applicat
 }).AllowAnonymous();
 
 app.Run();
+
+static void DefaultToNoStore(HttpResponse response)
+{
+    // Antiforgery sets its own cache headers when generating a token.
+    response.OnStarting(() =>
+    {
+        response.Headers.TryAdd("Cache-Control", "no-store");
+        return Task.CompletedTask;
+    });
+}
 
 public partial class Program;

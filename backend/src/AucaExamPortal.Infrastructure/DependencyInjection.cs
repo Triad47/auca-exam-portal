@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace AucaExamPortal.Infrastructure;
 
@@ -22,6 +23,12 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IAppDbContext>(provider => provider.GetRequiredService<AppDbContext>());
+        services.AddSingleton<IResultCheckpointStore>(provider =>
+        {
+            var root = provider.GetRequiredService<IHostEnvironment>().ContentRootPath;
+            var path = configuration["Results:CheckpointPath"] ?? Path.Combine("App_Data", "results.checkpoint");
+            return new FileResultCheckpointStore(Path.GetFullPath(path, root));
+        });
 
         services
             .AddIdentity<ApplicationUser, IdentityRole>(options =>

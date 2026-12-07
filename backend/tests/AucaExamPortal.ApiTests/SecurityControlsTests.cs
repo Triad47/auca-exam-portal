@@ -152,6 +152,7 @@ public sealed class SecurityControlsTests(PortalFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.Forbidden, await NegotiateFrom("https://evil.example"));
         Assert.Equal(HttpStatusCode.Forbidden, await NegotiateFrom("https://students.localhost"));
         Assert.Equal(HttpStatusCode.Forbidden, await NegotiateFrom("https://localhost:8443"));
+        Assert.Equal(HttpStatusCode.Forbidden, await NegotiateFrom("http://localhost"));
         Assert.Equal(HttpStatusCode.Forbidden, await NegotiateFrom("null"));
         Assert.Equal(HttpStatusCode.OK, await NegotiateFrom("https://localhost"));
         Assert.Equal(HttpStatusCode.OK, await NegotiateFrom(null));
@@ -173,6 +174,21 @@ public sealed class SecurityControlsTests(PortalFactory factory) : IClassFixture
         var session = Assert.Single(cookies, c => c.StartsWith("auca.session=", StringComparison.Ordinal));
         Assert.Contains("secure", session, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("httponly", session, StringComparison.OrdinalIgnoreCase);
+
+        using var home = await client.GetAsync("/Student/Results");
+        Assert.Equal(HttpStatusCode.OK, home.StatusCode);
+        Assert.True(home.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
+    public async Task Favicon_Anonymous_ReturnsThePortalIcon()
+    {
+        using var client = Client(factory);
+        using var favicon = await client.GetAsync("/favicon.ico");
+        Assert.Equal(HttpStatusCode.MovedPermanently, favicon.StatusCode);
+        using var logo = await client.GetAsync(favicon.Headers.Location);
+        Assert.Equal(HttpStatusCode.OK, logo.StatusCode);
+        Assert.Equal("image/png", logo.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]

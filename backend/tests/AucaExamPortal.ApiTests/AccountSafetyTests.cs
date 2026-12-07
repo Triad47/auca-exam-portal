@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using AucaExamPortal.Application.Users;
 using AucaExamPortal.Domain.Users;
 using AucaExamPortal.Infrastructure.Identity;
 using AucaExamPortal.Web.Identity;
@@ -29,12 +30,70 @@ public sealed class AccountSafetyTests(PortalFactory factory) : IClassFixture<Po
         return user;
     }
 
-    private static async Task<HttpResponseMessage> SignInAsync(HttpClient client, string email, string password)
+    private static Task<HttpResponseMessage> SignInAsync(HttpClient client, string email, string password) =>
+        PostAuthAsync(client, "login", new { email, password });
+
+    private static async Task<HttpResponseMessage> PostAuthAsync(HttpClient client, string operation, object credentials)
     {
         var tokens = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/csrf");
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") { Content = JsonContent.Create(new { email, password }) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/auth/{operation}") { Content = JsonContent.Create(credentials) };
         request.Headers.Add("RequestVerificationToken", tokens.GetProperty("token").GetString());
         return await client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task SignInWithCode_IdentityRecoveryCode_CanBeUsedOnce()
+    {
+        const string email = "recovery@tests.auca.local";
+        var recoveryCode = string.Empty;
+        await AddUserAsync(email, Roles.Student, async (users, user) =>
+        {
+            Assert.True((await users.ResetAuthenticatorKeyAsync(user)).Succeeded);
+            Assert.True((await users.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+            recoveryCode = Assert.Single((await users.GenerateNewTwoFactorRecoveryCodesAsync(user, 1))!);
+        });
+
+        using var first = Client();
+        using var second = Client();
+        await RequireCodeAsync(first);
+        using var accepted = await PostAuthAsync(first, "login/code", new { code = recoveryCode });
+        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        using var page = await first.GetAsync("/Account/TwoFactor");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.True(page.Headers.CacheControl?.NoStore);
+        Assert.Contains("Make new recovery codes", await page.Content.ReadAsStringAsync());
+
+        await RequireCodeAsync(second);
+        using var reused = await PostAuthAsync(second, "login/code", new { code = recoveryCode });
+        Assert.Equal(HttpStatusCode.Unauthorized, reused.StatusCode);
+
+        static async Task RequireCodeAsync(HttpClient client)
+        {
+            using var response = await SignInAsync(client, email, PortalFactory.TestPassword);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal("auth.code_required", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task SetPasswordAsync_ResetsAuthenticatorAndClearsSavedRecoveryCodes()
+    {
+        var account = await AddUserAsync("reset-recovery@tests.auca.local", Roles.Student, async (users, user) =>
+        {
+            Assert.True((await users.ResetAuthenticatorKeyAsync(user)).Succeeded);
+            Assert.True((await users.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+            Assert.NotNull(await users.GenerateNewTwoFactorRecoveryCodesAsync(user, 2));
+        });
+        using var scope = factory.Services.CreateScope();
+        var directory = scope.ServiceProvider.GetRequiredService<IUserDirectory>();
+        var reset = await directory.SetPasswordAsync(account.Id, "NewTemporary@123", CancellationToken.None);
+        Assert.True(reset.Succeeded, reset.Error);
+
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var updated = (await users.FindByIdAsync(account.Id))!;
+        Assert.False(await users.GetTwoFactorEnabledAsync(updated));
+        Assert.Equal(0, await users.CountRecoveryCodesAsync(updated));
+        Assert.Contains(await users.GetClaimsAsync(updated), claim => claim.Type == AccountClaims.MustChangePassword);
     }
 
     private static async Task<string?> DetailAsync(HttpResponseMessage response) =>
@@ -59,6 +118,9 @@ public sealed class AccountSafetyTests(PortalFactory factory) : IClassFixture<Po
         var page = await client.GetAsync("/Admin/Users");
         Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
         Assert.Equal("/Account/ChangePassword", page.Headers.Location?.OriginalString);
+
+        using var setup = await client.GetAsync("/Account/TwoFactor");
+        Assert.Equal("/Account/ChangePassword", setup.Headers.Location?.OriginalString);
     }
 
     [Fact]

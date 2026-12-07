@@ -7,6 +7,7 @@ namespace AucaExamPortal.Web.Pages.Verify;
 
 // Public and unauthenticated, so attempts are limited per visitor to stop anyone guessing codes.
 [EnableRateLimiting(RateLimits.Verification)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class IndexModel(TranscriptService transcriptService) : PageModel
 {
     [BindProperty(SupportsGet = true)]

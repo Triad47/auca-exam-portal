@@ -2,6 +2,7 @@ using AucaExamPortal.Infrastructure.Identity;
 using AucaExamPortal.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace AucaExamPortal.UnitTests;
 
@@ -23,8 +24,8 @@ public sealed class TestDatabase : IDisposable
 
     // A second context on the same database, so assertions read what was actually saved
     // instead of what the first context still holds in memory.
-    public AppDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+    public AppDbContext CreateContext(params IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options);
 
     public ApplicationUser AddUser(string email)
     {

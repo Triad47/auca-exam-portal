@@ -72,6 +72,110 @@ public sealed class ResultServiceTests : IDisposable
         Assert.Equal(lastEntry, status.FirstBrokenEntryId);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task VerifyChainAsync_LastEntryRemoved_ReportsMissingResultAndRefusesNewMarks(int entryCount)
+    {
+        for (var i = 0; i < entryCount; i++)
+        {
+            Assert.True((await Record(_world.Alice.Id, 75 + i)).Succeeded);
+        }
+
+        await using var store = _world.Database.CreateContext();
+        var lastId = await store.ResultEntries.MaxAsync(entry => entry.Id);
+        await store.ResultEntries.Where(entry => entry.Id == lastId).ExecuteDeleteAsync();
+
+        var status = await _world.Results().VerifyChainAsync(CancellationToken.None);
+        Assert.False(status.IsIntact);
+        Assert.False(status.CheckpointMatches);
+        Assert.Null(status.FirstBrokenEntryId);
+        Assert.Equal(entryCount - 1, status.EntryCount);
+        Assert.False((await Record(_world.Alice.Id, 81)).Succeeded);
+        Assert.Equal(entryCount - 1, await store.ResultEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task VerifyChainAsync_CheckpointMissing_DoesNotReportAnEmptyChainAsIntact()
+    {
+        await _world.Database.Context.ResultChainCheckpoints.ExecuteDeleteAsync();
+        var status = await _world.Results().VerifyChainAsync(CancellationToken.None);
+        Assert.False(status.IsIntact);
+        Assert.Equal(0, status.EntryCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VerifyChainAsync_RestoredDatabaseCheckpointMatchesOldMarks_ExternalCheckpointFlagsRollback(bool registered)
+    {
+        var original = await Record(_world.Alice.Id, 72);
+        Assert.True(original.Succeeded);
+        var saved = _world.Checkpoints.Current!.Value;
+        var later = await Record(_world.Bob.Id, 83);
+        Assert.True(later.Succeeded);
+        var newest = _world.Checkpoints.Current;
+
+        await using var db = _world.Database.CreateContext();
+        await db.ResultEntries.Where(entry => entry.Id == later.Value).ExecuteDeleteAsync();
+        await db.ResultChainCheckpoints.ExecuteUpdateAsync(setters => setters
+            .SetProperty(checkpoint => checkpoint.EntryCount, saved.EntryCount)
+            .SetProperty(checkpoint => checkpoint.LastHash, saved.LastHash)
+            .SetProperty(checkpoint => checkpoint.ExternalCheckpointEnabled, registered));
+
+        var service = _world.Results();
+        Assert.False(await service.InitializeCheckpointAsync(CancellationToken.None));
+        var status = await service.VerifyChainAsync(CancellationToken.None);
+        Assert.True(status.CheckpointMatches);
+        Assert.False(status.ExternalCheckpointMatches);
+        Assert.False(status.IsIntact);
+        Assert.False((await Record(_world.Alice.Id, 91)).Succeeded);
+        Assert.Equal(newest, _world.Checkpoints.Current);
+    }
+
+    [Fact]
+    public async Task InitializeCheckpointAsync_ExternalCheckpointMissingAfterEnrollment_RefusesToCreateItAgain()
+    {
+        Assert.True((await Record(_world.Alice.Id, 72)).Succeeded);
+        _world.Checkpoints.Current = null;
+        var service = _world.Results();
+
+        Assert.False(await service.InitializeCheckpointAsync(CancellationToken.None));
+        Assert.False((await service.VerifyChainAsync(CancellationToken.None)).IsIntact);
+        Assert.Null(_world.Checkpoints.Current);
+    }
+
+    [Fact]
+    public async Task RecordAsync_ExternalCheckpointWriteFails_RollsBackTheMark()
+    {
+        Assert.True((await Record(_world.Alice.Id, 72)).Succeeded);
+        var prior = _world.Checkpoints.Current;
+        _world.Checkpoints.RefuseWrites = true;
+
+        await Assert.ThrowsAsync<IOException>(() => Record(_world.Bob.Id, 83));
+
+        await using var db = _world.Database.CreateContext();
+        Assert.Single(await db.ResultEntries.ToListAsync());
+        var checkpoint = await db.ResultChainCheckpoints.SingleAsync();
+        Assert.Equal(prior, new ResultCheckpoint(checkpoint.EntryCount, checkpoint.LastHash));
+    }
+
+    [Fact]
+    public async Task PublishAsync_ResultMissingFromTail_LeavesResultsUnpublished()
+    {
+        Assert.True((await Record(_world.Alice.Id, 72)).Succeeded);
+        var bobsResult = await Record(_world.Bob.Id, 81);
+        Assert.True(bobsResult.Succeeded);
+        await _world.Database.Context.ResultEntries.Where(entry => entry.Id == bobsResult.Value).ExecuteDeleteAsync();
+        _world.SignInAs(_world.Officer);
+
+        var published = await _world.Results().PublishAsync(_session.Id, CancellationToken.None);
+
+        Assert.False(published.Succeeded);
+        Assert.Empty(await _world.Database.Context.ResultPublications.ToListAsync());
+        Assert.Empty(await _world.Database.Context.EmailMessages.ToListAsync());
+    }
+
     [Fact]
     public async Task GetSessionResultsAsync_Corrected_ShowsTheLatestMarkAndCountsTheRevision()
     {

@@ -50,6 +50,11 @@ public sealed class TranscriptService(
         var studentId = currentUser.UserId
             ?? throw new InvalidOperationException("Only a signed in student can request a transcript.");
 
+        if (!(await resultService.VerifyChainAsync(cancellationToken)).IsIntact)
+        {
+            return Result<int>.Failure("Transcripts are unavailable while the results record is being checked. Contact the exam office.");
+        }
+
         var publishedSessionIds = await db.ResultPublications.Select(p => p.ExamSessionId).ToListAsync(cancellationToken);
         var entries = await db.ResultEntries
             .Where(r => r.StudentId == studentId && publishedSessionIds.Contains(r.ExamSessionId))

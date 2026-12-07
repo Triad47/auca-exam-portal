@@ -10,6 +10,7 @@ using QRCoder;
 
 namespace AucaExamPortal.Web.Pages.Account;
 
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class TwoFactorModel(
     UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, AuditLog auditLog) : PageModel
 {
@@ -30,6 +31,8 @@ public sealed class TwoFactorModel(
 
     public IReadOnlyList<string> RecoveryCodes { get; private set; } = [];
 
+    public bool CanReplaceRecoveryCodes => Enabled && User.HasClaim("amr", "mfa");
+
     public async Task<IActionResult> OnGetAsync() => await LoadAsync() is null ? Challenge() : Page();
 
     public async Task<IActionResult> OnPostEnableAsync()
@@ -47,9 +50,14 @@ public sealed class TwoFactorModel(
             return Page();
         }
 
-        await userManager.SetTwoFactorEnabledAsync(user, true);
-        RecoveryCodes = [.. await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10) ?? []];
+        if (!(await userManager.SetTwoFactorEnabledAsync(user, true)).Succeeded)
+        {
+            ModelState.AddModelError(string.Empty, "Two step sign in could not be enabled. Reload this page and try again.");
+            return Page();
+        }
+
         await auditLog.RecordAccountEventAsync("TwoFactorEnabled", user.Id, user.Email!, null, HttpContext.RequestAborted);
+        await ReplaceRecoveryCodesAsync(user);
         // This sign in has now proved the second step, so the rest of the portal opens without signing in again.
         await signInManager.SignInWithClaimsAsync(user, isPersistent: false, [new Claim("amr", "mfa")]);
         Enabled = true;
@@ -61,16 +69,32 @@ public sealed class TwoFactorModel(
         var user = await LoadAsync();
         if (user is null) { return Challenge(); }
         ModelState.Clear();
-        if (!Enabled) { return Page(); }
-        RecoveryCodes = [.. await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10) ?? []];
-        await auditLog.RecordAccountEventAsync("RecoveryCodesReplaced", user.Id, user.Email!, null, HttpContext.RequestAborted);
+        if (!CanReplaceRecoveryCodes) { return Forbid(); }
+        await ReplaceRecoveryCodesAsync(user);
+        if (RecoveryCodes.Count > 0)
+        {
+            await auditLog.RecordAccountEventAsync("RecoveryCodesReplaced", user.Id, user.Email!, null, HttpContext.RequestAborted);
+        }
+
         return Page();
+    }
+
+    private async Task ReplaceRecoveryCodesAsync(ApplicationUser user)
+    {
+        var codes = await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        if (codes is null)
+        {
+            ModelState.AddModelError(string.Empty, "Recovery codes could not be saved. Reload this page and try again.");
+            return;
+        }
+
+        RecoveryCodes = [.. codes];
     }
 
     private async Task<ApplicationUser?> LoadAsync()
     {
-        var user = await userManager.GetUserAsync(User);
-        if (user is null) { return null; }
+        var user = await signInManager.ValidateSecurityStampAsync(User);
+        if (user is null || user.LockoutEnd?.Year >= 9000) { return null; }
         Enabled = user.TwoFactorEnabled;
         Required = AccountGate.MustSetUpTwoFactor(HttpContext) || (Enabled && !User.HasClaim("amr", "mfa"));
         if (Enabled) { return user; }
@@ -78,7 +102,12 @@ public sealed class TwoFactorModel(
         var key = await userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))
         {
-            await userManager.ResetAuthenticatorKeyAsync(user);
+            if (!(await userManager.ResetAuthenticatorKeyAsync(user)).Succeeded)
+            {
+                return null;
+            }
+
+            await signInManager.RefreshSignInAsync(user);
             key = await userManager.GetAuthenticatorKeyAsync(user);
         }
 

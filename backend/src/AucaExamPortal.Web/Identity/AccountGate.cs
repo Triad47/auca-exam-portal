@@ -13,7 +13,7 @@ public static class AccountGate
 
     private static readonly PathString[] StillOpen =
     [
-        ChangePasswordPage, TwoFactorSetupPage, "/Account/Logout", "/Account/Login", "/Account/LoginWithCode", "/Error",
+        ChangePasswordPage, "/Account/Logout", "/Account/Login", "/Account/LoginWithCode", "/Error",
         "/api/v1/auth", "/api/v1/branding", "/api/v1/presentation", "/branding",
     ];
 
@@ -33,7 +33,14 @@ public static class AccountGate
             return;
         }
 
-        var (page, code, detail) = MustChangePassword(context)
+        var mustChangePassword = MustChangePassword(context);
+        if (!mustChangePassword && context.Request.Path.StartsWithSegments(TwoFactorSetupPage))
+        {
+            await next();
+            return;
+        }
+
+        var (page, code, detail) = mustChangePassword
             ? (ChangePasswordPage, "auth.password_change_required", "Your password was set by an administrator. Open Account settings and choose a new password.")
             : MustSetUpTwoFactor(context)
                 ? (TwoFactorSetupPage, "auth.two_factor_setup_required", "Your role needs two step sign in. Open Two step sign in and set up an authenticator app.")

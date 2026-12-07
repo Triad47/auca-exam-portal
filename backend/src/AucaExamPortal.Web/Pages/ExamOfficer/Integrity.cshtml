@@ -7,7 +7,7 @@
 <div class="page-header">
     <h1>Results record check</h1>
 </div>
-<p class="lead-text">Every mark is chained to the one before it. If anyone changes or deletes a mark directly in the database, the chain breaks at that point and shows up here.</p>
+<p class="lead-text">Every mark is chained to the one before it. A checkpoint outside the database records how many marks there should be and which one came last.</p>
 
 @if (Model.Status.IsIntact)
 {
@@ -16,7 +16,19 @@
 else
 {
     <div class="form-error" role="alert">
-        The record has been altered. Entry @Model.Status.FirstBrokenEntryId no longer matches the chain, so it or an entry before it was changed or deleted outside the portal. Do not publish further results. Tell the system administrator and check the database backups and audit log.
+        @if (Model.Status.FirstBrokenEntryId is { } entryId)
+        {
+            <p>Entry @entryId no longer matches the chain.</p>
+        }
+        @if (!Model.Status.CheckpointMatches)
+        {
+            <p>The results do not match the saved checkpoint. Recent marks may be missing.</p>
+        }
+        @if (!Model.Status.ExternalCheckpointMatches)
+        {
+            <p>The results do not match the external checkpoint. An older backup may have been restored, or the checkpoint file may be unavailable.</p>
+        }
+        <p>Tell the system administrator and compare the results with the backups and audit log before publishing further results.</p>
     </div>
 }
 
