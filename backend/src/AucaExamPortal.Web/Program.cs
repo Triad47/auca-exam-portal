@@ -42,13 +42,32 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<ExpiredAttemptWorker>();
 builder.Services.AddHostedService<AuditSealWorker>();
-builder.Services.AddPortalRateLimits();
+builder.Services.AddPortalRateLimits(builder.Configuration);
 builder.Services.AddSingleton<FailedSignInLimiter>();
 builder.Services.AddScoped<PortalSignIn>();
+// Outside Development every cookie is marked Secure, even if a proxy forgets to say the visitor used HTTPS, so a
+// cookie is never sent over plain HTTP. Neutral names give scanners nothing to fingerprint the framework by.
+var cookiePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "RequestVerificationToken";
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.Name = "auca.csrf";
+    options.Cookie.SecurePolicy = cookiePolicy;
+});
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.CookieTempDataProviderOptions>(options =>
+{
+    options.Cookie.Name = "auca.notice";
+    options.Cookie.SecurePolicy = cookiePolicy;
+});
+builder.Services.Configure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, options =>
+{
+    options.Cookie.Name = "auca.signin-step";
+    options.Cookie.SecurePolicy = cookiePolicy;
+});
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
 });
 builder.Services.AddScoped<ApiAntiforgeryFilter>();
 builder.Services.AddControllers();
@@ -58,7 +77,7 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
     context.ProblemDetails.Extensions.TryAdd("traceId", context.HttpContext.TraceIdentifier);
     context.ProblemDetails.Extensions.TryAdd("code", context.ProblemDetails.Status switch
     {
-        400 => "request.invalid", 401 => "auth.required", 403 => "access.denied", 404 => "resource.unavailable",
+        400 => "request.invalid", 401 => "auth.required", 403 => "access.denied", 404 => "resource.unavailable", 429 => "rate.limited",
         _ => "server.error",
     });
 });
@@ -92,6 +111,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LoginPath = "/Account/Login";
     options.LogoutPath = "/Account/Logout";
     options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.Name = "auca.session";
+    options.Cookie.SecurePolicy = cookiePolicy;
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = true;
     options.Events.OnRedirectToLogin = context =>
@@ -144,7 +165,8 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToFolder("/Verify");
 });
 
-builder.Services.AddSignalR();
+builder.Services.AddScoped<CurrentSignInHubFilter>();
+builder.Services.AddSignalR(options => Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter<CurrentSignInHubFilter>(options));
 
 var app = builder.Build();
 

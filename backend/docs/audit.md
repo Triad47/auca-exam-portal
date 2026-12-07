@@ -47,6 +47,58 @@ Every finding below was addressed in the commit after `bc57796`. The findings ar
 
 After the fixes: `dotnet build` has 0 warnings, all 295 backend tests pass (30 API, 265 unit), and the frontend typecheck and production build pass.
 
+## Penetration test preparation (7 December 2026)
+
+A review aimed at what outside testers do: scanners, verb and header tampering, browser developer tools, and cross site attacks on the live monitor. Commit audited: `1d18e13`, which adds Swagger UI and the Docker deployment.
+
+**Checked and found sound:** every service checks role and ownership again (attempts, grading, appeals, conduct reports, search, transcripts). The exam paper sent to a student has no answer keys, and the server checks the owner, session token, deadline and that each option belongs to the question on every save. Sign in redirects only to local addresses. Search, verification and all scripts escape what visitors type (no `innerHTML`, `Html.Raw` or raw SQL). Logo uploads are checked by content, not only by name. Swagger UI and the OpenAPI document need an administrator with two step sign in. Caddy replaces forwarded headers instead of passing on the visitor's, and the backend trusts only Caddy. No known vulnerable packages in .NET or npm.
+
+| Finding | Severity | Fix |
+| --- | --- | --- |
+| TRACE, PUT, PATCH, DELETE or an invented method on a page rendered it without running its code, so signed in pages answered 500 (with a stack trace in Development) | Medium | Pages answer 405 with `Allow: GET, HEAD, POST`. The API and SignalR keep their own handling |
+| The live monitor hub accepted a WebSocket from any page on the same site, such as another subdomain. Hub calls (force submit, warn, extend time) carry no anti forgery token | Medium | Hub requests with an `Origin` other than the portal's own address are refused with 403 |
+| Cookies were marked Secure only when the backend saw HTTPS, so a proxy that dropped `X-Forwarded-Proto` would let them travel over HTTP | Low | Outside Development every cookie is always Secure |
+| `X-Frame-Options` only on some pages, no cross origin isolation, HSTS for 30 days | Low | `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, `frame-src 'none'`, HSTS for a year with subdomains |
+| Cookie names (`.AspNetCore.Identity.Application` and others) and Caddy's `Server` header name the software | Informational | Cookies are `auca.session`, `auca.csrf`, `auca.notice` and `auca.signin-step`; Caddy drops `Server`. Everyone signs in again once after the update |
+
+New API tests cover each fix: methods refused on four kinds of address, hub connections from five origins, and the headers and cookie flags.
+
+**Second round, as an attacker.** Business logic, races, revoked accounts and background jobs:
+
+| Finding | Severity | Fix |
+| --- | --- | --- |
+| One malformed queued email (for example an exam title with a line break, which the server accepts) threw away the whole sending round before it was saved. Emails already sent in that round went to the same students again every 30 seconds, forever, and nothing after the bad one was ever sent | Medium | Each email's outcome is saved at once and any failure stays with that email. Line breaks in subjects become spaces, so a title can never add mail headers |
+| A live monitor connection kept the sign in it opened with. An invigilator deactivated or moved to another role during an exam could still force submit, warn and watch students until the browser closed | Medium | Every hub call checks the account's security stamp in the database and closes the connection if it changed |
+| The change password form had no limit, so someone using a session left open on a lab computer could guess the real password and keep access after that session ended | Low | 5 attempts per 15 minutes per person |
+| A student could create transcripts without limit, each adding rows and an audit entry | Low | 5 an hour per student |
+| Two clicks on Start exam at the same moment made the second request fail with a server error | Low | The losing request resumes the attempt the other one created |
+
+| One person could hold any number of live monitor connections, each using server memory | Low | 10 open at once and 20 new ones a minute per person; the 11th is closed with a reason |
+| Nothing dropped clients that open connections and send bytes very slowly | Low | The bundled Caddy closes connections that take over 10 seconds to send headers or 60 seconds to send a body, and idle ones after 2 minutes |
+| Only chosen actions had a rate limit. Every other page and API call had none, so a script or scanner could call them as fast as the server answered | Medium | A ceiling on everything else: 300 requests a minute per signed in person, and 1200 a minute per address before sign in (the campus shares one address). Both are settings. Refusals carry `Retry-After`, the API answers `rate.limited` and pages explain what to do. Handing in an exam, the error page and live monitor calls are exempt |
+
+**Every limit now in place:**
+
+| What | Limit | Counted per |
+| --- | --- | --- |
+| Failed sign ins | 50 in 15 minutes (2000 on campus), 5 per account in 10 minutes, account lock after 20 | Address, and account with address |
+| Answer saves | 40 in 10 seconds | Person |
+| Integrity flags | 20 in 10 seconds, at most a fixed number per attempt | Person |
+| Viewing or downloading transcripts | 10 a minute | Person |
+| New transcripts | 5 an hour | Person |
+| Changing password | 5 in 15 minutes | Person |
+| Search | 30 a minute | Person |
+| Public transcript verification | 20 a minute | Address |
+| Live monitor connections | 10 open, 20 new a minute | Person |
+| Everything else | 300 a minute signed in, 1200 a minute before sign in | Person, or address |
+| Request size | 2 MB (Kestrel and Caddy) | Request |
+
+Rate limits slow a script or a single machine down; they cannot stop a flood from thousands of machines. That needs protection in front of the server, such as the university's firewall or a service like Cloudflare.
+
+Tests prove each one; the email and live connection tests were run without the fix first and failed. Checked and found sound: paging cannot overflow, extra time is capped at 240 minutes per student, appeals are one open at a time within the window, administrators cannot change or deactivate themselves, exams lock once their session starts, and two step sign in cannot be bypassed or brute forced.
+
+**Known limits, by design:** the exam room's tab switch and copy checks run in the student's browser, so a student who changes the page in developer tools can silence them. They are evidence for the invigilator, not a lock; the server never trusts the browser for time, answers or marks. Testers should also be told that LocalDB could not be started for this review, so the live probes ran through the in-process test host on SQLite rather than against SQL Server.
+
 ## Audit trail and roles (follow up)
 
 A second review asked whether every action can be traced. It found the audit log recorded 40 kinds of data change, but missed sign ins, network addresses, some old values and protection against edits in the database. All of it was fixed in the commit after `b71ebcb`:

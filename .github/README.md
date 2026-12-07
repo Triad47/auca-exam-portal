@@ -380,6 +380,8 @@ To go back to LocalDB, run `dotnet user-secrets remove "ConnectionStrings:Defaul
 | `SignIn:RequireTwoFactorForStaff` | Two step sign in for administrators and the exam office. On by default, off in `appsettings.Development.json` for the demo |
 | `ReverseProxy:*` | Proxies whose forwarded headers are trusted, and the public host names used in redirects and transcript links |
 | `DataProtection:*` | Where sign in keys are stored so a restart does not sign everyone out |
+| `RateLimits:PerPersonPerMinute` | Most requests one signed in person may make in a minute. Default 300. Answer saves, integrity flags and transcripts have their own tighter limits, and handing in an exam is never limited |
+| `RateLimits:VisitorsPerAddressPerMinute` | Most requests from one network address before sign in. Default 1200, enough for about 400 students signing in at once from the campus's one address. Raise it for a larger campus |
 | `PORTAL_API_ORIGIN` (frontend) | The backend address Next.js sends requests to. `npm run dev` defaults to `http://127.0.0.1:5002`; builds require it |
 
 To deploy, see [docs/deployment.md](../backend/docs/deployment.md).

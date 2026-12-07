@@ -15,7 +15,7 @@ Everything in the priority list below was done in the commit after `b71ebcb`, ex
 | 5 Flooding | Fixed | 500 flags per attempt, 2 appeals per student per exam, 240 extra minutes in total per attempt |
 | 6 Password guessing | Fixed | Two step sign in (authenticator app) required for administrators and the exam office outside Development. Passwords with "AUCA", the person's own name or number, or a common word such as *Password@2026* are refused. Alerts as in scenario 1 |
 | 7 Timing | Fixed | An unknown email checks a dummy password hash, so it takes as long as a real account |
-| 8 Floods and slow connections | Documented | deployment.md gives Nginx and Caddy limits and timeouts. Needs the real proxy |
+| 8 Floods and slow connections | Fixed in the app and the bundled Caddy, flood protection still needs the network | Every request now counts toward 300 a minute per person and 1,200 a minute per address. deploy/Caddyfile drops connections that take over 10 seconds to send headers or 60 seconds to send a body, and closes idle ones after 2 minutes. A real flood must still be stopped before it reaches the server (campus firewall or a service such as Cloudflare) |
 | 9 One server | Partly | Compose restarts the portal by itself. Running two copies is still not supported, and deployment.md says not to deploy during an exam |
 | 10 Logs | Fixed | Compose keeps at most 5 log files of 20 MB |
 
@@ -34,10 +34,22 @@ Refused sign ins are logged but not written to the audit log, so a blocked attac
 | Logo upload | 1 MB | File | Administrators only |
 | Invigilator warning | 250 characters | Message | Extra time is 1 to 120 minutes a time |
 | Appeals | One open appeal | Student and exam | A new one can start as soon as one is decided |
+| Every request | 300 a minute | Signed in person | Submission and the error page never count. Setting `RateLimits:PerPersonPerMinute` |
+| Every request | 1,200 a minute | Network address, signed out | High enough for a campus behind one address. Setting `RateLimits:VisitorsPerAddressPerMinute` |
+| Answer saves | 40 in 10 seconds | Signed in student | |
+| Transcript download or view | 10 a minute | Signed in person | |
+| New transcripts | 5 an hour | Signed in person | |
+| Password change attempts | 5 in 15 minutes | Signed in person | |
+| Search | 30 a minute | Signed in person | |
+| Opening live connections | 20 a minute | Signed in person | |
+| Open live connections | 10 at once | Signed in person | The 11th is closed straight away |
+| Request size | 2 MB | Request | Kestrel and Caddy |
 
 All limits live in the memory of one server process. They reset when the portal restarts and are not shared if two copies run.
 
-## What has no limit
+## What had no limit
+
+Every row in this table, written on 30 November, now has a limit (see the table above, and scenario 5 for appeals, flags and extra time).
 
 | Where | Who can do it | What a script could do |
 | --- | --- | --- |

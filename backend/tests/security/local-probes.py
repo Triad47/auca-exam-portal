@@ -104,7 +104,7 @@ def main():
               lambda r: 'Exception' not in r[2] and 'StackTrace' not in r[2])
     forged = Browser(args.base)
     check('forged cookie', forged.request('/api/v1/auth/session', headers={
-          'Cookie': '.AspNetCore.Identity.Application=forged'}), [401])
+          'Cookie': 'auca.session=forged'}), [401])
     check('public branding privacy', anonymous.request('/api/v1/branding'), [200],
           lambda r: set(json.loads(r[2])) == {'institutionName', 'shortName', 'logoUrl'})
     # Two simultaneous commands should yield one creation and one ordinary conflict, never a server error.

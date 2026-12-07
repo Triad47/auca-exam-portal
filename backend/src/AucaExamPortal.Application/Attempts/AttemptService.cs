@@ -187,7 +187,22 @@ public sealed class AttemptService(
 
         attempt = new Attempt(examSessionId, studentId, paper.Value.Id, newSessionToken, now, ipAddress);
         db.Attempts.Add(attempt);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // A double click or a second tab started this exam at the same moment, and the unique index let only one
+            // attempt in. This request resumes that attempt instead of failing.
+            db.Attempts.Entry(attempt).State = EntityState.Detached;
+            if (!await db.Attempts.AsNoTracking().AnyAsync(a => a.ExamSessionId == examSessionId && a.StudentId == studentId, cancellationToken))
+            {
+                throw;
+            }
+
+            return await StartOrResumeAttemptAsync(examSessionId, ipAddress, cancellationToken);
+        }
 
         auditLog.Record("ExamAttemptStarted", nameof(Attempt), attempt.Id.ToString(), $"Session {examSessionId}");
         await db.SaveChangesAsync(cancellationToken);

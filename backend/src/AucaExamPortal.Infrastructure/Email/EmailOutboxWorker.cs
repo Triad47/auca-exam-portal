@@ -51,6 +51,8 @@ internal sealed class EmailOutboxWorker(
             .Take(BatchSize)
             .ToListAsync(cancellationToken);
 
+        // Each outcome is saved at once and every failure stays with its own message. Otherwise one message the mail
+        // library refuses would throw away the round, and the messages already sent in it would go out again forever.
         foreach (var message in waiting)
         {
             try
@@ -58,14 +60,14 @@ internal sealed class EmailOutboxWorker(
                 await SendAsync(message.To, message.Subject, message.Body, cancellationToken);
                 message.MarkSent(clock.GetUtcNow());
             }
-            catch (SmtpException exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                logger.LogWarning(exception, "Could not send email {EmailId} to {To}. It will be retried", message.Id, message.To);
+                logger.LogWarning(exception, "Could not send email {EmailId}. It will be retried", message.Id);
                 message.MarkFailed(exception.Message);
             }
-        }
 
-        await db.SaveChangesAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private async Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)

@@ -19,5 +19,10 @@ public sealed class ErrorModel : PageModel
             Heading = "Page not found";
             Explanation = "The address may be mistyped, or the page may have moved. Check the address or use the menu.";
         }
+        else if (statusCode == StatusCodes.Status429TooManyRequests)
+        {
+            Heading = "Too many requests";
+            Explanation = "You sent a lot of requests in a short time. Wait a minute, then try again. Answers you already saved are safe.";
+        }
     }
 }

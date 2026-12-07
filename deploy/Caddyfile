@@ -1,7 +1,22 @@
+{
+    servers {
+        # Drop clients that open connections and then trickle bytes (slowloris).
+        # No write timeout: live exam monitoring keeps long-lived connections open.
+        timeouts {
+            read_header 10s
+            read_body 60s
+            idle 2m
+        }
+    }
+}
+
 {$AUCA_DOMAIN} {
     request_body {
         max_size 2MB
     }
+
+    # Tell scanners nothing about the server software.
+    header -Server
 
     @next path /portal /portal/* /_next/* /portal-icons.svg
     handle @next {
