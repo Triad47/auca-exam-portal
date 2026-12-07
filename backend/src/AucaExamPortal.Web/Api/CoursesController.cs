@@ -16,8 +16,9 @@ public sealed class CoursesController(CourseService courses) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<PagedList<CourseListItemDto>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> List(int page = 1, CancellationToken cancellationToken = default) =>
-        Ok(await courses.ListAllAsync(page, cancellationToken));
+    public async Task<IActionResult> List(int page = 1, [StringLength(100)] string? search = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await courses.ListAllAsync(page, cancellationToken, search));
 
     [HttpGet("departments")]
     [ProducesResponseType<IReadOnlyList<DepartmentOptionDto>>(StatusCodes.Status200OK)]

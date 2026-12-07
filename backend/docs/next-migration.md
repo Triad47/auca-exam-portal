@@ -19,7 +19,7 @@ The solution paths, CI, Docker copy paths, editor launch settings and current se
 | Next.js screens | `/portal/sign-in`, `/portal/admin/courses`, `/portal/admin/courses/create` |
 | Course details and membership | Existing Razor workflow, reached from the new course list |
 | Other workflows | Existing Razor Pages, services and SignalR remain available |
-| API documentation | `/api/openapi/v1.json`, requiring Administrator access |
+| API documentation | `/swagger` UI and `/api/openapi/v1.json`, both requiring Administrator access |
 
 The original Domain and Application business logic, database entities, migrations, result hash calculation, transcript references, grading and examination workers are unchanged. A test compares the current SQL Server model with the existing migration snapshot and verifies that no schema migration is pending.
 
@@ -58,7 +58,7 @@ Set `PORTAL_BEHIND_PROXY=true` only when an HTTPS proxy in front of Next.js sets
 
 Next.js rewrites API and asset requests to the backend in development. Unmigrated routes also fall back to the same backend. The login cookie works across the new and retained routes. No tokens are stored in localStorage and no CORS policy is needed for this same origin browser flow.
 
-For a production frontend build, set the intended backend origin when running `npm run build`; rewrites are part of the built routing configuration. Changing only the runtime environment does not rebuild those rewrites. Start the built Node server with `npm run start`. Container packaging and a deployment specific proxy configuration remain a later stage.
+For a production frontend build, set the intended backend origin when running `npm run build`; rewrites are part of the built routing configuration. Changing only the runtime environment does not rebuild those rewrites. Start the built Node server with `npm run start`. A Linux Docker starter with frontend packaging and Caddy routing is in [deploy](../../deploy/README.md); it has not yet been validated on the target host.
 
 ## Production routing during coexistence
 
@@ -66,7 +66,7 @@ Use a trusted reverse proxy with one public HTTPS origin. Route `/portal/*`, `/_
 
 Only the trusted edge should be publicly reachable. It must discard untrusted incoming forwarding headers and supply the real scheme, host and client address. Configure `ReverseProxy:KnownProxies` or `ReverseProxy:KnownNetworks` for that actual edge. Do not expose either loopback development server directly as the public production service.
 
-The backend continues to own Identity, SQL Server access, domain rules and the two background workers. Do not start another backend worker instance just because Next.js is a separate process. No production deployment or route cutover has been performed in this slice.
+The backend continues to own Identity, SQL Server access, domain rules and the two background workers. Do not start another backend worker instance just because Next.js is a separate process. The Docker starter is not a record of a production deployment or route cutover.
 
 ## Authentication and errors
 

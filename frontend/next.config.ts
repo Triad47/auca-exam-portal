@@ -16,6 +16,7 @@ export default function config(phase: string): NextConfig {
   }
 
   return {
+    output: "standalone",
     agentRules: false,
     poweredByHeader: false,
     async headers() {

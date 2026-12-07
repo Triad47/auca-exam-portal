@@ -10,9 +10,9 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       # Development only. SQL Server rejects passwords without upper case, lower case, a digit and a symbol.
-      MSSQL_SA_PASSWORD: "AucaDev@2026"
+      MSSQL_SA_PASSWORD: "${AUCA_DEV_SQL_PASSWORD:?Set a local SQL Server password}"
     ports:
-      - "1433:1433"
+      - "127.0.0.1:1433:1433"
     volumes:
       - sqlserver-data:/var/opt/mssql
 
@@ -25,13 +25,13 @@ services:
     depends_on:
       - sqlserver
     environment:
-      ConnectionStrings__Default: "Server=sqlserver,1433;Database=auca_exam_portal;User Id=sa;Password=AucaDev@2026;TrustServerCertificate=True"
+      ConnectionStrings__Default: "Server=sqlserver,1433;Database=auca_exam_portal;User Id=sa;Password=${AUCA_DEV_SQL_PASSWORD:?Set a local SQL Server password};TrustServerCertificate=True"
       Bootstrap__AdminEmail: "admin@auca.ac.rw"
       Bootstrap__AdminPassword: "${AUCA_BOOTSTRAP_PASSWORD:-}"
       # Keeps sign ins and open exam forms valid when the container is rebuilt.
       DataProtection__KeysPath: "/keys"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - dataprotection-keys:/keys
 

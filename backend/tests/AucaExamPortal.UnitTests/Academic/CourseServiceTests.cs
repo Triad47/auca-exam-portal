@@ -39,6 +39,20 @@ public sealed class CourseServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ListAllAsync_SearchAcrossPages_FindsOnlyMatchingCourses()
+    {
+        for (var number = 1; number <= 30; number++)
+        {
+            AddCourse($"SENG {number:000}");
+        }
+
+        var courses = await CreateService().ListAllAsync(1, CancellationToken.None, "seng 030");
+
+        Assert.Equal(1, courses.TotalCount);
+        Assert.Equal("SENG 030", Assert.Single(courses.Items).Code);
+    }
+
+    [Fact]
     public async Task CreateAsync_NewCourse_RecordsWhoCreatedItAndWhen()
     {
         var created = await CreateService().CreateAsync(
